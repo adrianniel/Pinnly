@@ -31,7 +31,6 @@ function sample(d, tf, step = 3) {
   return pts;
 }
 const circle = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-const area = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1,y1]=pts[i],[x2,y2]=pts[(i+1)%pts.length]; a += x1*y2-x2*y1; } return a/2; };
 
 // Pako: 40-unit box placed at left -0.2em, top 0.05em, 1em wide.
 const bird = (x, y) => [-200 + x * 25, 50 + y * 25];
