@@ -11,7 +11,7 @@ export function Pako({ className = "" }: { className?: string }) {
       role="img"
       aria-label="Pako the hummingbird"
     >
-      <g stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" fill="none">
+      <g className="pako-legs" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" fill="none">
         <path d="M17 27.5v3.5M15.8 31h2.6" />
         <path d="M19.8 27v4M18.8 31h2.6" />
       </g>

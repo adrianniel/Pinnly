@@ -190,18 +190,66 @@
   transform-origin: 23px 15.5px;
 }
 
-.pako-flap .pako-wing {
-  transform-box: view-box;
-  transform-origin: 21.5px 17.5px;
-  animation: pako-flap 0.11s ease-in-out infinite alternate;
+/* Pako in flight: the folded wing and the legs give way to beating wings. */
+.pako-wings {
+  display: none;
+  position: absolute;
+  inset: 0;
+  color: var(--color-ink);
 }
 
-@keyframes pako-flap {
+.pako-wings svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.is-flying .pako-wings {
+  display: block;
+}
+
+.is-flying .pako-wing,
+.is-flying .pako-legs {
+  display: none;
+}
+
+.pako-blur {
+  opacity: 0.12;
+}
+
+/* Each wing turns as a whole around the shoulder, at (20.5, 17.5) of 40. */
+.pako-beat {
+  opacity: 0.55;
+  transform-origin: 51.25% 43.75%;
+  will-change: transform;
+}
+
+.pako-beat-a {
+  animation: pako-beat-a 70ms linear infinite alternate;
+}
+
+.pako-beat-b {
+  animation: pako-beat-b 70ms linear infinite alternate;
+}
+
+/* Two wing positions swapping every few milliseconds read as a blur. */
+@keyframes pako-beat-a {
   from {
-    rotate: 8deg;
+    transform: rotate(8deg);
   }
   to {
-    rotate: -48deg;
+    transform: rotate(-64deg);
+  }
+}
+
+@keyframes pako-beat-b {
+  from {
+    transform: rotate(-58deg) scaleY(0.9);
+  }
+  to {
+    transform: rotate(6deg);
   }
 }
 

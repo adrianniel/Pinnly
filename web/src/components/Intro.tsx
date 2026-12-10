@@ -15,6 +15,9 @@ import { PAKO_TO_P } from "./pakoMorph";
  * Click or press any key to skip.
  */
 
+/** A raised wing, as Pako's flying wings are drawn in the portfolio. */
+const WING = "M20.5 17.5C17.5 9 14.5 3.5 11 1.2c1.2 5 4.2 11 8.3 17Z";
+
 const T = {
   appear: 350,
   flyUp: [450, 1050],
@@ -125,7 +128,7 @@ export function Intro() {
 
       // 2. Pako flies up above the letters, nods once, and flies back down.
       const head = bird.querySelector(".pako-head")!;
-      timers.push(window.setTimeout(() => bird.classList.add("pako-flap"), T.flyUp[0] - 80));
+      timers.push(window.setTimeout(() => bird.classList.add("is-flying"), T.flyUp[0] - 80));
       // One track for up, stay, down, so no step overrides another.
       const span = T.flyDown[1] - T.flyUp[0];
       const at = (t: number) => (t - T.flyUp[0]) / span;
@@ -140,7 +143,7 @@ export function Intro() {
         { rotate: "22deg", offset: 0.4 },
         { rotate: "0deg" },
       ], T.nod[0], T.nod[1]);
-      timers.push(window.setTimeout(() => bird.classList.remove("pako-flap"), T.flyDown[1]));
+      timers.push(window.setTimeout(() => bird.classList.remove("is-flying"), T.flyDown[1]));
 
       // 3. Pako's outline reshapes into the P, point by point.
       const morph = morphRef.current!;
@@ -202,7 +205,7 @@ export function Intro() {
       cancelFrame();
       running.forEach((a) => a.cancel());
       timers.forEach(clearTimeout);
-      bird.classList.remove("pako-flap");
+      bird.classList.remove("is-flying");
       root.removeEventListener("pointerdown", quickExit);
       window.removeEventListener("keydown", quickExit);
       restore();
@@ -222,7 +225,20 @@ export function Intro() {
         <Logo />
         <div ref={stageRef} className="intro-stage">
           <div ref={birdRef} className="intro-pako">
-            <Pako className="size-full text-ink" />
+            {/* In flight, as in the portfolio: a faint blur of the wing's sweep
+                and two fast-beating wings, behind the body. */}
+            <div className="pako-wings">
+              <svg viewBox="0 0 40 40" fill="currentColor">
+                <path className="pako-blur" d="M20.5 17.5C14 13 9 6 9.5 1.5 15 4 19.5 10 21.5 17Z" />
+              </svg>
+              <svg viewBox="0 0 40 40" fill="currentColor" className="pako-beat pako-beat-a">
+                <path d={WING} />
+              </svg>
+              <svg viewBox="0 0 40 40" fill="currentColor" className="pako-beat pako-beat-b">
+                <path d={WING} />
+              </svg>
+            </div>
+            <Pako className="relative size-full text-ink" />
           </div>
           <svg ref={morphRef} className="intro-morph" viewBox="-300 -100 1400 1300" aria-hidden>
             {PAKO_TO_P.map((part, i) =>
