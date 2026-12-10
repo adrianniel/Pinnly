@@ -55,8 +55,8 @@
     overflow: hidden;
     background-color: var(--color-cream-deep);
     background-image: radial-gradient(
-      color-mix(in srgb, var(--color-ink) 22%, transparent) 1px,
-      transparent 1.2px
+      color-mix(in srgb, var(--color-ink) 30%, transparent) 1.6px,
+      transparent 2px
     );
     cursor: grab;
     touch-action: none;
