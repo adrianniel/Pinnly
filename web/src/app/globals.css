@@ -78,6 +78,46 @@
     transform-origin: 0 0;
     will-change: transform;
   }
+
+  /* The nav over the top of the wall: a blur that fades out as it goes down. */
+  .wall-nav {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    padding: 1.1rem 1.25rem 2.25rem;
+    /* Dragging still works through the bar; only its links take the pointer. */
+    pointer-events: none;
+  }
+
+  .wall-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-cream-deep) 70%, transparent),
+      transparent
+    );
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+    mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  }
+
+  .wall-nav a {
+    pointer-events: auto;
+  }
+
+  @media (min-width: 640px) {
+    .wall-nav {
+      padding-inline: 2.5rem;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { Pako } from "./Pako";
 
 /*
  * The landing page's first screen: an empty wall canvas that fills the
@@ -62,6 +64,13 @@ export function HeroWall() {
       >
         <div className="wall-canvas" style={canvasStyle} />
       </div>
+
+      <nav className="wall-nav" aria-label="Main">
+        <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
+          <Pako className="size-8" />
+          Pinnly
+        </Link>
+      </nav>
     </section>
   );
 }
