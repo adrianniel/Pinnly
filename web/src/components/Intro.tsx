@@ -9,8 +9,8 @@ import { PAKO_TO_P } from "./pakoMorph";
  * The landing intro, on every load. The wordmark sits big in the middle of a
  * plain screen with Pako standing where the "P" goes. Pako flies up a little
  * above the letters, nods once, flies back down, and his outline reshapes
- * into the P: body, head and wing into the letter, eye into its hole, beak
- * and tail into the logo's beak and tail. Then the whole wordmark shrinks
+ * into the P: his whole body into the letter and its tail, his eye into its
+ * hole, his beak into the logo's beak. Then the whole wordmark shrinks
  * into its place in the nav while the site fades in.
  * Click or press any key to skip.
  */

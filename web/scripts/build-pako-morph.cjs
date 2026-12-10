@@ -5,7 +5,7 @@
  * tail, or the font changes. It needs a few tools that the app does not, so
  * install them somewhere outside the project first:
  *
- *   npm install fontkit flubber svg-path-properties
+ *   npm install fontkit flubber svg-path-properties polygon-clipping
  *   node scripts/build-pako-morph.cjs <Bricolage latin .woff2> <rings.json> src/components/pakoMorph.ts
  *
  * The .woff2 is the Bricolage Grotesque latin file next/font puts in .next/static/media.
@@ -15,6 +15,7 @@ const fontkit = require('fontkit');
 const flubber = require('flubber');
 const { svgPathProperties } = require('svg-path-properties');
 const fs = require('fs');
+const polygonClipping = require('polygon-clipping');
 
 const BASELINE = 830; // px from top of a line-height:1 box, in u (asc .93, desc .27)
 
@@ -49,10 +50,10 @@ const pako = {
 const font = fontkit.openSync(process.argv[2]).getVariation({ wght: 700 });
 const glyph = font.glyphForCodePoint(80);
 const pd = glyph.path.toSVG();
-const rings = flubber.splitPathString(pd).map((d) => sample(d, (x, y) => [x, BASELINE - y], 4));
-rings.sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)));
-const [pOuter, pCounter] = rings;
-console.error('P rings', rings.length, 'advance', glyph.advanceWidth, 'bbox', JSON.stringify(glyph.bbox));
+// The font draws the P as overlapping contours (the stem and the bowl), so
+// the letter's outline and its hole come from merging them, further down.
+const pContours = flubber.splitPathString(pd).map((d) => sample(d, (x, y) => [x, BASELINE - y], 4));
+console.error('P contours', pContours.length, 'advance', glyph.advanceWidth, 'bbox', JSON.stringify(glyph.bbox));
 
 // Logo beak and tail, as placed in Logo.tsx.
 const logoBeak = sample('M0 0 40 16.5 39.4 17.6 0 12Z', (x, y) => [480 + x * 8, 305 + y * 8], 0.4);
@@ -61,13 +62,26 @@ const logoTail = sample(
   'M9 0H30V6C29 18 20 26 8 31-1 34.5-7 36.5-14 39-8 34-4 30-2 26.5-7 27.5-11 27-14 25.5-4 21 6 13 9 0Z',
   (x, y) => [-83.6 + (x + 14) * k, 789 + y * k], 0.5);
 
-const opts = { string: false, maxSegmentLength: 9 };
+// Merge pieces into single outlines, so the morph is one shape becoming one
+// shape: nothing goes missing or appears from nowhere halfway through.
+const ring = (pts) => [[...pts, pts[0]]];
+/** Merge pieces into one shape: [outline, ...holes], each an open ring. */
+const merge = (...pieces) => {
+  const u = polygonClipping.union(...pieces.map(ring));
+  if (u.length !== 1) throw new Error(`expected one shape, got ${u.length}`);
+  return u[0].map((r) => r.slice(0, -1));
+};
+const [birdOutline] = merge(pako.head, pako.body, pako.wing, pako.tail);
+const [logoOutline, pCounter, ...extra] = merge(...pContours, logoTail);
+if (extra.length) throw new Error('expected the P to have one hole');
+console.error('outline points', birdOutline.length, logoOutline.length);
+
+const opts = { string: false, maxSegmentLength: 6 };
 const pairs = [];
 const add = (kind, interp) => pairs.push({ kind, from: interp(0), to: interp(1) });
 
 add('beak', flubber.interpolate(pako.beak, logoBeak, opts));
-add('ink', flubber.interpolate(pako.tail, logoTail, opts));
-for (const i of flubber.combine([pako.wing, pako.body, pako.head], pOuter, { ...opts, single: false })) add('ink', i);
+add('ink', flubber.interpolate(birdOutline, logoOutline, opts));
 add('gap', flubber.interpolate(pako.eye, pCounter, opts));
 
 const r1 = (pts) => pts.map(([x, y]) => [Math.round(x), Math.round(y)]);
@@ -81,9 +95,9 @@ const ts = `/*
  * Units: 1000 = 1em, origin at the top-left of the P's line-height:1 box.
  * Each part pairs a piece of Pako (from) with a piece of the logo (to), with
  * the same number of points in the same order, so a morph is a straight
- * point-by-point blend. Pako's body, head and wing become the P; his eye
- * grows into the P's hole ("gap", drawn in the background colour); his beak
- * and tail become the logo's beak and tail. The P outline is Bricolage
+ * point-by-point blend. Pako's whole outline (head, body, wing, tail) becomes
+ * the P with its tail, as one shape; his eye grows into the P's hole ("gap",
+ * drawn in the background colour); his beak becomes the logo's beak. The P outline is Bricolage
  * Grotesque at weight 700.
  */
 export type MorphPart = { kind: "ink" | "beak" | "gap"; from: number[]; to: number[] };
