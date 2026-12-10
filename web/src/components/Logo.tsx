@@ -12,7 +12,7 @@ export function Logo({ className = "" }: { className?: string }) {
       aria-label="Pinnly"
       className={`inline-flex items-baseline font-display font-bold leading-none tracking-tight ${className}`}
     >
-      <span className="relative inline-block" aria-hidden>
+      <span className="relative inline-block" data-part="p" aria-hidden>
         {/* The P sits above the beak, so the beak's border only shows over the i. */}
         <span className="relative z-[2]">P</span>
         {/* beak */}
@@ -38,7 +38,9 @@ export function Logo({ className = "" }: { className?: string }) {
           <path d="M9 0H30V6C29 18 20 26 8 31-1 34.5-7 36.5-14 39-8 34-4 30-2 26.5-7 27.5-11 27-14 25.5-4 21 6 13 9 0Z" />
         </svg>
       </span>
-      <span aria-hidden>innly</span>
+      <span data-part="rest" aria-hidden>
+        innly
+      </span>
     </span>
   );
 }

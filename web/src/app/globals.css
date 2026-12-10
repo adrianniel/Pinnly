@@ -120,6 +120,59 @@
   }
 }
 
+/* The landing intro: Pako alone on a plain screen, then the site. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--color-cream-deep);
+  cursor: pointer;
+  /* If the script never runs its course, get out of the way anyway. */
+  animation: intro-failsafe 0.4s 10s forwards;
+}
+
+.intro-logo {
+  position: absolute;
+  visibility: hidden;
+  /* The same padding-free box as the nav logo, placed by the script. */
+  line-height: 1;
+}
+
+.intro-logo [data-part] {
+  opacity: 0;
+}
+
+.intro-bird {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.pako-flap .pako-wing {
+  transform-box: view-box;
+  transform-origin: 21.5px 17.5px;
+  animation: pako-flap 0.11s ease-in-out infinite alternate;
+}
+
+@keyframes pako-flap {
+  from {
+    rotate: 8deg;
+  }
+  to {
+    rotate: -48deg;
+  }
+}
+
+@keyframes intro-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,4 +1,5 @@
 import { HeroWall } from "@/components/HeroWall";
+import { Intro } from "@/components/Intro";
 
 const STEPS = [
   {
@@ -18,6 +19,7 @@ const STEPS = [
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
+      <Intro />
       <main className="flex-1">
         <HeroWall />
 

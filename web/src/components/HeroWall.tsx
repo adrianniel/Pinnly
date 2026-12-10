@@ -66,7 +66,7 @@ export function HeroWall() {
       </div>
 
       <nav className="wall-nav" aria-label="Main">
-        <Link href="/" aria-label="Pinnly home">
+        <Link href="/" aria-label="Pinnly home" data-intro-target>
           <Logo className="text-4xl sm:text-5xl" />
         </Link>
       </nav>
