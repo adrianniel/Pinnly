@@ -41,14 +41,156 @@
 }
 
 @layer components {
-  /* A faint dot grid, like a corkboard seen from far away. */
-  .board-surface {
+  /* The first screen: one whole wall, edge to edge. */
+  .wall-shell {
+    position: relative;
+    height: 100svh;
+    min-height: 560px;
+    overflow: hidden;
+  }
+
+  .wall-frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
     background-color: var(--color-cream-deep);
     background-image: radial-gradient(
-      color-mix(in srgb, var(--color-ink) 14%, transparent) 1px,
-      transparent 1px
+      color-mix(in srgb, var(--color-ink) 22%, transparent) 1px,
+      transparent 1.2px
     );
-    background-size: 22px 22px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .wall-frame:active {
+    cursor: grabbing;
+  }
+
+  /* Board coordinates: (0, 0) is the middle of the frame. */
+  .wall-canvas {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  .wall-photo {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    width: 15rem;
+    padding: 12px 12px 14px;
+    translate: -50% -50%;
+    rotate: -2deg;
+    background: #fffdf8;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.15),
+      6px 18px 30px -12px rgb(0 0 0 / 0.45);
+  }
+
+  /* A dark pushpin in the top-right corner. */
+  .wall-pin {
+    position: absolute;
+    top: 6px;
+    right: 18px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #5c564c, #16130f 60%);
+    box-shadow: 1px 3px 4px rgb(0 0 0 / 0.35);
+  }
+
+  .note.wall-note {
+    left: var(--x);
+    top: var(--y);
+    width: 184px;
+    translate: -50% -50%;
+  }
+
+  /* The heading over the wall: frosted, readable, out of the way. */
+  .wall-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    padding: 1rem 1.25rem 1.1rem;
+    background:
+      linear-gradient(to bottom, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 70%),
+      color-mix(in srgb, var(--color-cream-deep) 14%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(1.25);
+    backdrop-filter: blur(12px) saturate(1.25);
+    box-shadow:
+      inset 0 -1px 0 rgb(255 255 255 / 0.3),
+      0 0.5px 0 color-mix(in srgb, var(--color-ink) 12%, transparent),
+      0 10px 24px -18px rgb(0 0 0 / 0.35);
+    /* Dragging still works through the text; only controls take the pointer. */
+    pointer-events: none;
+  }
+
+  .wall-head a,
+  .wall-head button {
+    pointer-events: auto;
+  }
+
+  @media (min-width: 640px) {
+    .wall-head {
+      padding: 1.25rem 2.5rem 1.4rem;
+    }
+  }
+
+  .wall-controls {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    z-index: 10;
+    translate: -50% 0;
+    display: flex;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 25%, transparent);
+    border-radius: 999px;
+    background: var(--color-cream);
+  }
+
+  .wall-controls button {
+    width: 38px;
+    height: 36px;
+    font-size: 1.05rem;
+    line-height: 1;
+    transition: background-color 0.2s;
+  }
+
+  .wall-controls button:hover {
+    background: var(--color-cream-deep);
+  }
+
+  .wall-scroll {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 20px;
+    z-index: 10;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-ink-soft);
+  }
+
+  .wall-scroll:hover {
+    color: var(--color-ink);
+  }
+
+  /* On phones the zoom controls need the bottom edge to themselves. */
+  @media (max-width: 639px) {
+    .wall-scroll {
+      display: none;
+    }
   }
 
   /* Sticky notes: a square of paper, a little tilt, held up by tape. */
@@ -67,7 +209,7 @@
     border-radius: 1px 1px 2px 14px / 1px 1px 2px 6px;
     transition:
       rotate 0.4s var(--ease-out-expo),
-      translate 0.4s var(--ease-out-expo);
+      scale 0.4s var(--ease-out-expo);
   }
 
   .note::before {
@@ -86,7 +228,7 @@
   @media (hover: hover) and (pointer: fine) {
     .note:hover {
       rotate: 0deg;
-      translate: 0 -4px;
+      scale: 1.04;
     }
   }
 
@@ -111,17 +253,6 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
     opacity: 0.7;
-  }
-
-  /* The owner's photo pinned in the middle of the wall. */
-  .pinned-photo {
-    position: absolute;
-    padding: 10px 10px 34px;
-    background: #fffdf8;
-    rotate: -2deg;
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.15),
-      4px 14px 24px -10px rgb(0 0 0 / 0.45);
   }
 
   .pako-bob {
