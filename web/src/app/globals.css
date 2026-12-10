@@ -153,6 +153,25 @@
   transform-origin: 42% 45%;
 }
 
+/* Pako and his morph are laid out from the P's top-left corner (set by the script). */
+.intro-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* The morph's drawing box: 1000 units = 1em, its origin on the P's corner. */
+.intro-morph {
+  position: absolute;
+  left: -0.3em;
+  top: -0.1em;
+  width: 1.4em;
+  height: 1.3em;
+  overflow: visible;
+  visibility: hidden;
+  color: var(--color-ink);
+}
+
 /* Pako, standing where the P goes. Sized and placed in em, like the logo. */
 .intro-pako {
   position: absolute;

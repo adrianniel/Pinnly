@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { Pako } from "./Pako";
+import { PAKO_TO_P } from "./pakoMorph";
 
 /*
  * The landing intro, on every load. The wordmark sits big in the middle of a
  * plain screen with Pako standing where the "P" goes. Pako flies up a little
- * above the letters, nods once, flies back down, and turns into the P. Then the whole
- * wordmark shrinks into its place in the nav while the site fades in.
+ * above the letters, nods once, flies back down, and his outline reshapes
+ * into the P: body, head and wing into the letter, eye into its hole, beak
+ * and tail into the logo's beak and tail. Then the whole wordmark shrinks
+ * into its place in the nav while the site fades in.
  * Click or press any key to skip.
  */
 
@@ -17,10 +20,9 @@ const T = {
   flyUp: [450, 1050],
   nod: [1050, 1450],
   flyDown: [1450, 1950],
-  // Starts while Pako is still settling, so the landing flows into the change.
-  morph: [1700, 2500],
-  move: [2650, 3450],
-  reveal: [2700, 3450],
+  morph: [1950, 2750],
+  move: [2850, 3650],
+  reveal: [2900, 3650],
 } as const;
 
 export function Intro() {
@@ -29,6 +31,8 @@ export function Intro() {
   const bgRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLDivElement>(null);
   const birdRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const morphRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -42,6 +46,7 @@ export function Intro() {
     const running: Animation[] = [];
     const timers: number[] = [];
     let cancelled = false;
+    let cancelFrame = () => {};
     const run = (
       el: Element,
       frames: Keyframe[],
@@ -65,6 +70,7 @@ export function Intro() {
       setDone(true);
     };
     const quickExit = () => {
+      cancelFrame();
       running.forEach((a) => a.cancel());
       timers.forEach(clearTimeout);
       restore();
@@ -104,6 +110,12 @@ export function Intro() {
       const big = `translate(${dx}px, ${dy}px) scale(${k})`;
 
       const p = mark.querySelector<HTMLElement>("[data-part=p]")!;
+      // Pako and the morph are laid out from the P's top-left corner.
+      const stage = stageRef.current!;
+      const fs = parseFloat(getComputedStyle(mark).fontSize);
+      const pr = p.getBoundingClientRect();
+      stage.style.left = `${(pr.left - r.left) / fs}em`;
+      stage.style.top = `${(pr.top - r.top) / fs}em`;
 
       // 1. The wordmark fades in, big and centred, Pako standing in for the P.
       run(mark, [
@@ -130,17 +142,47 @@ export function Intro() {
       ], T.nod[0], T.nod[1]);
       timers.push(window.setTimeout(() => bird.classList.remove("pako-flap"), T.flyDown[1]));
 
-      // 3. Pako becomes the P.
-      run(bird, [
-        { opacity: 1, filter: "blur(0px)", scale: "1" },
-        { opacity: 0.85, filter: "blur(0.4px)", scale: "0.99", offset: 0.3 },
-        { opacity: 0, filter: "blur(1.5px)", scale: "0.96" },
-      ], T.morph[0], T.morph[1], "cubic-bezier(.45,0,.55,1)");
-      run(p, [
-        { opacity: 0, filter: "blur(2.5px)", scale: "1.03" },
-        { opacity: 0.35, filter: "blur(1.5px)", scale: "1.02", offset: 0.35 },
-        { opacity: 1, filter: "blur(0px)", scale: "1" },
-      ], T.morph[0], T.morph[1], "cubic-bezier(.45,0,.55,1)");
+      // 3. Pako's outline reshapes into the P, point by point.
+      const morph = morphRef.current!;
+      const paths = [...morph.querySelectorAll("path")];
+      const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+      let frame = 0;
+      const draw = (t: number) => {
+        PAKO_TO_P.forEach((part, i) => {
+          const { from, to } = part;
+          let d = "";
+          for (let j = 0; j < from.length; j += 2) {
+            const x = from[j] + (to[j] - from[j]) * t;
+            const y = from[j + 1] + (to[j + 1] - from[j + 1]) * t;
+            d += `${j ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+          }
+          paths[i].setAttribute("d", `${d}Z`);
+          // The beak's gap of background grows in as it reaches the i.
+          if (part.kind === "beak") paths[i].setAttribute("stroke-width", (56 * t).toFixed(1));
+        });
+      };
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - t0) / (T.morph[1] - T.morph[0]));
+        draw(ease(t));
+        if (t < 1) frame = requestAnimationFrame(tick);
+        else {
+          // The outline is now exactly the logo's P: hand over to the real one.
+          p.style.opacity = "1";
+          morph.style.visibility = "hidden";
+        }
+      };
+      let t0 = 0;
+      timers.push(
+        window.setTimeout(() => {
+          draw(0);
+          morph.style.visibility = "visible";
+          // Pako's legs are the only part with nowhere to go: they fade.
+          running.push(bird.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" }));
+          t0 = performance.now();
+          frame = requestAnimationFrame(tick);
+        }, T.morph[0]),
+      );
+      cancelFrame = () => cancelAnimationFrame(frame);
 
       // 4. The wordmark flies into the nav while the site fades in behind it.
       run(mark, [{ transform: big }, { transform: "none" }], T.move[0], T.move[1], "cubic-bezier(.65,0,.25,1)", "forwards");
@@ -157,6 +199,7 @@ export function Intro() {
 
     return () => {
       cancelled = true;
+      cancelFrame();
       running.forEach((a) => a.cancel());
       timers.forEach(clearTimeout);
       bird.classList.remove("pako-flap");
@@ -177,8 +220,27 @@ export function Intro() {
       <div ref={bgRef} className="intro-bg" />
       <div ref={markRef} className="intro-mark text-4xl sm:text-5xl">
         <Logo />
-        <div ref={birdRef} className="intro-pako">
-          <Pako className="size-full text-ink" />
+        <div ref={stageRef} className="intro-stage">
+          <div ref={birdRef} className="intro-pako">
+            <Pako className="size-full text-ink" />
+          </div>
+          <svg ref={morphRef} className="intro-morph" viewBox="-300 -100 1400 1300" aria-hidden>
+            {PAKO_TO_P.map((part, i) =>
+              part.kind === "gap" ? (
+                <path key={i} fill="var(--color-cream-deep)" />
+              ) : part.kind === "beak" ? (
+                <path
+                  key={i}
+                  fill="currentColor"
+                  stroke="var(--color-cream-deep)"
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                />
+              ) : (
+                <path key={i} fill="currentColor" />
+              ),
+            )}
+          </svg>
         </div>
       </div>
     </div>
