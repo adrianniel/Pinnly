@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { Pako } from "./Pako";
+import { Logo } from "./Logo";
 
 /*
  * The landing page's first screen: an empty wall canvas that fills the
@@ -66,9 +66,8 @@ export function HeroWall() {
       </div>
 
       <nav className="wall-nav" aria-label="Main">
-        <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
-          <Pako className="size-8" />
-          Pinnly
+        <Link href="/" aria-label="Pinnly home">
+          <Logo className="text-4xl sm:text-5xl" />
         </Link>
       </nav>
     </section>
