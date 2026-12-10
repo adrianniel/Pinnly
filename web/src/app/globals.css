@@ -120,35 +120,51 @@
   }
 }
 
-/* The landing intro: Pako alone on a plain screen, then the site. */
+/* The landing intro: the wordmark on a plain screen, then the site. */
 .intro {
   position: fixed;
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  background: var(--color-cream-deep);
   cursor: pointer;
   /* If the script never runs its course, get out of the way anyway. */
-  animation: intro-failsafe 0.4s 10s forwards;
+  animation: intro-failsafe 0.4s 8s forwards;
 }
 
-.intro-logo {
+.intro-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--color-cream-deep);
+}
+
+/* Placed over the nav logo by the script, at the same font size. */
+.intro-mark {
   position: absolute;
   visibility: hidden;
-  /* The same padding-free box as the nav logo, placed by the script. */
+  opacity: 0;
   line-height: 1;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
-.intro-logo [data-part] {
+.intro-mark [data-part="p"] {
   opacity: 0;
 }
 
-.intro-bird {
+/* Pako, standing where the P goes. Sized and placed in em, like the logo. */
+.intro-pako {
   position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
+  left: -0.2em;
+  top: 0.05em;
+  width: 1em;
+  height: 1em;
   will-change: transform, opacity;
+}
+
+/* The head turns at the neck, for the nod. */
+.pako-head {
+  transform-box: view-box;
+  transform-origin: 23px 15.5px;
 }
 
 .pako-flap .pako-wing {
