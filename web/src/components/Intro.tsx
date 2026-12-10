@@ -17,9 +17,10 @@ const T = {
   flyUp: [450, 1050],
   nod: [1050, 1450],
   flyDown: [1450, 1950],
-  morph: [1950, 2350],
-  move: [2500, 3300],
-  reveal: [2550, 3300],
+  // Starts while Pako is still settling, so the landing flows into the change.
+  morph: [1700, 2500],
+  move: [2650, 3450],
+  reveal: [2700, 3450],
 } as const;
 
 export function Intro() {
@@ -132,12 +133,14 @@ export function Intro() {
       // 3. Pako becomes the P.
       run(bird, [
         { opacity: 1, filter: "blur(0px)", scale: "1" },
-        { opacity: 0, filter: "blur(3px)", scale: "0.92" },
-      ], T.morph[0], T.morph[1]);
+        { opacity: 0.85, filter: "blur(0.4px)", scale: "0.99", offset: 0.3 },
+        { opacity: 0, filter: "blur(1.5px)", scale: "0.96" },
+      ], T.morph[0], T.morph[1], "cubic-bezier(.45,0,.55,1)");
       run(p, [
-        { opacity: 0, filter: "blur(4px)", scale: "1.06" },
+        { opacity: 0, filter: "blur(2.5px)", scale: "1.03" },
+        { opacity: 0.35, filter: "blur(1.5px)", scale: "1.02", offset: 0.35 },
         { opacity: 1, filter: "blur(0px)", scale: "1" },
-      ], T.morph[0], T.morph[1]);
+      ], T.morph[0], T.morph[1], "cubic-bezier(.45,0,.55,1)");
 
       // 4. The wordmark flies into the nav while the site fades in behind it.
       run(mark, [{ transform: big }, { transform: "none" }], T.move[0], T.move[1], "cubic-bezier(.65,0,.25,1)", "forwards");

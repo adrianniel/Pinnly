@@ -149,6 +149,8 @@
 
 .intro-mark [data-part="p"] {
   opacity: 0;
+  /* Grow and shrink around the bowl, where Pako's head is. */
+  transform-origin: 42% 45%;
 }
 
 /* Pako, standing where the P goes. Sized and placed in em, like the logo. */
@@ -158,6 +160,8 @@
   top: 0.05em;
   width: 1em;
   height: 1em;
+  /* Shrink toward the head, which sits on the P's bowl. */
+  transform-origin: 61% 31%;
   will-change: transform, opacity;
 }
 
