@@ -1,26 +1,149 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Palette carried over from the portfolio pinboard: cream paper, ink text,
+ * and ember reserved for the one thing on screen that should be clicked.
+ */
+@theme {
+  --color-cream: #f2ebdc;
+  --color-cream-deep: #e9e0cc;
+  --color-ink: #16130f;
+  --color-ink-soft: #5c564c;
+  --color-ember: #a9441a;
+  --color-ember-hot: #c2541c;
+  --color-on-ember: #f7f1e6;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, sans-serif;
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-martian), ui-monospace, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  html {
+    color-scheme: light;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+  }
+
+  ::selection {
+    @apply bg-ink text-cream;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+    border-radius: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* A faint dot grid, like a corkboard seen from far away. */
+  .board-surface {
+    background-color: var(--color-cream-deep);
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--color-ink) 14%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 22px 22px;
+  }
+
+  /* Sticky notes: a square of paper, a little tilt, held up by tape. */
+  .note {
+    --paper-note: #fbf6ea;
+    --note-ink: #16130f;
+    position: absolute;
+    width: 168px;
+    padding: 14px 14px 10px;
+    rotate: var(--tilt, 0deg);
+    background: var(--paper-note);
+    color: var(--note-ink);
+    box-shadow:
+      0 1px 1px rgb(0 0 0 / 0.12),
+      2px 8px 14px -6px rgb(0 0 0 / 0.35);
+    border-radius: 1px 1px 2px 14px / 1px 1px 2px 6px;
+    transition:
+      rotate 0.4s var(--ease-out-expo),
+      translate 0.4s var(--ease-out-expo);
+  }
+
+  .note::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    width: 60px;
+    height: 18px;
+    translate: -50% 0;
+    rotate: -3deg;
+    background: rgb(255 255 255 / 0.5);
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .note:hover {
+      rotate: 0deg;
+      translate: 0 -4px;
+    }
+  }
+
+  .note-paper {
+    --paper-note: #fbf6ea;
+  }
+  .note-butter {
+    --paper-note: #f2e3ad;
+  }
+  .note-kraft {
+    --paper-note: #d8c29c;
+  }
+  .note-ink {
+    --paper-note: #1f1b16;
+    --note-ink: #ece4d4;
+  }
+
+  .note-meta {
+    margin-top: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  /* The owner's photo pinned in the middle of the wall. */
+  .pinned-photo {
+    position: absolute;
+    padding: 10px 10px 34px;
+    background: #fffdf8;
+    rotate: -2deg;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.15),
+      4px 14px 24px -10px rgb(0 0 0 / 0.45);
+  }
+
+  .pako-bob {
+    animation: pako-bob 3.2s ease-in-out infinite;
+  }
+}
+
+@keyframes pako-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -35,3 +35,6 @@ desktop.ini
 
 # Local docs (not tracked)
 docs/
+
+# Local AI tooling (not tracked)
+.claude/
