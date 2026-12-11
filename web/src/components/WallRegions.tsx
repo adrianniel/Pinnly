@@ -95,21 +95,60 @@ function CheckMark() {
   );
 }
 
+/* About: where Pinnly came from, what it's for, and how walls stay kind. */
+const ABOUT: { title: string; body: string; tilt: number; pako: string; link?: { href: string; label: string } }[] = [
+  {
+    title: "Where it started",
+    body: "Pinnly began as a pinboard on Niel's portfolio, where visitors pinned notes and I kept watch. People loved leaving kind words for each other, so it grew into a wall anyone can have.",
+    tilt: -1.5,
+    pako: "I started on Niel's portfolio!",
+    link: { href: "https://nieladrian.vercel.app", label: "See the first pinboard" },
+  },
+  {
+    title: "What it's for",
+    body: "The things people think about you but rarely say: a thank-you, a compliment, what kind of person you are. All on one wall, with your photo in the middle, to come back to whenever you need it.",
+    tilt: 1.5,
+    pako: "Words worth keeping.",
+  },
+  {
+    title: "Kept kind",
+    body: "Anyone signed in can pin, with their name or anonymously. Your wall is yours: move notes around, and take down the ones that don't belong there.",
+    tilt: -1,
+    pako: "I keep the trolls away.",
+  },
+];
+
 export function AboutRegion() {
   return (
     <div className="region-stack">
       <h2 id="about-title" tabIndex={-1} data-spot="about-title" data-say="A little about us." className="tape-label font-display text-4xl font-bold tracking-tight">
         About
       </h2>
-      <div className="region-card" data-spot="about-card" data-say="Made in Bohol, with love." style={{ "--tilt": "1.5deg" } as React.CSSProperties}>
-        <p className="font-display text-2xl font-bold tracking-tight">A wall for the words people leave you.</p>
-        <p className="mt-2 leading-relaxed text-ink-soft">
-          Pinnly gives you one wall with your photo in the middle. Everyone who knows you can pin a note around it, with their name or anonymously, and say what kind of person you are.
-        </p>
-        <p className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-soft">
-          © 2026 Pinnly · Made in Bohol, PH
-        </p>
-      </div>
+      <ul className="grid w-full grid-cols-3 items-start gap-10">
+        {ABOUT.map((card, i) => (
+          <li
+            key={card.title}
+            className="region-card about-card"
+            data-spot={`about-${i}`}
+            data-say={card.pako}
+            style={{ "--tilt": `${card.tilt}deg` } as React.CSSProperties}
+          >
+            <h3 className="font-display text-xl font-bold tracking-tight">{card.title}</h3>
+            <p className="mt-2 leading-relaxed text-ink-soft">{card.body}</p>
+            {card.link && (
+              <a
+                href={card.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-block font-semibold text-ember underline underline-offset-4"
+              >
+                {card.link.label} →
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p data-stay className="font-mono text-xs uppercase tracking-wider text-ink-soft">© 2026 Pinnly · Made in Bohol, PH</p>
     </div>
   );
 }

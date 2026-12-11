@@ -75,6 +75,7 @@ type Section = "home" | "how-it-works" | "pricing" | "about";
 const CAROUSELS: Partial<Record<Section, { cards: string; label: string; spot: string }>> = {
   "how-it-works": { cards: ".step-card", label: "how-title", spot: "how" },
   pricing: { cards: ".price-card", label: "pricing-title", spot: "price" },
+  about: { cards: ".about-card", label: "about-title", spot: "about" },
 };
 
 /** The logo takes you home, so the slips are only for the other sections. */
@@ -270,18 +271,18 @@ export function HeroWall() {
     if (!canvas || !frame) return;
     canvas.style.transform = `translate(${-c.x * zoom}px, ${-c.y * zoom}px) scale(${zoom})`;
     frame.style.backgroundPosition = `calc(50% - ${c.x * zoom}px) calc(50% - ${c.y * zoom}px)`;
-    // On a phone a carousel's label stays put while its cards swipe by
-    // under it: it moves along with the camera, within the row of cards.
+    // On a phone a carousel's label (and anything marked data-stay) stays
+    // put while its cards swipe by: it moves along with the camera, within
+    // the row of cards.
     for (const [id, car] of Object.entries(CAROUSELS)) {
-      const label = document.getElementById(car.label);
+      const stays = [document.getElementById(car.label), ...document.querySelectorAll<HTMLElement>(`#${id} [data-stay]`)];
       const xs = cardsRef.current[id as Section] ?? [];
-      if (!label) continue;
-      if (!narrow || xs.length < 2) {
-        label.style.translate = "";
-        continue;
-      }
       const mid = (xs[0] + xs[xs.length - 1]) / 2;
-      label.style.translate = `${clampTo(c.x - mid, xs[0] - mid - 80, xs[xs.length - 1] - mid + 80)}px 0`;
+      const shift =
+        narrow && xs.length > 1
+          ? `${clampTo(c.x - mid, xs[0] - mid - 80, xs[xs.length - 1] - mid + 80)}px 0`
+          : "";
+      for (const el of stays) if (el) el.style.translate = shift;
     }
     pinRef.current();
   };
@@ -1382,7 +1383,7 @@ export function HeroWall() {
           <section id="pricing" className="wall-region" style={regionAt("pricing", narrow ? 680 : 760)} aria-labelledby="pricing-title">
             <PricingRegion />
           </section>
-          <section id="about" className="wall-region" style={regionAt("about", 460)} aria-labelledby="about-title">
+          <section id="about" className="wall-region" style={regionAt("about", 1000)} aria-labelledby="about-title">
             <AboutRegion />
           </section>
 
