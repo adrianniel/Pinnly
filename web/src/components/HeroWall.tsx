@@ -179,8 +179,6 @@ export function HeroWall() {
   const hintAtRef = useRef(0);
   /** The ease back after a pan, so a new touch can stop it. */
   const settleRef = useRef(0);
-  /** When the visitor last moved the wall themselves (the camera won't follow Pako for a bit). */
-  const userMovedRef = useRef(0);
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -420,8 +418,8 @@ export function HeroWall() {
     const makeRoom = () => {
       const top = bubble.getBoundingClientRect().top;
       if (top >= 78 || glideRef.current || dragRef.current) return;
-      // On a phone the home view stays put; the visitor follows him by swiping.
-      if (narrow && hereRef.current === "home") return;
+      // On a phone the view is the visitor's alone: they follow him by swiping.
+      if (narrow) return;
       cancelAnimationFrame(nudge);
       const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
       const from = { ...camRef.current };
@@ -500,32 +498,6 @@ export function HeroWall() {
       if (hereRef.current === "home") visit(pickNext());
     };
 
-    /*
-     * On a phone only part of the wall fits on screen, so the view follows
-     * him to wherever he lands: a gentle pan that also shows the wall can be
-     * moved around. Not while the visitor is moving it themselves.
-     */
-    let pan = 0;
-    const trail = (to: Point, ms: number) => {
-      if (!narrow || still || glideRef.current || dragRef.current) return;
-      if (hereRef.current === "home") return;
-      if (performance.now() - userMovedRef.current < 4000) return;
-      cancelAnimationFrame(pan);
-      const from = { ...camRef.current };
-      // His perch a little above the middle, with the note under him in view.
-      const goal = { x: to.x, y: to.y + 70 };
-      if (Math.hypot(goal.x - from.x, goal.y - from.y) < 30) return;
-      const t0 = performance.now();
-      const step = (now: number) => {
-        if (dragRef.current || glideRef.current) return;
-        const k = Math.min(1, (now - t0) / ms);
-        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-        aimRef.current({ x: from.x + (goal.x - from.x) * e, y: from.y + (goal.y - from.y) * e });
-        if (k < 1) pan = requestAnimationFrame(step);
-      };
-      pan = requestAnimationFrame(step);
-    };
-
     /** Fly in an arc from where he is now to the spot, then have his say. */
     const visit = (spot: string, text = line(spot), then?: () => void, calling = false) => {
       const g = ++gen;
@@ -550,7 +522,6 @@ export function HeroWall() {
         }, talkFor(text) + (calling ? 1200 : 0));
       };
 
-      trail(to, Math.min(1500, Math.max(650, dist * 1.7)));
       if (still || dist < 2) return land();
 
       if (Math.abs(to.x - from.x) > 4) facing = to.x > from.x ? 1 : -1;
@@ -936,7 +907,6 @@ export function HeroWall() {
       gen++;
       clear();
       cancelAnimationFrame(nudge);
-      cancelAnimationFrame(pan);
       window.removeEventListener("pinnly:revealed", begin);
       bird.classList.remove("is-flying");
       bird.style.visibility = "";
@@ -1055,7 +1025,6 @@ export function HeroWall() {
     if (!d.moved) {
       if (Math.hypot(dx, dy) < 6) return;
       d.moved = true;
-      userMovedRef.current = performance.now();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -1149,7 +1118,6 @@ export function HeroWall() {
       if (e.ctrlKey) return;
       e.preventDefault();
       if (dragRef.current || glideRef.current) return;
-      userMovedRef.current = performance.now();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
       let dx = e.deltaX * unit;
       let dy = e.deltaY * unit;
