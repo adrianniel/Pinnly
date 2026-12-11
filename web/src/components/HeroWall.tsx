@@ -19,8 +19,8 @@ import { AboutRegion, PricingRegion } from "./WallRegions";
  * about each (click a note and he flies straight to it). How it works,
  * Pricing and About are pinned up on far-off parts of the same wall, in a
  * different place on every visit. The nav glides the wall across to a
- * section; within one, you can drag the wall a little to see the rest of it,
- * up to a border. Push past the border and Pako flies over the nav, setting
+ * section; within one, you can drag the wall (or scroll it with the mouse
+ * wheel or two fingers on a trackpad) to see the rest of it, up to a border. Push past the border and Pako flies over the nav, setting
  * its paper slips fluttering, to hint that there's more of the wall there.
  * Things on the wall flutter in the air Pako makes as he flies past.
  * Pako himself can be tapped (he gets dramatic about it) or picked up and
@@ -803,6 +803,91 @@ export function HeroWall() {
     };
     requestAnimationFrame(step);
   };
+
+  // Kept current for the wheel handler below.
+  const rangeRef = useRef(rangeOf);
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    rangeRef.current = rangeOf;
+    zoomRef.current = zoom;
+  });
+
+  /*
+   * The mouse wheel and two-finger trackpad scrolling pan the wall too,
+   * within the same border. The camera eases toward where the wheel points,
+   * so a notchy mouse wheel still moves smoothly. Scrolling on against the
+   * border for a moment sends Pako over the nav, as dragging past it does.
+   */
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    let target: Point | null = null;
+    let range: Range | null = null;
+    let raf = 0;
+    let push = 0;
+    let pushAt = 0;
+
+    const ease = () => {
+      if (!target || dragRef.current || glideRef.current) {
+        target = null;
+        raf = 0;
+        return;
+      }
+      const cam = camRef.current;
+      const next = { x: cam.x + (target.x - cam.x) * 0.28, y: cam.y + (target.y - cam.y) * 0.28 };
+      if (Math.abs(target.x - next.x) < 0.3 && Math.abs(target.y - next.y) < 0.3) {
+        aimRef.current(target);
+        target = null;
+        raf = 0;
+        return;
+      }
+      aimRef.current(next);
+      raf = requestAnimationFrame(ease);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      // Pinch-zoom on a trackpad comes as a wheel with Ctrl held: leave it.
+      if (e.ctrlKey) return;
+      e.preventDefault();
+      if (dragRef.current || glideRef.current) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      let dx = e.deltaX * unit;
+      let dy = e.deltaY * unit;
+      // Shift + wheel scrolls sideways, as on any page.
+      if (e.shiftKey && !dx) {
+        dx = dy;
+        dy = 0;
+      }
+      const z = zoomRef.current;
+      // A fresh burst of scrolling: start from where the camera is.
+      if (!raf || !target || !range) {
+        target = { ...camRef.current };
+        range = rangeRef.current();
+      }
+      const raw = { x: target.x + dx / z, y: target.y + dy / z };
+      target = { x: clampTo(raw.x, range.x0, range.x1), y: clampTo(raw.y, range.y0, range.y1) };
+      if (!raf) raf = requestAnimationFrame(ease);
+
+      // Still scrolling on against the border: hint at the other sections.
+      const over = Math.hypot(raw.x - target.x, raw.y - target.y) * z;
+      const now = performance.now();
+      if (over > 0) {
+        push = now - pushAt < 350 ? push + over : over;
+        pushAt = now;
+        if (push > 320 && now - hintAtRef.current > 7000) {
+          hintAtRef.current = now;
+          push = 0;
+          hintRef.current();
+        }
+      }
+    };
+
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      frame.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
 
   // Click a note (or the photo) and Pako flies straight over to it.
   const onClick = (e: ReactMouseEvent<HTMLDivElement>) => {
