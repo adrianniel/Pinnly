@@ -515,6 +515,22 @@
   .pako-bubble.is-on {
     opacity: 1;
   }
+
+  /* On a phone his lines stay small, so they don't take over the screen. */
+  @media (max-width: 639px) {
+    .pako-bubble {
+      max-width: 140px;
+      padding: 0.25rem 0.45rem;
+      font-size: 0.6875rem;
+      line-height: 1.3;
+    }
+
+    .pako-bubble::after {
+      width: 7px;
+      height: 7px;
+      bottom: -3.5px;
+    }
+  }
 }
 
 /* A section pinned on a far-off part of the wall, centred on its spot. */
