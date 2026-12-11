@@ -118,12 +118,19 @@ const middleOf = (pts: Map<number, { x: number; y: number }>) => {
 /** On a phone the home wall is centred on the photo, the headline and the
     button, a little low to clear the nav. */
 const HOME_NARROW = { x: 0, y: 22 };
-/** On a phone the notes sit closer in around the photo; the two just under
-    the headline drop a little, as it takes two lines there. */
-const narrowSpot = ([x, y]: [number, number]): [number, number] => [
-  Math.round(x * 0.88),
-  Math.abs(x) < 200 && y > 200 ? y + 26 : y,
-];
+/**
+ * On a phone the notes sit closer in around the photo. Of the ring nearest
+ * it: the two above move up and in, filling the gap over the photo; the two
+ * beside it keep a little room from it; the two under the headline drop a
+ * little, as it takes two lines there.
+ */
+const narrowSpot = ([x, y]: [number, number]): [number, number] => {
+  const side = Math.sign(x);
+  if (Math.abs(x) >= 200) return [Math.round(x * 0.95), y];
+  if (y < -100) return [side * 128, y - 42];
+  if (y < 100) return [side * 186, y];
+  return [Math.round(x * 0.88), y + 26];
+};
 
 /** Past the border the wall still gives, but only a little. */
 const rubber = (v: number, lo: number, hi: number) =>
