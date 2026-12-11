@@ -688,6 +688,15 @@
   height: 100%;
 }
 
+.string-board {
+  position: relative;
+}
+
+/* On a string board the svg draws the pins, over the string. */
+.string-board .region-card::before {
+  display: none;
+}
+
 .steps-string {
   position: absolute;
   inset: 0;
@@ -713,7 +722,6 @@
 }
 
 .steps-pinhead {
-  fill: url(#pin-head);
   filter: drop-shadow(0 2px 1.5px rgb(22 19 15 / 0.35));
   opacity: 0;
   transform-box: fill-box;

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { StringBoard } from "./StringBoard";
 
 /*
  * "How it works", as three index cards pinned on another part of the wall,
@@ -34,83 +34,7 @@ const STEPS: { title: string; body: string; tilt: number; art: ReactNode; pako: 
   },
 ];
 
-type Point = { x: number; y: number };
-type Geo = { path: string; pins: Point[] } | null;
-
 export function HowItWorks() {
-  const boardRef = useRef<HTMLDivElement>(null);
-  const stringRef = useRef<SVGPathElement>(null);
-  const [geo, setGeo] = useState<Geo>(null);
-  const [shown, setShown] = useState(false);
-
-  // Tie the string through the pins, sagging a little between each pair.
-  useEffect(() => {
-    const board = boardRef.current;
-    if (!board) return;
-    const measure = () => {
-      // From layout, not the screen: the cards are still mid-animation when
-      // this first runs. Each pin is 15px below its card's top, turned with
-      // the card's tilt.
-      const ol = board.querySelector("ol");
-      if (!ol) return;
-      const pins = [...board.querySelectorAll<HTMLElement>(".step-card")].map((li, i) => {
-        const cx = ol.offsetLeft + li.offsetLeft + li.offsetWidth / 2;
-        const cy = ol.offsetTop + li.offsetTop + li.offsetHeight / 2;
-        const v = 15 - li.offsetHeight / 2;
-        const t = (STEPS[i].tilt * Math.PI) / 180;
-        return { x: cx - v * Math.sin(t), y: cy + v * Math.cos(t) };
-      });
-      if (pins.length < 2) return;
-
-      // Stacked on a phone, a string would run over the cards' text, so the
-      // cards are only pinned.
-      if (Math.abs(pins[1].x - pins[0].x) < 40) {
-        setGeo({ path: "", pins });
-        return;
-      }
-
-      let d =`M${pins[0].x} ${pins[0].y}`;
-      const ctrls: { x: number; y: number }[] = [];
-      for (let i = 1; i < pins.length; i++) {
-        const a = pins[i - 1];
-        const z = pins[i];
-        const sag = Math.max(14, Math.abs(z.x - a.x) * 0.16);
-        const c = { x: (a.x + z.x) / 2 + (Math.abs(z.x - a.x) < 40 ? 34 : 0), y: (a.y + z.y) / 2 + sag };
-        ctrls.push(c);
-        d += ` Q${c.x} ${c.y} ${z.x} ${z.y}`;
-      }
-      setGeo({ path: d, pins });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(board);
-    return () => ro.disconnect();
-  }, []);
-
-  // Pin everything up the first time the board comes into view.
-  useEffect(() => {
-    const board = boardRef.current;
-    if (!board) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setShown(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.3 },
-    );
-    io.observe(board);
-    return () => io.disconnect();
-  }, []);
-
-  // The string draws itself in once its length is known.
-  useEffect(() => {
-    const s = stringRef.current;
-    if (!s || !geo) return;
-    s.style.setProperty("--len", String(Math.ceil(s.getTotalLength())));
-  }, [geo]);
-
   return (
     <div className="steps-region">
       <div>
@@ -118,29 +42,7 @@ export function HowItWorks() {
           How it works
         </h2>
 
-        <div ref={boardRef} className={`steps-board ${shown ? "is-shown" : ""}`}>
-          <svg className="steps-string" aria-hidden>
-            <defs>
-              <radialGradient id="pin-head" cx="35%" cy="30%" r="70%">
-                <stop offset="0" stopColor="#e98a5c" />
-                <stop offset="0.55" stopColor="var(--color-ember)" />
-                <stop offset="1" stopColor="#6e2a0e" />
-              </radialGradient>
-            </defs>
-            {geo?.path && <path ref={stringRef} className="steps-thread" d={geo.path} />}
-            {/* The pin heads sit over the string, holding it down. */}
-            {geo?.pins.map((p, i) => (
-              <circle
-                key={i}
-                className="steps-pinhead"
-                cx={p.x}
-                cy={p.y}
-                r="7"
-                style={{ "--i": i } as CSSProperties}
-              />
-            ))}
-          </svg>
-
+        <StringBoard className="steps-board" tilts={STEPS.map((s) => s.tilt)} pinY={15}>
           <ol className="relative grid grid-cols-3 gap-10">
             {STEPS.map((s, i) => (
               <li
@@ -161,8 +63,7 @@ export function HowItWorks() {
               </li>
             ))}
           </ol>
-
-        </div>
+        </StringBoard>
       </div>
     </div>
   );
