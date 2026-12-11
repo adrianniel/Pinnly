@@ -50,14 +50,14 @@ type Beat = { spot: string; text: string; cta?: boolean };
  * wall: his profile, the kinds of notes people leave, and the button to get
  * a wall of your own. Then he wanders the notes on his own.
  * It uses the notes nearest the photo, so they're on screen even on small
- * screens: 0 Mama (a message), 1 Kyle (a comment), 4 Paolo (how they see
+ * screens: 0 Mama (a message), 1 Jepoy (a comment), 4 Anton (how they see
  * you), 5 Lola (thanks).
  */
 const TOUR: Beat[] = [
   { spot: "photo", text: "Welcome to my wall!" },
   { spot: "photo", text: "This is my profile. Handsome, I know." },
   { spot: "0", text: "Friends pin messages for me, like this one from Mama." },
-  { spot: "1", text: "Or a comment about me. Kyle gets it." },
+  { spot: "1", text: "Or a comment about me. Jepoy gets it." },
   { spot: "4", text: "They say how they see me, and what they like about me." },
   { spot: "5", text: "Sometimes it's just a thank-you. Lola's are the sweetest." },
   { spot: "photo", text: "Pinnly lets the people who know you say who you are." },
