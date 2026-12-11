@@ -298,6 +298,191 @@
   }
 }
 
+/* "How it works": index cards pinned lower down the same wall. */
+.steps-wall {
+  position: relative;
+  background-color: var(--color-cream-deep);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-ink) 30%, transparent) 1.6px,
+    transparent 2px
+  );
+  background-size: 36px 36px;
+  background-position: center top;
+}
+
+/* A label taped to the wall. */
+.tape-label {
+  position: relative;
+  display: block;
+  width: max-content;
+  margin-inline: auto;
+  padding: 10px 22px;
+  background: #fbf8f1;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 6px 14px -9px rgb(22 19 15 / 0.45);
+}
+
+.tape-label::before,
+.tape-label::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 46px;
+  height: 18px;
+  background: rgb(233 196 120 / 0.7);
+}
+
+.tape-label::before {
+  left: -24px;
+  transform: rotate(-28deg);
+}
+
+.tape-label::after {
+  right: -24px;
+  transform: rotate(26deg);
+}
+
+.steps-board {
+  position: relative;
+  margin-top: 4.5rem;
+}
+
+.step-card {
+  position: relative;
+  max-width: 22rem;
+  margin-inline: auto;
+  padding: 2.6rem 1.6rem 1.75rem;
+  background: #fbf8f1;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 14px 28px -16px rgb(22 19 15 / 0.5);
+  opacity: 0;
+  transform: translateY(-22px) rotate(calc(var(--tilt) * 2)) scale(1.04);
+  transition:
+    opacity 0.45s ease-out,
+    transform 0.7s var(--ease-out-expo);
+  transition-delay: calc(var(--i) * 180ms);
+}
+
+/* Faint ruled lines, like an index card. */
+.step-card::before {
+  content: "";
+  position: absolute;
+  inset: 5.2rem 1.2rem 1rem;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 27px,
+    rgb(22 19 15 / 0.06) 27px 28px
+  );
+  pointer-events: none;
+}
+
+.is-shown .step-card {
+  opacity: 1;
+  transform: rotate(var(--tilt));
+}
+
+.step-num {
+  position: absolute;
+  top: 0.9rem;
+  left: 1.2rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-ember);
+}
+
+.step-art {
+  position: relative;
+  height: 6rem;
+  margin-bottom: 1.1rem;
+  color: var(--color-ink);
+}
+
+.step-art svg {
+  width: 100%;
+  height: 100%;
+}
+
+.steps-string {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.steps-thread {
+  fill: none;
+  stroke: var(--color-ember);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: var(--len, 4000);
+  stroke-dashoffset: var(--len, 4000);
+  transition: stroke-dashoffset 1.2s ease-in-out 0.75s;
+}
+
+.is-shown .steps-thread {
+  stroke-dashoffset: 0;
+}
+
+.steps-pinhead {
+  fill: url(#pin-head);
+  filter: drop-shadow(0 2px 1.5px rgb(22 19 15 / 0.35));
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(1.8);
+  transition:
+    opacity 0.2s,
+    transform 0.35s var(--ease-out-expo);
+  transition-delay: calc(var(--i) * 180ms + 250ms);
+}
+
+.is-shown .steps-pinhead {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Pako perched on the string, swaying with it. Feet on the thread. */
+.steps-pako {
+  position: absolute;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  transform-origin: 46% 77.5%;
+  transform: translate(-46%, -77.5%) rotate(var(--angle));
+  opacity: 0;
+  transition: opacity 0.4s 1.9s;
+}
+
+.is-shown .steps-pako {
+  opacity: 1;
+  animation: steps-sway 3.2s ease-in-out 2.3s infinite;
+}
+
+@keyframes steps-sway {
+  0%,
+  100% {
+    transform: translate(-46%, -77.5%) rotate(var(--angle));
+  }
+  50% {
+    transform: translate(-46%, -77.5%) rotate(calc(var(--angle) + 5deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-card,
+  .steps-thread,
+  .steps-pinhead,
+  .steps-pako {
+    transition: none;
+  }
+}
+
 /* The landing intro: the wordmark on a plain screen, then the site. */
 .intro {
   position: fixed;
