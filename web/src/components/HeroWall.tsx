@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import { gust, sway } from "@/lib/wind";
 import { HowItWorks } from "./HowItWorks";
 import { Logo } from "./Logo";
 import { Pako } from "./Pako";
 import { PakoProfile } from "./PakoProfile";
 import { PakoWings } from "./PakoWings";
 import { NOTES, PHOTO_LINES } from "./heroNotes";
+import { ANNOYED, FURIOUS, GRABBED, INTRODUCTIONS, RELEASED, STRUGGLE, pick } from "./pakoLines";
 import { AboutRegion, PricingRegion } from "./WallRegions";
 
 /*
@@ -16,8 +18,13 @@ import { AboutRegion, PricingRegion } from "./WallRegions";
  * notes pinned around it, and Pako flying from note to note having his say
  * about each (click a note and he flies straight to it). How it works,
  * Pricing and About are pinned up on far-off parts of the same wall, in a
- * different place on every visit. The wall stays still; it only moves when
- * the nav sends you to another section, gliding across to it.
+ * different place on every visit. The nav glides the wall across to a
+ * section; within one, you can drag the wall a little to see the rest of it,
+ * up to a border. Push past the border and Pako flies over the nav, setting
+ * its paper slips fluttering, to hint that there's more of the wall there.
+ * Things on the wall flutter in the air Pako makes as he flies past.
+ * Pako himself can be tapped (he gets dramatic about it) or picked up and
+ * dragged around (he gets more dramatic about that), as on the portfolio.
  */
 
 /** The wall's fixed zoom on wide screens. */
@@ -85,6 +92,31 @@ const isSection = (s: string): s is Section =>
   s === "home" || s === "how-it-works" || s === "pricing" || s === "about";
 
 type Point = { x: number; y: number };
+/** How far the camera may wander in a section, in wall px. */
+type Range = { x0: number; x1: number; y0: number; y1: number };
+type Drag = { id: number; sx: number; sy: number; cam: Point; range: Range; moved: boolean };
+
+/** Past the border the wall still gives, but only a little. */
+const rubber = (v: number, lo: number, hi: number) =>
+  v < lo ? lo - (lo - v) * 0.35 : v > hi ? hi + (v - hi) * 0.35 : v;
+const clampTo = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** A point along a smooth curve through `pts` (Catmull-Rom), u in 0..1 by distance. */
+function along(pts: Point[], u: number): Point {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y) || 1);
+  const total = lens.reduce((a, b) => a + b, 0);
+  let d = u * total;
+  let i = 0;
+  while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+  const t = Math.min(1, d / lens[i]);
+  const p0 = pts[Math.max(0, i - 1)];
+  const p1 = pts[i];
+  const p2 = pts[i + 1];
+  const p3 = pts[Math.min(pts.length - 1, i + 2)];
+  const c = (a: number, b: number, e: number, f: number) =>
+    0.5 * (2 * b + (-a + e) * t + (2 * a - 5 * b + 4 * e - f) * t * t + (-a + 3 * b - 3 * e + f) * t * t * t);
+  return { x: c(p0.x, p1.x, p2.x, p3.x), y: c(p0.y, p1.y, p2.y, p3.y) };
+}
 
 export function HeroWall() {
   const [narrow, setNarrow] = useState(false);
@@ -103,6 +135,12 @@ export function HeroWall() {
   const hereRef = useRef<Section>("home");
   const glideRef = useRef(0);
   const visitRef = useRef<(spot: string) => void>(() => {});
+  const hintRef = useRef<() => void>(() => {});
+  const hintBirdRef = useRef<HTMLDivElement>(null);
+  const hintBubbleRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const draggedRef = useRef(false);
+  const hintAtRef = useRef(0);
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -211,7 +249,10 @@ export function HeroWall() {
       const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
       aim({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
       if (k < 1) glideRef.current = requestAnimationFrame(step);
-      else done();
+      else {
+        glideRef.current = 0;
+        done();
+      }
     };
     glideRef.current = requestAnimationFrame(step);
   };
@@ -263,19 +304,40 @@ export function HeroWall() {
       bird.style.setProperty("--lean", `${lean}deg`);
     };
 
+    /** Whatever he was doing stops; that includes a trip over the nav. */
     const clear = () => {
       cancelAnimationFrame(raf);
       timers.forEach(clearTimeout);
       timers = [];
+      if (bird.style.visibility) {
+        bird.style.visibility = "";
+        hintBirdRef.current?.classList.remove("is-on");
+      }
+      hintBubbleRef.current?.classList.remove("is-on");
     };
     const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
 
     const cta = canvas.querySelector<HTMLElement>(".wall-cta");
+    const photoPaper = canvas.querySelector<HTMLElement>(".wall-photo-paper");
+    const hintBird = hintBirdRef.current;
+    const hintBubble = hintBubbleRef.current;
     const hush = () => {
       cta?.classList.remove("is-calling");
       bubble.classList.remove("is-on");
       active?.removeAttribute("data-active");
       active = null;
+    };
+
+    /** Keeps the bubble by his head: above it, unless that would tuck it
+        under the nav, then below. */
+    const pinBubble = () => {
+      const left = bubble.classList.contains("is-left");
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const headTop = bird.getBoundingClientRect().top;
+      const below = headTop - bubble.offsetHeight * z < 84;
+      bubble.classList.toggle("is-below", below);
+      const y = below ? pos.y + 4 : pos.y - PAKO * 0.62;
+      bubble.style.transform = `translate(${pos.x + (left ? -PAKO * 0.3 : PAKO * 0.3)}px, ${y}px)`;
     };
 
     const say = (spot: string, text: string) => {
@@ -291,13 +353,7 @@ export function HeroWall() {
       place(pos);
       bubble.textContent = text;
       bubble.classList.toggle("is-left", left);
-      // Above his head, unless that would tuck it under the nav: then below.
-      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
-      const headTop = bird.getBoundingClientRect().top;
-      const below = headTop - bubble.offsetHeight * z < 84;
-      bubble.classList.toggle("is-below", below);
-      const y = below ? pos.y + 4 : pos.y - PAKO * 0.62;
-      bubble.style.transform = `translate(${pos.x + (left ? -PAKO * 0.45 : PAKO * 0.45)}px, ${y}px)`;
+      pinBubble();
       bubble.classList.add("is-on");
       head?.animate(
         [{ transform: "rotate(0)" }, { transform: "rotate(20deg)", offset: 0.4 }, { transform: "rotate(0)" }],
@@ -339,6 +395,8 @@ export function HeroWall() {
         if (g !== gen) return;
         bird.classList.remove("is-flying");
         place(to);
+        // Landing on his photo gives it a little nudge.
+        if (spot === "photo" && photoPaper && !still) gust(photoPaper, { dir: facing, strength: 0.25 });
         say(spot, text);
         if (calling) cta?.classList.add("is-calling");
         later(() => {
@@ -351,7 +409,14 @@ export function HeroWall() {
 
       if (Math.abs(to.x - from.x) > 4) facing = to.x > from.x ? 1 : -1;
       bird.classList.add("is-flying");
-      const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 50 - dist * 0.18 };
+      // Crossing from one side of the photo to the other, he goes the long
+      // way, right over it, so it flutters in his wake.
+      const crossing = from.x * to.x < 0 && Math.abs(to.x - from.x) > 200 && spot !== "photo";
+      const over = { x: PHOTO[0], y: PHOTO[1] - 40 };
+      const ctrl = crossing
+        ? { x: 2 * over.x - (from.x + to.x) / 2, y: 2 * over.y - (from.y + to.y) / 2 }
+        : { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 50 - dist * 0.18 };
+      let fanned = false;
       const ms = Math.min(1500, Math.max(650, dist * 1.7));
       const t0 = performance.now();
       const step = (now: number) => {
@@ -364,7 +429,13 @@ export function HeroWall() {
           y: u * u * from.y + 2 * u * e * ctrl.y + e * e * to.y,
         };
         // Lean into the flight, levelling out to land.
+        const dx = p.x - pos.x;
         place(p, Math.sin(k * Math.PI) * 10);
+        // Passing over his photo sets it swinging on its pin.
+        if (!fanned && photoPaper && Math.abs(p.x - PHOTO[0]) < 95 && Math.abs(p.y - PHOTO[1]) < 125) {
+          fanned = true;
+          gust(photoPaper, { dir: dx >= 0 ? 1 : -1, strength: crossing ? 1 : 0.55 });
+        }
         if (k < 1) raf = requestAnimationFrame(step);
         else land();
       };
@@ -372,13 +443,223 @@ export function HeroWall() {
     };
     visitRef.current = visit;
 
+    /*
+     * The hint: Pako leaves the wall, flies along the nav over each paper
+     * slip (each one flutters as he passes), says there's more up there, and
+     * comes back. He flies above the nav, so this is a copy of him in screen
+     * space while the one on the wall hides.
+     */
+    const hint = () => {
+      const hb = hintBird;
+      const hbub = hintBubble;
+      const slips = [...document.querySelectorAll<HTMLElement>(".nav-slips li")];
+      if (!hb || !hbub || !slips.length || still || held) return;
+      const g = ++gen;
+      clear();
+      hush();
+      const W = window.innerWidth;
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const size = PAKO * z;
+      const r = bird.getBoundingClientRect();
+      const seen = r.right > 0 && r.left < W && r.bottom > 0 && r.top < window.innerHeight;
+      const start = seen ? { x: r.left + r.width / 2, y: r.top + r.height * 0.775 } : { x: W + size, y: 50 };
+      const rects = slips.map((li) => li.getBoundingClientRect());
+      const rtl = start.x > W / 2;
+      const order = rects.map((_, i) => i);
+      if (rtl) order.reverse();
+      const a = rects[order[0]];
+      const b = rects[order[order.length - 1]];
+      const pts: Point[] = [
+        start,
+        { x: rtl ? a.right + 26 : a.left - 26, y: a.top + a.height * 0.75 },
+        ...order.map((i) => ({ x: rects[i].left + rects[i].width / 2, y: rects[i].top + rects[i].height * 0.6 })),
+        { x: rtl ? b.left - 26 : b.right + 26, y: b.top + b.height * 0.75 },
+        seen ? start : { x: rtl ? -size : W + size, y: 50 },
+      ];
+      const lens = pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+      const ms = clampTo(lens / 0.7, 1600, 3400);
+      const fanned = new Set<number>();
+
+      bird.style.visibility = "hidden";
+      hb.style.width = `${size}px`;
+      hb.style.height = `${size}px`;
+      hb.classList.add("is-on");
+      // "Psst", under the middle of the nav slips.
+      const mid = (Math.min(...rects.map((q) => q.left)) + Math.max(...rects.map((q) => q.right))) / 2;
+      hbub.textContent = "Psst! There's more of the wall up here.";
+      hbub.style.left = `${Math.min(W - 124, Math.max(124, mid))}px`;
+      hbub.style.top = `${Math.max(...rects.map((q) => q.bottom)) + 12}px`;
+      later(() => hbub.classList.add("is-on"), ms * 0.3);
+
+      let prev = start;
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (g !== gen) return;
+        const k = Math.min(1, (now - t0) / ms);
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        const p = along(pts, e);
+        const dx = p.x - prev.x;
+        prev = p;
+        if (Math.abs(dx) > 0.3) hb.style.setProperty("--facing", dx > 0 ? "1" : "-1");
+        hb.style.transform = `translate(${p.x - size / 2}px, ${p.y - size * 0.775}px)`;
+        rects.forEach((q, i) => {
+          if (!fanned.has(i) && Math.abs(p.x - (q.left + q.width / 2)) < q.width / 2 && Math.abs(p.y - (q.top + q.height / 2)) < q.height) {
+            fanned.add(i);
+            gust(slips[i], { dir: dx >= 0 ? 1 : -1, strength: 0.85 });
+          }
+        });
+        if (k < 1) {
+          raf = requestAnimationFrame(step);
+          return;
+        }
+        hb.classList.remove("is-on");
+        bird.style.visibility = "";
+        later(() => carryOn(), 1200);
+      };
+      raf = requestAnimationFrame(step);
+    };
+    hintRef.current = hint;
+
     // He waits on his photo until the intro is over, then walks you through.
     place(perchOf("photo"));
+    let tourAt = -1;
     const tour = (n: number) => {
       const beat = TOUR[n];
+      tourAt = beat ? n : -1;
       if (!beat) return visit(pickNext());
       visit(beat.spot, beat.text, () => tour(n + 1), beat.cta);
     };
+    /** Back to what he was doing: the walk-through, or his rounds. */
+    const carryOn = () => (tourAt >= 0 ? tour(tourAt) : visit(pickNext()));
+
+    /*
+     * Poking and picking him up. A tap gets a line, politer the first few
+     * times; a press that moves (or holds) picks him up, and he dangles from
+     * your finger, wriggling and complaining, until you let go.
+     */
+    const frame = frameRef.current;
+    let pokes = 0;
+    let lastPoke = 0;
+    let intro = 0;
+    let held: { id: number; x: number; y: number; sx: number; sy: number; dragging: boolean } | null = null;
+    let holdTimer = 0;
+    let holdFrame = 0;
+    let moan = 0;
+
+    /** A point on the screen as a point on the wall. */
+    const toWall = (cx: number, cy: number): Point => {
+      const r = (frame ?? canvas).getBoundingClientRect();
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const cam = camRef.current;
+      return { x: cam.x + (cx - (r.left + r.width / 2)) / z, y: cam.y + (cy - (r.top + r.height / 2)) / z };
+    };
+
+    const ruffle = () =>
+      bird.querySelector(".hero-pako-body")?.animate(
+        [
+          { translate: "0 0" },
+          { translate: "-2px -1px" },
+          { translate: "2px 0" },
+          { translate: "-1px 1px" },
+          { translate: "0 0" },
+        ],
+        { duration: 380, easing: "ease-in-out" },
+      );
+
+    const poke = () => {
+      gen++;
+      clear();
+      hush();
+      bird.classList.remove("is-flying");
+      place(pos);
+      const now = performance.now();
+      pokes = now - lastPoke < 9000 ? pokes + 1 : 0;
+      lastPoke = now;
+      const text =
+        pokes < 2 ? INTRODUCTIONS[intro++ % INTRODUCTIONS.length] : pokes < 6 ? pick(ANNOYED) : pick(FURIOUS);
+      ruffle();
+      say("", text);
+      // Had enough: off he goes sooner.
+      const fed = pokes >= 8;
+      if (fed) pokes = 0;
+      later(() => {
+        hush();
+        later(carryOn, 500);
+      }, fed ? 1800 : talkFor(text));
+    };
+
+    const grab = () => {
+      const h = held;
+      if (!h || h.dragging) return;
+      h.dragging = true;
+      gen++;
+      clear();
+      hush();
+      bird.classList.add("is-held", "is-flying");
+      say("", pick(GRABBED));
+      clearInterval(moan);
+      moan = window.setInterval(() => say("", pick(STRUGGLE)), 2100);
+      const loop = () => {
+        const hold = held;
+        if (!hold?.dragging) return;
+        const t = performance.now();
+        // Dangling by his back from your finger, wriggling.
+        const at = toWall(hold.x, hold.y);
+        place(
+          { x: at.x + Math.sin(t / 37) * 2.4 + Math.sin(t / 13) * 0.8, y: at.y + PAKO * 0.45 + Math.cos(t / 29) * 1.8 },
+          Math.sin(t / 55) * 16,
+        );
+        if (bubble.classList.contains("is-on")) pinBubble();
+        holdFrame = requestAnimationFrame(loop);
+      };
+      cancelAnimationFrame(holdFrame);
+      holdFrame = requestAnimationFrame(loop);
+    };
+
+    const letGo = () => {
+      cancelAnimationFrame(holdFrame);
+      clearInterval(moan);
+      bird.classList.remove("is-held");
+      ruffle();
+      say("", pick(RELEASED));
+      later(() => {
+        hush();
+        later(carryOn, 300);
+      }, 1700);
+    };
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || held) return;
+      e.preventDefault();
+      e.stopPropagation();
+      bird.setPointerCapture(e.pointerId);
+      held = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, dragging: false };
+      clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(grab, 280);
+    };
+    const onMove = (e: PointerEvent) => {
+      const h = held;
+      if (!h || e.pointerId !== h.id) return;
+      e.stopPropagation();
+      h.x = e.clientX;
+      h.y = e.clientY;
+      if (!h.dragging && Math.hypot(h.x - h.sx, h.y - h.sy) > 6) grab();
+    };
+    const onUp = (e: PointerEvent) => {
+      const h = held;
+      if (!h || e.pointerId !== h.id) return;
+      e.stopPropagation();
+      clearTimeout(holdTimer);
+      held = null;
+      if (bird.hasPointerCapture(e.pointerId)) bird.releasePointerCapture(e.pointerId);
+      if (h.dragging) letGo();
+      else if (e.type === "pointerup") poke();
+    };
+    bird.addEventListener("pointerdown", onDown);
+    bird.addEventListener("pointermove", onMove);
+    bird.addEventListener("pointerup", onUp);
+    bird.addEventListener("pointercancel", onUp);
+
     const begin = () => later(() => tour(0), 500);
     if (document.documentElement.dataset.revealed !== undefined) begin();
     else {
@@ -391,6 +672,17 @@ export function HeroWall() {
       clear();
       window.removeEventListener("pinnly:revealed", begin);
       bird.classList.remove("is-flying");
+      bird.style.visibility = "";
+      clearTimeout(holdTimer);
+      cancelAnimationFrame(holdFrame);
+      clearInterval(moan);
+      bird.classList.remove("is-held");
+      bird.removeEventListener("pointerdown", onDown);
+      bird.removeEventListener("pointermove", onMove);
+      bird.removeEventListener("pointerup", onUp);
+      bird.removeEventListener("pointercancel", onUp);
+      hintBird?.classList.remove("is-on");
+      hintBubble?.classList.remove("is-on");
     };
   }, [narrow]);
 
@@ -410,8 +702,114 @@ export function HeroWall() {
     };
   }, []);
 
+  // The photo hangs from its pin and the nav slips from their tape: both
+  // swing in the air Pako makes.
+  useEffect(() => {
+    const els = [...document.querySelectorAll<HTMLElement>(".wall-photo-paper, .nav-slips li")];
+    const offs = els.map((el) => sway(el, el.tagName === "LI" ? 14 : 7));
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  /** How far the camera may wander in this section: until the edge of what's
+      pinned there (plus a margin) meets the edge of the screen. */
+  const rangeOf = (): Range => {
+    const v = viewOf(hereRef.current);
+    const canvas = canvasRef.current;
+    if (!canvas) return { x0: v.x, x1: v.x, y0: v.y, y1: v.y };
+    const cam = camRef.current;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const here = hereRef.current;
+    const els =
+      here === "home"
+        ? [...canvas.querySelectorAll(":scope > [data-spot], :scope > .wall-title, :scope > .wall-cta")]
+        : [document.getElementById(here)];
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const el of els) {
+      if (!el) continue;
+      const q = el.getBoundingClientRect();
+      x0 = Math.min(x0, cam.x + (q.left - W / 2) / zoom);
+      x1 = Math.max(x1, cam.x + (q.right - W / 2) / zoom);
+      y0 = Math.min(y0, cam.y + (q.top - H / 2) / zoom);
+      y1 = Math.max(y1, cam.y + (q.bottom - H / 2) / zoom);
+    }
+    const m = 40;
+    return {
+      x0: Math.min(x0 - m + W / 2 / zoom, v.x),
+      x1: Math.max(x1 + m - W / 2 / zoom, v.x),
+      y0: Math.min(y0 - m + (H / 2 - 84) / zoom, v.y),
+      y1: Math.max(y1 + m - H / 2 / zoom, v.y),
+    };
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current || glideRef.current) return;
+    if ((e.target as HTMLElement).closest(".hero-pako")) return;
+    dragRef.current = {
+      id: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      cam: { ...camRef.current },
+      range: rangeOf(),
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      d.moved = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer is already gone; the drag still works without it.
+      }
+    }
+    const raw = { x: d.cam.x - dx / zoom, y: d.cam.y - dy / zoom };
+    const { x0, x1, y0, y1 } = d.range;
+    aim({ x: rubber(raw.x, x0, x1), y: rubber(raw.y, y0, y1) });
+    // Pushing hard against the border: Pako shows the way to the rest.
+    const over = Math.max(x0 - raw.x, raw.x - x1, y0 - raw.y, raw.y - y1) * zoom;
+    const now = performance.now();
+    if (over > 60 && now - hintAtRef.current > 7000) {
+      hintAtRef.current = now;
+      hintRef.current();
+    }
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    if (!d.moved) return;
+    draggedRef.current = true;
+    // Settle back inside the border.
+    const from = { ...camRef.current };
+    const to = { x: clampTo(from.x, d.range.x0, d.range.x1), y: clampTo(from.y, d.range.y0, d.range.y1) };
+    if (from.x === to.x && from.y === to.y) return;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 380);
+      const ease = 1 - (1 - k) ** 3;
+      aim({ x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease });
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+
   // Click a note (or the photo) and Pako flies straight over to it.
   const onClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      return;
+    }
     const spot = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]")?.dataset.spot;
     if (spot) visitRef.current(spot);
   };
@@ -431,6 +829,10 @@ export function HeroWall() {
         ref={frameRef}
         style={frameStyle}
         onClick={onClick}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         role="region"
         aria-label="A sample wall"
       >
@@ -440,8 +842,10 @@ export function HeroWall() {
             className="wall-photo"
             style={{ left: PHOTO[0], top: PHOTO[1], "--tilt": `${PHOTO_TILT}deg` } as CSSProperties}
           >
-            <PakoProfile className="block size-[160px]" />
-            <figcaption className="font-display text-lg font-bold tracking-tight">pako</figcaption>
+            <div className="wall-photo-paper">
+              <PakoProfile className="block size-[160px]" />
+              <figcaption className="font-display text-lg font-bold tracking-tight">pako</figcaption>
+            </div>
           </figure>
 
           {/* The one way in: signs you up, or in if you already have a wall. */}
@@ -496,6 +900,15 @@ export function HeroWall() {
           </div>
         </div>
       </div>
+
+      {/* Pako when he leaves the wall to fly over the nav. */}
+      <div ref={hintBirdRef} className="hint-pako is-flying" aria-hidden>
+        <div className="hero-pako-body">
+          <PakoWings />
+          <Pako className="relative size-full text-ink" />
+        </div>
+      </div>
+      <div ref={hintBubbleRef} className="hint-bubble" aria-hidden />
 
       <nav className="wall-nav" aria-label="Main">
         <Link

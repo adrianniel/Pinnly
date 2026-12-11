@@ -59,6 +59,8 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
+    cursor: grab;
+    touch-action: none;
     background-color: var(--color-cream-deep);
     background-image: radial-gradient(
       color-mix(in srgb, var(--color-ink) 30%, transparent) 1.6px,
@@ -111,6 +113,11 @@
 
   .wall-nav a {
     pointer-events: auto;
+  }
+
+  /* Each slip hangs from its tape, so it swings from the top. */
+  .nav-slips li {
+    transform-origin: 50% 0;
   }
 
   .nav-slips {
@@ -224,9 +231,51 @@
       0 16px 26px -12px rgb(22 19 15 / 0.5);
   }
 
+  /* The photo's paper hangs from its pin, so it can swing (see lib/wind). */
   .wall-photo {
-    padding: 22px 10px 6px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
     text-align: center;
+  }
+
+  .wall-photo::before {
+    content: none;
+  }
+
+  .wall-photo-paper {
+    position: relative;
+    padding: 22px 10px 6px;
+    background: #fbf8f1;
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 8px 18px -10px rgb(22 19 15 / 0.45);
+    transform-origin: 50% 11px;
+    transition: box-shadow 0.3s;
+  }
+
+  .wall-photo-paper::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+    box-shadow: 0 2px 2px rgb(22 19 15 / 0.35);
+    z-index: 1;
+  }
+
+  .wall-photo[data-active] {
+    box-shadow: none;
+  }
+
+  .wall-photo[data-active] .wall-photo-paper {
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 16px 26px -12px rgb(22 19 15 / 0.5);
   }
 
   .wall-photo svg {
@@ -309,6 +358,39 @@
     }
   }
 
+  .wall-frame:active {
+    cursor: grabbing;
+  }
+
+  /* Pako's copy for flying over the nav, above everything on the wall. */
+  .hint-pako {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 30;
+    display: none;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .hint-pako.is-on {
+    display: block;
+  }
+
+  .hint-pako .hero-pako-body {
+    transition: none;
+  }
+
+  .hint-bubble {
+    z-index: 31;
+    max-width: 220px;
+    translate: -50% 0;
+  }
+
+  .hint-bubble::after {
+    left: calc(50% - 4.5px);
+  }
+
   /* The one button on the home wall: sign up, or sign in. */
   .wall-cta {
     position: absolute;
@@ -368,8 +450,14 @@
     width: 46px;
     height: 46px;
     z-index: 5;
-    pointer-events: none;
+    cursor: grab;
+    touch-action: none;
     will-change: transform;
+  }
+
+  .hero-pako.is-held {
+    z-index: 7;
+    cursor: grabbing;
   }
 
   .hero-pako-body {
@@ -380,51 +468,72 @@
     transition: transform 0.2s;
   }
 
-  /* What Pako says, next to his head, toward the middle of the screen. */
-  .pako-bubble {
+  /* What Pako says, as on the portfolio: a squared-off box with a little
+     tail pointing at him, but in ink. It sits beside his head, toward the
+     middle of the screen; below him when there's no room above. */
+  .pako-bubble,
+  .hint-bubble {
     position: absolute;
     left: 0;
     top: 0;
     z-index: 6;
     width: max-content;
-    max-width: 170px;
-    padding: 7px 11px;
-    border-radius: 12px 12px 12px 3px;
+    max-width: 180px;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--color-ink);
+    border-radius: 4px;
     background: var(--color-ink);
     color: var(--color-cream);
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1.3;
+    font-size: 0.8125rem;
+    line-height: 1.35;
     pointer-events: none;
-    translate: 0 -100%;
-    transform-origin: 0 100%;
     opacity: 0;
-    scale: 0.6;
-    transition:
-      opacity 0.18s,
-      scale 0.35s var(--ease-out-expo);
+    transition: opacity 0.25s ease-out;
+  }
+
+  .pako-bubble {
+    translate: -14px calc(-100% - 8px);
   }
 
   .pako-bubble.is-left {
-    translate: -100% -100%;
-    border-radius: 12px 12px 3px 12px;
+    translate: calc(-100% + 14px) calc(-100% - 8px);
   }
 
   .pako-bubble.is-below {
-    translate: 0 0;
-    transform-origin: 0 0;
-    border-radius: 3px 12px 12px 12px;
+    translate: -14px 8px;
   }
 
   .pako-bubble.is-below.is-left {
-    translate: -100% 0;
-    transform-origin: 100% 0;
-    border-radius: 12px 3px 12px 12px;
+    translate: calc(-100% + 14px) 8px;
   }
 
-  .pako-bubble.is-on {
+  /* The tail: points down at him (or up, when the bubble is below). */
+  .pako-bubble::after,
+  .hint-bubble::after {
+    content: "";
+    position: absolute;
+    bottom: -4.5px;
+    left: 10px;
+    width: 9px;
+    height: 9px;
+    background: var(--color-ink);
+    transform: rotate(45deg);
+  }
+
+  .pako-bubble.is-left::after {
+    left: auto;
+    right: 10px;
+  }
+
+  .pako-bubble.is-below::after,
+  .hint-bubble::after {
+    bottom: auto;
+    top: -4.5px;
+  }
+
+  .pako-bubble.is-on,
+  .hint-bubble.is-on {
     opacity: 1;
-    scale: 1;
   }
 }
 
