@@ -65,14 +65,8 @@
       color-mix(in srgb, var(--color-ink) 30%, transparent) 1.6px,
       transparent 2px
     );
-    cursor: grab;
-    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-  }
-
-  .wall-frame:active {
-    cursor: grabbing;
   }
 
   /* Board coordinates: (0, 0) is the middle of the frame. */

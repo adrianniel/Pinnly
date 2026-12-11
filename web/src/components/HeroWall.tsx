@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Logo } from "./Logo";
 import { Pako } from "./Pako";
 import { PakoProfile } from "./PakoProfile";
@@ -12,8 +12,8 @@ import { NOTES, PHOTO_LINES } from "./heroNotes";
 /*
  * The landing page's first screen: you're already on a wall. Pako's photo is
  * pinned in the middle, friends' notes are pinned around it, and Pako flies
- * from note to note having his say about each. Drag to look around; click a
- * note and he flies straight to it. The zoom is fixed.
+ * from note to note having his say about each. The wall stays still; click a
+ * note and he flies straight to it.
  */
 
 /** The wall's fixed zoom on wide screens. */
@@ -39,12 +39,9 @@ const NAV = [
 ];
 
 type Point = { x: number; y: number };
-type Drag = { id: number; x: number; y: number; sx: number; sy: number; spot: string | null };
 
 export function HeroWall() {
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [narrow, setNarrow] = useState(false);
-  const last = useRef<Drag | null>(null);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -224,50 +221,23 @@ export function HeroWall() {
     };
   }, [narrow]);
 
-  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (last.current) return; // one finger or pointer drags at a time
-    const spot = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]")?.dataset.spot ?? null;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, spot };
+  // Click a note (or the photo) and Pako flies straight over to it.
+  const onClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const spot = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]")?.dataset.spot;
+    if (spot) visitRef.current(spot);
   };
 
-  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const p = last.current;
-    if (!p || p.id !== e.pointerId) return;
-    const dx = e.clientX - p.x;
-    const dy = e.clientY - p.y;
-    last.current = { ...p, x: e.clientX, y: e.clientY };
-    setPan((v) => ({ x: v.x + dx, y: v.y + dy }));
-  };
-
-  const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const p = last.current;
-    if (p?.id !== e.pointerId) return;
-    last.current = null;
-    // A tap on a note, not a drag: send Pako over.
-    const moved = Math.hypot(e.clientX - p.sx, e.clientY - p.sy);
-    if (e.type === "pointerup" && moved < 6 && p.spot) visitRef.current(p.spot);
-  };
-
-  const frameStyle = {
-    backgroundSize: `${grid}px ${grid}px`,
-    backgroundPosition: `calc(50% + ${pan.x}px) calc(50% + ${pan.y}px)`,
-  } as CSSProperties;
-  const canvasStyle = {
-    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-  } as CSSProperties;
+  const frameStyle = { backgroundSize: `${grid}px ${grid}px` } as CSSProperties;
+  const canvasStyle = { transform: `scale(${zoom})` } as CSSProperties;
 
   return (
     <section className="wall-shell" aria-labelledby="hero-title">
       <div
         className="wall-frame"
         style={frameStyle}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
+        onClick={onClick}
         role="region"
-        aria-label="A sample wall. Drag to look around."
+        aria-label="A sample wall"
       >
         <div ref={canvasRef} className="wall-canvas" style={canvasStyle}>
           <figure
