@@ -114,7 +114,7 @@ export function HowItWorks() {
   return (
     <div className="steps-region">
       <div>
-        <h2 id="how-title" tabIndex={-1} data-spot="how-title" data-say="This is how it works!" className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
+        <h2 id="how-title" tabIndex={-1} data-spot="how-title" data-say="This is how it works!" className="tape-label font-display text-4xl font-bold tracking-tight">
           How it works
         </h2>
 
@@ -141,7 +141,7 @@ export function HowItWorks() {
             ))}
           </svg>
 
-          <ol className="relative grid gap-9 md:grid-cols-3 md:gap-10">
+          <ol className="relative grid grid-cols-3 gap-10">
             {STEPS.map((s, i) => (
               <li
                 key={s.title}

@@ -12,10 +12,9 @@ export type HeroNote = {
   color: NoteColor;
   /** Degrees. */
   tilt: number;
-  /** Centre on the wall, (0, 0) being the photo's middle: wide screens. */
+  /** Centre on the wall, (0, 0) being the photo's middle. Phones show
+      the same wall, a part at a time. */
   wide: [number, number];
-  /** Centre on the wall on phones, where the wall shows at 1×. */
-  narrow: [number, number];
   /** Pako's comment when he lands on it. */
   pako: string;
 };
@@ -27,7 +26,6 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: -4,
     wide: [-188, -190],
-    narrow: [-88, -232],
     pako: "Mama's proud. Me too, a little.",
   },
   {
@@ -36,7 +34,6 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: 3,
     wide: [188, -195],
-    narrow: [90, -236],
     pako: "Carries the team AND funny? Unfair.",
   },
   {
@@ -45,7 +42,6 @@ export const NOTES: HeroNote[] = [
     color: "kraft",
     tilt: 5,
     wide: [-188, -22],
-    narrow: [-88, 470],
     pako: "Seeing the good first. That's a gift.",
   },
   {
@@ -54,7 +50,6 @@ export const NOTES: HeroNote[] = [
     color: "ink",
     tilt: -3,
     wide: [188, -28],
-    narrow: [90, 474],
     pako: "A good listener. Rare species.",
   },
   {
@@ -63,7 +58,6 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: -2,
     wide: [-188, 238],
-    narrow: [-90, 322],
     pako: "Legend status: confirmed.",
   },
   {
@@ -72,7 +66,6 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: 4,
     wide: [188, 235],
-    narrow: [92, 326],
     pako: "Lola says you're sweet. Lolas are never wrong.",
   },
   {
@@ -81,7 +74,6 @@ export const NOTES: HeroNote[] = [
     color: "kraft",
     tilt: -5,
     wide: [-352, -150],
-    narrow: [-88, 766],
     pako: "Second best. After my humming.",
   },
   {
@@ -90,7 +82,6 @@ export const NOTES: HeroNote[] = [
     color: "ink",
     tilt: 2,
     wide: [352, -155],
-    narrow: [90, 770],
     pako: "Even your old teacher says so. Wow.",
   },
   {
@@ -99,7 +90,6 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: 3,
     wide: [-352, 30],
-    narrow: [-90, 914],
     pako: "Wherever you are feels like home. Aww.",
   },
   {
@@ -108,7 +98,6 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: -3,
     wide: [352, 25],
-    narrow: [92, 918],
     pako: "Calm AND always there? Superpower.",
   },
   {
@@ -117,7 +106,6 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: 4,
     wide: [-352, 210],
-    narrow: [-90, 618],
     pako: "Best hugger? I'm next in line.",
   },
   {
@@ -126,7 +114,6 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: -4,
     wide: [352, 212],
-    narrow: [92, 622],
     pako: "One of the kindest he knows. Bai means it.",
   },
   {
@@ -135,7 +122,6 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: -3,
     wide: [-514, -60],
-    narrow: [-88, 1062],
     pako: "A handsome heart. Kim Pogi would know.",
   },
   {
@@ -144,7 +130,6 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: 4,
     wide: [514, -66],
-    narrow: [90, 1066],
     pako: "A bad-day fixer. Rare talent.",
   },
   {
@@ -153,7 +138,6 @@ export const NOTES: HeroNote[] = [
     color: "ink",
     tilt: 3,
     wide: [-514, 142],
-    narrow: [-90, 1210],
     pako: "The quiet ones notice you too.",
   },
   {
@@ -162,7 +146,6 @@ export const NOTES: HeroNote[] = [
     color: "kraft",
     tilt: -4,
     wide: [514, 136],
-    narrow: [92, 1214],
     pako: "Niel's my boss. He's usually right.",
   },
 ];

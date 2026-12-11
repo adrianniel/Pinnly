@@ -6,7 +6,7 @@
 export function PricingRegion() {
   return (
     <div className="region-stack">
-      <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
+      <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-4xl font-bold tracking-tight">
         Pricing
       </h2>
       <div className="region-card" data-spot="pricing-card" data-say="Free. Yes, really." style={{ "--tilt": "-1.5deg" } as React.CSSProperties}>
@@ -22,7 +22,7 @@ export function PricingRegion() {
 export function AboutRegion() {
   return (
     <div className="region-stack">
-      <h2 id="about-title" tabIndex={-1} data-spot="about-title" data-say="A little about us." className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
+      <h2 id="about-title" tabIndex={-1} data-spot="about-title" data-say="A little about us." className="tape-label font-display text-4xl font-bold tracking-tight">
         About
       </h2>
       <div className="region-card" data-spot="about-card" data-say="Made in Bohol, with love." style={{ "--tilt": "1.5deg" } as React.CSSProperties}>

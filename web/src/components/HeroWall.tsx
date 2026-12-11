@@ -85,8 +85,6 @@ const SLOTS: [number, number][] = [
   [250, -2500],
   [-400, 2600],
 ];
-/** On phones the wall is shown at 1×, so the trips are shorter. */
-const NARROW_REACH = 0.55;
 /** How long the glide to another section takes, ms. */
 const GLIDE = 1400;
 
@@ -133,7 +131,6 @@ export function HeroWall() {
     pricing: 1,
     about: 2,
   });
-  const [vw, setVw] = useState(1280);
   /** The point of the wall in the middle of the screen, in wall px. */
   const camRef = useRef({ x: 0, y: 0 });
   const hereRef = useRef<Section>("home");
@@ -146,6 +143,8 @@ export function HeroWall() {
   const dragRef = useRef<Drag | null>(null);
   const draggedRef = useRef(false);
   const hintAtRef = useRef(0);
+  /** When the visitor last moved the wall themselves (the camera won't follow Pako for a bit). */
+  const userMovedRef = useRef(0);
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -155,9 +154,6 @@ export function HeroWall() {
     const sync = () => setNarrow(mq.matches);
     sync();
     mq.addEventListener("change", sync);
-    const size = () => setVw(window.innerWidth);
-    size();
-    window.addEventListener("resize", size);
     // Deal the sections out to far-off spots, differently each visit.
     const deal = () => {
       const order = SLOTS.map((_, i) => i).sort(() => Math.random() - 0.5);
@@ -166,7 +162,6 @@ export function HeroWall() {
     deal();
     return () => {
       mq.removeEventListener("change", sync);
-      window.removeEventListener("resize", size);
     };
   }, []);
 
@@ -174,8 +169,7 @@ export function HeroWall() {
   const spotOf = (id: Section): { x: number; y: number } => {
     if (id === "home") return { x: 0, y: 0 };
     const [x, y] = SLOTS[slots[id]];
-    const k = narrow ? NARROW_REACH : 1;
-    return { x: x * k, y: y * k };
+    return { x, y };
   };
   /** Where to point the camera to show a section: centred, or, when it is
       taller than the screen, with its top just under the nav. */
@@ -289,7 +283,7 @@ export function HeroWall() {
     const center = (spot: string): [number, number] => {
       if (spot === "photo") return PHOTO;
       const n = NOTES[Number(spot)];
-      return narrow ? n.narrow : n.wide;
+      return n.wide;
     };
     const tilt = (spot: string) => (spot === "photo" ? PHOTO_TILT : NOTES[Number(spot)].tilt);
 
@@ -438,6 +432,16 @@ export function HeroWall() {
 
     const pickNext = () => {
       const spots = ["photo", ...NOTES.map((_, i) => String(i))];
+      // On a phone only a few notes fit on screen, and the view follows him,
+      // so he hops to one of the nearest instead.
+      if (narrow) {
+        const near = spots
+          .filter((s) => !history.includes(s))
+          .map((s) => ({ s, d: Math.hypot(perchOf(s).x - pos.x, perchOf(s).y - pos.y) }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, 4);
+        return near.length ? near[Math.floor(Math.random() * near.length)].s : "photo";
+      }
       const seen = spots.filter(inView);
       const fresh = seen.filter((s) => !history.includes(s));
       const pool = fresh.length ? fresh : seen.filter((s) => s !== history[history.length - 1]);
@@ -456,6 +460,31 @@ export function HeroWall() {
         stays where he is, quiet, out of the way. */
     const roam = () => {
       if (hereRef.current === "home") visit(pickNext());
+    };
+
+    /*
+     * On a phone only part of the wall fits on screen, so the view follows
+     * him to wherever he lands: a gentle pan that also shows the wall can be
+     * moved around. Not while the visitor is moving it themselves.
+     */
+    let pan = 0;
+    const trail = (to: Point, ms: number) => {
+      if (!narrow || still || glideRef.current || dragRef.current) return;
+      if (performance.now() - userMovedRef.current < 4000) return;
+      cancelAnimationFrame(pan);
+      const from = { ...camRef.current };
+      // His perch a little above the middle, with the note under him in view.
+      const goal = { x: to.x, y: to.y + 70 };
+      if (Math.hypot(goal.x - from.x, goal.y - from.y) < 30) return;
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (dragRef.current || glideRef.current) return;
+        const k = Math.min(1, (now - t0) / ms);
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        aimRef.current({ x: from.x + (goal.x - from.x) * e, y: from.y + (goal.y - from.y) * e });
+        if (k < 1) pan = requestAnimationFrame(step);
+      };
+      pan = requestAnimationFrame(step);
     };
 
     /** Fly in an arc from where he is now to the spot, then have his say. */
@@ -482,6 +511,7 @@ export function HeroWall() {
         }, talkFor(text) + (calling ? 1200 : 0));
       };
 
+      trail(to, Math.min(1500, Math.max(650, dist * 1.7)));
       if (still || dist < 2) return land();
 
       if (Math.abs(to.x - from.x) > 4) facing = to.x > from.x ? 1 : -1;
@@ -867,6 +897,7 @@ export function HeroWall() {
       gen++;
       clear();
       cancelAnimationFrame(nudge);
+      cancelAnimationFrame(pan);
       window.removeEventListener("pinnly:revealed", begin);
       bird.classList.remove("is-flying");
       bird.style.visibility = "";
@@ -968,6 +999,7 @@ export function HeroWall() {
     if (!d.moved) {
       if (Math.hypot(dx, dy) < 6) return;
       d.moved = true;
+      userMovedRef.current = performance.now();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -1052,6 +1084,7 @@ export function HeroWall() {
       if (e.ctrlKey) return;
       e.preventDefault();
       if (dragRef.current || glideRef.current) return;
+      userMovedRef.current = performance.now();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
       let dx = e.deltaX * unit;
       let dy = e.deltaY * unit;
@@ -1106,8 +1139,6 @@ export function HeroWall() {
     const p = spotOf(id);
     return { left: p.x, top: p.y, width } as CSSProperties;
   };
-  /** How wide a section's content can be and still fit on screen. */
-  const fit = (max: number) => Math.max(280, Math.min(max, vw / zoom - 48));
 
   return (
     <section className="wall-shell" aria-labelledby="hero-title">
@@ -1142,7 +1173,7 @@ export function HeroWall() {
           <button
             type="button"
             className="wall-cta"
-            style={{ top: narrow ? 194 : 176 }}
+            style={{ top: 176 }}
           >
             Get started
           </button>
@@ -1151,13 +1182,13 @@ export function HeroWall() {
             id="hero-title"
             tabIndex={-1}
             className="wall-title font-display font-bold tracking-tight"
-            style={{ top: narrow ? 108 : 104 }}
+            style={{ top: 104 }}
           >
             Your Personal Wall for Everyone&apos;s Words
           </h1>
 
           {NOTES.map((n, i) => {
-            const [x, y] = narrow ? n.narrow : n.wide;
+            const [x, y] = n.wide;
             return (
               <figure
                 key={n.author}
@@ -1171,13 +1202,13 @@ export function HeroWall() {
             );
           })}
 
-          <section id="how-it-works" className="wall-region" style={regionAt("how-it-works", fit(1000))} aria-labelledby="how-title">
+          <section id="how-it-works" className="wall-region" style={regionAt("how-it-works", 1000)} aria-labelledby="how-title">
             <HowItWorks />
           </section>
-          <section id="pricing" className="wall-region" style={regionAt("pricing", fit(460))} aria-labelledby="pricing-title">
+          <section id="pricing" className="wall-region" style={regionAt("pricing", 460)} aria-labelledby="pricing-title">
             <PricingRegion />
           </section>
-          <section id="about" className="wall-region" style={regionAt("about", fit(460))} aria-labelledby="about-title">
+          <section id="about" className="wall-region" style={regionAt("about", 460)} aria-labelledby="about-title">
             <AboutRegion />
           </section>
 
