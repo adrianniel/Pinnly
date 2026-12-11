@@ -1100,7 +1100,7 @@ export function HeroWall() {
 
   /*
    * On a phone only one card shows at a time, so every few seconds the next
-   * one peeks in from the right edge, tipping on its pin, then slips back:
+   * one swings hard on its pin, its corner reaching in from the right edge:
    * there's more to swipe to. Added on top of its own tilt and sway.
    */
   useEffect(() => {
@@ -1111,14 +1111,24 @@ export function HeroWall() {
       if (!car || glideRef.current || dragRef.current) return;
       if (performance.now() - touchedRef.current < 2500) return;
       const next = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`)[cardRef.current + 1];
-      next?.animate(
+      if (!next) return;
+      // Swing about its pin (15px down, in the middle), not about its own
+      // middle: it stays pinned, and its lower corner reaches toward the card
+      // in view.
+      const cs = getComputedStyle(next);
+      const [ox, oy] = cs.transformOrigin.split(" ").map(parseFloat);
+      const dx = next.offsetWidth / 2 - ox;
+      const dy = 15 - oy;
+      const at = (deg: number) => `translate(${dx}px, ${dy}px) rotate(${deg}deg) translate(${-dx}px, ${-dy}px)`;
+      next.animate(
         [
-          { transform: "translateX(0) rotate(0deg)" },
-          { transform: "translateX(-46px) rotate(-3deg)", offset: 0.35, easing: "ease-out" },
-          { transform: "translateX(-36px) rotate(-1deg)", offset: 0.55, easing: "ease-in-out" },
-          { transform: "translateX(0) rotate(0deg)" },
+          { transform: at(0) },
+          { transform: at(10), offset: 0.3, easing: "ease-in-out" },
+          { transform: at(-3), offset: 0.58, easing: "ease-in-out" },
+          { transform: at(1), offset: 0.8, easing: "ease-in-out" },
+          { transform: at(0) },
         ],
-        { duration: 1500, easing: "ease-in-out", composite: "add" },
+        { duration: 1700, easing: "ease-out", composite: "add" },
       );
     }, 3400);
     return () => window.clearInterval(timer);
