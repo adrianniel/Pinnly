@@ -69,6 +69,14 @@ const TOUR: Beat[] = [
 type Section = "home" | "how-it-works" | "pricing" | "about";
 
 /** The nav's paper slips; each sits at its own slight angle. */
+/** Sections that, on a phone, show their cards one at a time to swipe
+    through, under a label that stays put. `spot` names Pako's perches on
+    the cards: `${spot}-0`, `${spot}-1`, ... */
+const CAROUSELS: Partial<Record<Section, { cards: string; label: string; spot: string }>> = {
+  "how-it-works": { cards: ".step-card", label: "how-title", spot: "how" },
+  pricing: { cards: ".price-card", label: "pricing-title", spot: "price" },
+};
+
 /** The logo takes you home, so the slips are only for the other sections. */
 const NAV: { label: string; id: Exclude<Section, "home">; tilt: number }[] = [
   { label: "How it works", id: "how-it-works", tilt: -2 },
@@ -188,7 +196,7 @@ export function HeroWall() {
   /** On a phone: the How it works card in view, and where the cards' middles
       are on the wall (measured when the section is shown). */
   const cardRef = useRef(0);
-  const cardsRef = useRef<number[]>([]);
+  const cardsRef = useRef<Partial<Record<Section, number[]>>>({});
   /** Sends Pako to the How it works card in view (set by his effect). */
   const toCardRef = useRef<(i: number) => void>(() => {});
 
@@ -217,15 +225,17 @@ export function HeroWall() {
     const [x, y] = SLOTS[slots[id]];
     return { x, y };
   };
-  /** The How it works cards' middles across the wall, left to right. */
-  const cardsX = (): number[] => {
+  /** A carousel section's cards' middles across the wall, left to right. */
+  const cardsX = (id: Section): number[] => {
+    const c = CAROUSELS[id];
+    if (!c) return [];
     const cam = camRef.current;
     const W = window.innerWidth;
-    const xs = [...document.querySelectorAll<HTMLElement>("#how-it-works .step-card")].map((el) => {
+    const xs = [...document.querySelectorAll<HTMLElement>(`#${id} ${c.cards}`)].map((el) => {
       const q = el.getBoundingClientRect();
       return cam.x + (q.left + q.width / 2 - W / 2) / zoom;
     });
-    cardsRef.current = xs;
+    cardsRef.current[id] = xs;
     return xs;
   };
 
@@ -234,8 +244,8 @@ export function HeroWall() {
   const viewOf = (id: Section) => {
     const p = spotOf(id);
     if (id === "home") return narrow ? HOME_NARROW : p;
-    if (narrow && id === "how-it-works") {
-      const xs = cardsX();
+    if (narrow && CAROUSELS[id]) {
+      const xs = cardsX(id);
       const h = document.getElementById(id)?.offsetHeight ?? 0;
       const room = window.innerHeight - 90;
       const y = h * zoom > room ? p.y - h / 2 + (window.innerHeight / 2 - 80) / zoom : p.y - 30 / zoom;
@@ -260,15 +270,18 @@ export function HeroWall() {
     if (!canvas || !frame) return;
     canvas.style.transform = `translate(${-c.x * zoom}px, ${-c.y * zoom}px) scale(${zoom})`;
     frame.style.backgroundPosition = `calc(50% - ${c.x * zoom}px) calc(50% - ${c.y * zoom}px)`;
-    // On a phone How it works' label stays put while its cards swipe by
+    // On a phone a carousel's label stays put while its cards swipe by
     // under it: it moves along with the camera, within the row of cards.
-    const label = document.getElementById("how-title");
-    const xs = cardsRef.current;
-    if (label) {
-      label.style.translate =
-        narrow && xs.length > 2
-          ? `${clampTo(c.x - xs[1], xs[0] - xs[1] - 80, xs[2] - xs[1] + 80)}px 0`
-          : "";
+    for (const [id, car] of Object.entries(CAROUSELS)) {
+      const label = document.getElementById(car.label);
+      const xs = cardsRef.current[id as Section] ?? [];
+      if (!label) continue;
+      if (!narrow || xs.length < 2) {
+        label.style.translate = "";
+        continue;
+      }
+      const mid = (xs[0] + xs[xs.length - 1]) / 2;
+      label.style.translate = `${clampTo(c.x - mid, xs[0] - mid - 80, xs[xs.length - 1] - mid + 80)}px 0`;
     }
     pinRef.current();
   };
@@ -705,8 +718,9 @@ export function HeroWall() {
       }
       // How it works on a phone shows one card at a time: after his sweep
       // and a word from the heading, he waits on the card in view.
-      if (narrow && id === "how-it-works") {
-        sweep(id, () => visit("how-title", undefined, () => toCard(cardRef.current)));
+      const car = CAROUSELS[id];
+      if (narrow && car) {
+        sweep(id, () => visit(car.label, undefined, () => toCard(cardRef.current)));
         return;
       }
       const spots = [...canvas.querySelectorAll<HTMLElement>(`#${id} [data-spot]`)].map((el) => el.dataset.spot ?? "");
@@ -810,8 +824,9 @@ export function HeroWall() {
 
     /** On a phone: hop to the How it works card the visitor swiped to, and say its line. */
     const toCard = (i: number) => {
-      if (held || hereRef.current !== "how-it-works") return;
-      visit(`how-${i}`);
+      const car = CAROUSELS[hereRef.current];
+      if (held || !car) return;
+      visit(`${car.spot}-${i}`);
     };
     toCardRef.current = toCard;
 
@@ -1043,12 +1058,13 @@ export function HeroWall() {
   };
 
   /**
-   * On a phone: spring over to one of the How it works cards. The spring is
+   * On a phone: spring over to one of a carousel section's cards. The spring is
    * a little loose, so the wall overshoots and settles back: each card is a
    * stop. `v` is the speed the swipe let go at.
    */
   const snapCard = (i: number, v = 0) => {
-    const xs = cardsX();
+    const id = hereRef.current;
+    const xs = cardsX(id);
     if (!xs.length) return;
     const n = clampTo(i, 0, xs.length - 1);
     // A new card in view: Pako follows to it.
@@ -1056,7 +1072,7 @@ export function HeroWall() {
     cardRef.current = n;
     cancelAnimationFrame(settleRef.current);
     const tx = xs[n];
-    const ty = viewOf("how-it-works").y;
+    const ty = viewOf(id).y;
     let { x, y } = camRef.current;
     let vx = clampTo(v, -2400, 2400);
     let vy = 0;
@@ -1097,11 +1113,12 @@ export function HeroWall() {
       return;
     }
     cancelAnimationFrame(settleRef.current);
-    const carousel = narrow && hereRef.current === "how-it-works";
+    const here = hereRef.current;
+    const carousel = narrow && !!CAROUSELS[here];
     let range = rangeOf();
     if (carousel) {
-      const xs = cardsX();
-      const y = viewOf("how-it-works").y;
+      const xs = cardsX(here);
+      const y = viewOf(here).y;
       if (xs.length) range = { x0: xs[0], x1: xs[xs.length - 1], y0: y, y1: y };
     }
     dragRef.current = {
@@ -1163,10 +1180,10 @@ export function HeroWall() {
     dragRef.current = null;
     if (!d.moved) return;
     draggedRef.current = true;
-    // How it works on a phone: on to the next card or back to the last one,
+    // A carousel on a phone: on to the next card or back to the last one,
     // by how far and how fast the swipe went; one card at a time.
     if (d.carousel) {
-      const xs = cardsRef.current;
+      const xs = cardsRef.current[hereRef.current] ?? [];
       const at = cardRef.current;
       const shift = camRef.current.x - (xs[at] ?? camRef.current.x);
       const fling = performance.now() - d.lt < 120 ? d.vx : 0;
@@ -1362,7 +1379,7 @@ export function HeroWall() {
           <section id="how-it-works" className="wall-region" style={regionAt("how-it-works", 1000)} aria-labelledby="how-title">
             <HowItWorks />
           </section>
-          <section id="pricing" className="wall-region" style={regionAt("pricing", 460)} aria-labelledby="pricing-title">
+          <section id="pricing" className="wall-region" style={regionAt("pricing", narrow ? 680 : 760)} aria-labelledby="pricing-title">
             <PricingRegion />
           </section>
           <section id="about" className="wall-region" style={regionAt("about", 460)} aria-labelledby="about-title">

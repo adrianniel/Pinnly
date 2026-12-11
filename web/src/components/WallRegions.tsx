@@ -1,7 +1,53 @@
 /*
- * Pricing and About, each on its own far-off part of the wall. Placeholders
- * for now, so the nav has somewhere to travel to; they get designed next.
+ * Pricing and About, each on its own far-off part of the wall. Pricing is two
+ * cards pinned side by side; on a phone they swipe one at a time, like How it
+ * works. Pako has a word about each.
  */
+
+type Plan = {
+  name: string;
+  price: string;
+  per: string;
+  size: string;
+  lead?: string;
+  perks: string[];
+  tilt: number;
+  pako: string;
+};
+
+const PLANS: Plan[] = [
+  {
+    name: "Free",
+    price: "₱0",
+    per: "free, for good",
+    size: "A 1,000 × 1,200 px wall, room for about 30 notes.",
+    perks: [
+      "Your own photo in the middle of your wall",
+      "Share your wall with friends",
+      "Share any note as a story, with your wall's link and Pinnly on it",
+      "Move your notes around your wall",
+      "Delete up to 5 notes",
+    ],
+    tilt: -1.5,
+    pako: "Free, and plenty to start.",
+  },
+  {
+    name: "Wall+",
+    price: "₱49",
+    per: "per wall extension",
+    size: "Each one adds another 1,000 × 1,200 px, room for about 30 more notes. One doubles your wall to about 60.",
+    lead: "Everything in Free, plus:",
+    perks: [
+      "Delete any note you don't want, trolls included",
+      "See the hint an anonymous sender left",
+      "Share a note as a story on your own photo, pinned in the corner",
+      "React to the notes on your wall",
+      "Categories: friends tag their notes, and anyone can filter your wall by them",
+    ],
+    tilt: 1.5,
+    pako: "More room, more fun.",
+  },
+];
 
 export function PricingRegion() {
   return (
@@ -9,13 +55,43 @@ export function PricingRegion() {
       <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-4xl font-bold tracking-tight">
         Pricing
       </h2>
-      <div className="region-card" data-spot="pricing-card" data-say="Free. Yes, really." style={{ "--tilt": "-1.5deg" } as React.CSSProperties}>
-        <p className="font-display text-2xl font-bold tracking-tight">Free while we build it.</p>
-        <p className="mt-2 leading-relaxed text-ink-soft">
-          Open your wall and get as many notes as you like. Later, a plan will let you see who sent your anonymous notes.
-        </p>
-      </div>
+      <ul className="grid w-full grid-cols-2 gap-10">
+        {PLANS.map((plan, i) => (
+          <li
+            key={plan.name}
+            className="region-card price-card"
+            data-spot={`price-${i}`}
+            data-say={plan.pako}
+            style={{ "--tilt": `${plan.tilt}deg` } as React.CSSProperties}
+          >
+            <h3 className="font-display text-xl font-bold tracking-tight">{plan.name}</h3>
+            <p className="mt-1 flex items-baseline gap-2">
+              <span className="font-display text-4xl font-bold tracking-tight">{plan.price}</span>
+              <span className="text-sm text-ink-soft">{plan.per}</span>
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-ink-soft">{plan.size}</p>
+            {plan.lead && <p className="mt-4 text-sm font-semibold">{plan.lead}</p>}
+            <ul className={`${plan.lead ? "mt-2" : "mt-4"} space-y-2`}>
+              {plan.perks.map((perk) => (
+                <li key={perk} className="price-perk">
+                  <CheckMark />
+                  <span>{perk}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
     </div>
+  );
+}
+
+function CheckMark() {
+  return (
+    <svg className="price-check" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <circle cx="8" cy="8" r="8" fill="var(--color-ember)" />
+      <path d="m4.6 8.2 2.2 2.2 4.6-4.8" stroke="var(--color-on-ember)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

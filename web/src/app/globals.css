@@ -565,6 +565,21 @@
   transform: rotate(var(--tilt, 0deg));
 }
 
+/* A plan's perks, each with a little ember check. */
+.price-perk {
+  display: flex;
+  gap: 0.55rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.price-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
 .region-card::before {
   content: "";
   position: absolute;
