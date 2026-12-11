@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Pako } from "./Pako";
 
 /*
- * "How it works", as three index cards pinned further down the same wall,
+ * "How it works", as three index cards pinned on another part of the wall,
  * tied pin to pin with a string like a planning board. When the section
  * scrolls into view the cards pin up one by one and the string draws across,
  * with Pako perched on it.
@@ -49,8 +49,9 @@ export function HowItWorks() {
       // From layout, not the screen: the cards are still mid-animation when
       // this first runs. Each pin is 15px below its card's top, turned with
       // the card's tilt.
+      const ol = board.querySelector("ol");
+      if (!ol) return;
       const pins = [...board.querySelectorAll<HTMLElement>(".step-card")].map((li, i) => {
-        const ol = li.offsetParent as HTMLElement;
         const cx = ol.offsetLeft + li.offsetLeft + li.offsetWidth / 2;
         const cy = ol.offsetTop + li.offsetTop + li.offsetHeight / 2;
         const v = 15 - li.offsetHeight / 2;
@@ -132,9 +133,9 @@ export function HowItWorks() {
   }, [geo]);
 
   return (
-    <section id="how-it-works" className="steps-wall" aria-labelledby="how-title">
-      <div className="mx-auto w-full max-w-6xl px-6 py-24 sm:py-28">
-        <h2 id="how-title" className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
+    <div className="steps-region">
+      <div>
+        <h2 id="how-title" tabIndex={-1} className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
           How it works
         </h2>
 
@@ -161,7 +162,7 @@ export function HowItWorks() {
             ))}
           </svg>
 
-          <ol className="relative grid gap-16 md:grid-cols-3 md:gap-10">
+          <ol className="relative grid gap-9 md:grid-cols-3 md:gap-10">
             {STEPS.map((s, i) => (
               <li
                 key={s.title}
@@ -195,7 +196,7 @@ export function HowItWorks() {
           )}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * The sample wall on the landing page: notes friends left for "you", and
  * what Pako has to say about each one. Samples until real walls load.
  */
@@ -13,7 +13,7 @@ export type HeroNote = {
   tilt: number;
   /** Centre on the wall, (0, 0) being the photo's middle: wide screens. */
   wide: [number, number];
-  /** Centre on the wall on phones, where the wall shows at 1Ã—. */
+  /** Centre on the wall on phones, where the wall shows at 1×. */
   narrow: [number, number];
   /** Pako's comment when he lands on it. */
   pako: string;
@@ -30,7 +30,7 @@ export const NOTES: HeroNote[] = [
     pako: "Mama's proud. Me too, a little.",
   },
   {
-    message: "Best groupmate ever. Libre ko next time ha ðŸ˜„",
+    message: "Best groupmate ever. Libre ko next time ha 😄",
     author: "Kyle",
     color: "paper",
     tilt: 3,
@@ -75,7 +75,7 @@ export const NOTES: HeroNote[] = [
     pako: "Lola misses you. Call her!",
   },
   {
-    message: "The hummingbird is so cute ðŸ¦",
+    message: "The hummingbird is so cute 🐦",
     author: "Bea",
     color: "kraft",
     tilt: -5,
@@ -102,7 +102,7 @@ export const NOTES: HeroNote[] = [
     pako: "Pin her back. Manners!",
   },
   {
-    message: "Coffee soon? â˜•",
+    message: "Coffee soon? ☕",
     author: "Ivan",
     color: "butter",
     tilt: -3,
@@ -111,7 +111,7 @@ export const NOTES: HeroNote[] = [
     pako: "Say yes. Bring me nectar.",
   },
   {
-    message: "Happy birthday!! ðŸŽ‰",
+    message: "Happy birthday!! 🎉",
     author: "Tita Joy",
     color: "kraft",
     tilt: 4,
@@ -135,5 +135,5 @@ export const PHOTO_LINES = [
   "Welcome to your wall!",
   "Yes, that's me. Gorgeous.",
   "My best angle, obviously.",
-  "Don't stare too long. ðŸ˜",
+  "Don't stare too long. 😏",
 ];
