@@ -189,6 +189,8 @@ export function HeroWall() {
       are on the wall (measured when the section is shown). */
   const cardRef = useRef(0);
   const cardsRef = useRef<number[]>([]);
+  /** Sends Pako to the How it works card in view (set by his effect). */
+  const toCardRef = useRef<(i: number) => void>(() => {});
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -701,6 +703,12 @@ export function HeroWall() {
         else visit("photo", "Home sweet home!");
         return;
       }
+      // How it works on a phone shows one card at a time: after his sweep
+      // and a word from the heading, he waits on the card in view.
+      if (narrow && id === "how-it-works") {
+        sweep(id, () => visit("how-title", undefined, () => toCard(cardRef.current)));
+        return;
+      }
       const spots = [...canvas.querySelectorAll<HTMLElement>(`#${id} [data-spot]`)].map((el) => el.dataset.spot ?? "");
       const step = (i: number) => {
         if (i < spots.length) visit(spots[i], undefined, () => step(i + 1));
@@ -799,6 +807,13 @@ export function HeroWall() {
       });
     };
     followRef.current = follow;
+
+    /** On a phone: hop to the How it works card the visitor swiped to, and say its line. */
+    const toCard = (i: number) => {
+      if (held || hereRef.current !== "how-it-works") return;
+      visit(`how-${i}`);
+    };
+    toCardRef.current = toCard;
 
     /*
      * Poking and picking him up. A tap gets a line, politer the first few
@@ -1036,6 +1051,8 @@ export function HeroWall() {
     const xs = cardsX();
     if (!xs.length) return;
     const n = clampTo(i, 0, xs.length - 1);
+    // A new card in view: Pako follows to it.
+    if (n !== cardRef.current) toCardRef.current(n);
     cardRef.current = n;
     cancelAnimationFrame(settleRef.current);
     const tx = xs[n];
