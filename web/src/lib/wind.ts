@@ -87,8 +87,8 @@ export function sway(el: HTMLElement, maxDeg = 9, pinY?: number, gentle = false)
     const { dir, strength } = (e as CustomEvent<Gust>).detail;
     // Hanging from the top: air pushing right swings the bottom right,
     // which is a turn to the left (negative degrees).
-    velocity += -dir * (gentle ? 16 + 12 * strength : 18 + 42 * strength);
-    flutter = gentle ? 1.5 + 1.5 * strength : 4 + 6 * strength;
+    velocity += -dir * (gentle ? 44 + 20 * strength : 18 + 42 * strength);
+    flutter = gentle ? 3 + 2 * strength : 4 + 6 * strength;
     flutterAt = performance.now();
     if (!raf) {
       last = performance.now();

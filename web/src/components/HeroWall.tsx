@@ -918,7 +918,7 @@ export function HeroWall() {
     // so they sway on their pins without touching their own transform. Just
     // a breath of air as Pako passes: no swinging back and forth.
     for (const el of document.querySelectorAll<HTMLElement>(".step-card, .region-card")) {
-      offs.push(sway(el, 2.5, el.classList.contains("step-card") ? 15 : 16, true));
+      offs.push(sway(el, 4, el.classList.contains("step-card") ? 15 : 16, true));
     }
     return () => offs.forEach((off) => off());
   }, []);
