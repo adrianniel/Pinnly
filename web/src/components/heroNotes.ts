@@ -45,7 +45,7 @@ export const NOTES: HeroNote[] = [
     color: "kraft",
     tilt: 5,
     wide: [-385, 40],
-    narrow: [-86, 248],
+    narrow: [-86, 450],
     pako: "See? Everyone notices.",
   },
   {
@@ -54,7 +54,7 @@ export const NOTES: HeroNote[] = [
     color: "ink",
     tilt: -3,
     wide: [390, 30],
-    narrow: [92, 254],
+    narrow: [92, 456],
     pako: "A good listener. Rare species.",
   },
   {
@@ -63,7 +63,7 @@ export const NOTES: HeroNote[] = [
     color: "paper",
     tilt: -2,
     wide: [-225, 235],
-    narrow: [-90, 390],
+    narrow: [-90, 322],
     pako: "Legend status: confirmed.",
   },
   {
@@ -72,7 +72,7 @@ export const NOTES: HeroNote[] = [
     color: "butter",
     tilt: 4,
     wide: [235, 240],
-    narrow: [92, 396],
+    narrow: [92, 326],
     pako: "Lola says you're sweet. Lolas are never wrong.",
   },
   {
@@ -116,7 +116,7 @@ export const NOTES: HeroNote[] = [
     author: "Tita Joy",
     color: "kraft",
     tilt: 4,
-    wide: [0, 252],
+    wide: [0, 288],
     narrow: [-90, 600],
     pako: "Best hugger? I'm next in line.",
   },
@@ -133,7 +133,6 @@ export const NOTES: HeroNote[] = [
 
 /** What Pako says when he lands on his own photo. */
 export const PHOTO_LINES = [
-  "Welcome to your wall!",
   "Yes, that's me. Gorgeous.",
   "My best angle, obviously.",
   "Don't stare too long. 😏",

@@ -32,8 +32,30 @@ const PHOTO: [number, number] = [0, -30];
 const PHOTO_TILT = -2;
 /** Pako's size on the wall, px. */
 const PAKO = 46;
-/** How long he talks, ms. */
-const TALK = 2900;
+/** How long he talks: a beat, plus time to read the line. */
+const talkFor = (text: string) => 1500 + text.length * 48;
+
+/** A step of Pako's walk-through: where he stands and what he says. */
+type Beat = { spot: string; text: string; cta?: boolean };
+
+/*
+ * When the site opens, Pako walks you through what Pinnly is, from his own
+ * wall: his profile, the kinds of notes people leave, and the button to get
+ * a wall of your own. Then he wanders the notes on his own.
+ * It uses the notes nearest the photo, so they're on screen even on small
+ * screens: 0 Mama (a message), 1 Kyle (a comment), 4 Paolo (how they see
+ * you), 5 Lola (thanks).
+ */
+const TOUR: Beat[] = [
+  { spot: "photo", text: "Welcome to my wall!" },
+  { spot: "photo", text: "This is my profile. Handsome, I know." },
+  { spot: "0", text: "Friends pin messages for me, like this one from Mama." },
+  { spot: "1", text: "Or a comment about me. Kyle gets it." },
+  { spot: "4", text: "They say how they see me, and what they like about me." },
+  { spot: "5", text: "Sometimes it's just a thank-you. Lola's are the sweetest." },
+  { spot: "photo", text: "Pinnly lets the people who know you say who you are." },
+  { spot: "photo", text: "You can have a wall too. Tap Get started!", cta: true },
+];
 
 type Section = "home" | "how-it-works" | "pricing" | "about";
 
@@ -248,7 +270,9 @@ export function HeroWall() {
     };
     const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
 
+    const cta = canvas.querySelector<HTMLElement>(".wall-cta");
     const hush = () => {
+      cta?.classList.remove("is-calling");
       bubble.classList.remove("is-on");
       active?.removeAttribute("data-active");
       active = null;
@@ -267,7 +291,13 @@ export function HeroWall() {
       place(pos);
       bubble.textContent = text;
       bubble.classList.toggle("is-left", left);
-      bubble.style.transform = `translate(${pos.x + (left ? -PAKO * 0.45 : PAKO * 0.45)}px, ${pos.y - PAKO * 0.62}px)`;
+      // Above his head, unless that would tuck it under the nav: then below.
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const headTop = bird.getBoundingClientRect().top;
+      const below = headTop - bubble.offsetHeight * z < 84;
+      bubble.classList.toggle("is-below", below);
+      const y = below ? pos.y + 4 : pos.y - PAKO * 0.62;
+      bubble.style.transform = `translate(${pos.x + (left ? -PAKO * 0.45 : PAKO * 0.45)}px, ${y}px)`;
       bubble.classList.add("is-on");
       head?.animate(
         [{ transform: "rotate(0)" }, { transform: "rotate(20deg)", offset: 0.4 }, { transform: "rotate(0)" }],
@@ -292,11 +322,11 @@ export function HeroWall() {
 
     const line = (spot: string) =>
       spot === "photo"
-        ? PHOTO_LINES[1 + Math.floor(Math.random() * (PHOTO_LINES.length - 1))]
+        ? PHOTO_LINES[Math.floor(Math.random() * PHOTO_LINES.length)]
         : NOTES[Number(spot)].pako;
 
     /** Fly in an arc from where he is now to the spot, then have his say. */
-    const visit = (spot: string, text = line(spot)) => {
+    const visit = (spot: string, text = line(spot), then?: () => void, calling = false) => {
       const g = ++gen;
       clear();
       hush();
@@ -310,10 +340,11 @@ export function HeroWall() {
         bird.classList.remove("is-flying");
         place(to);
         say(spot, text);
+        if (calling) cta?.classList.add("is-calling");
         later(() => {
           hush();
-          later(() => visit(pickNext()), 650);
-        }, TALK);
+          later(then ?? (() => visit(pickNext())), 650);
+        }, talkFor(text) + (calling ? 1200 : 0));
       };
 
       if (still || dist < 2) return land();
@@ -341,9 +372,14 @@ export function HeroWall() {
     };
     visitRef.current = visit;
 
-    // He waits on his photo until the intro is over, then says hello.
+    // He waits on his photo until the intro is over, then walks you through.
     place(perchOf("photo"));
-    const begin = () => later(() => visit("photo", PHOTO_LINES[0]), 500);
+    const tour = (n: number) => {
+      const beat = TOUR[n];
+      if (!beat) return visit(pickNext());
+      visit(beat.spot, beat.text, () => tour(n + 1), beat.cta);
+    };
+    const begin = () => later(() => tour(0), 500);
     if (document.documentElement.dataset.revealed !== undefined) begin();
     else {
       window.addEventListener("pinnly:revealed", begin, { once: true });
@@ -407,6 +443,15 @@ export function HeroWall() {
             <PakoProfile className="block size-[160px]" />
             <figcaption className="font-display text-lg font-bold tracking-tight">pako</figcaption>
           </figure>
+
+          {/* The one way in: signs you up, or in if you already have a wall. */}
+          <button
+            type="button"
+            className="wall-cta"
+            style={{ top: narrow ? 194 : 176 }}
+          >
+            Get started
+          </button>
 
           <h1
             id="hero-title"
