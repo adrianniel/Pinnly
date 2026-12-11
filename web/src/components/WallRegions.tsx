@@ -55,7 +55,7 @@ export function PricingRegion() {
       <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-4xl font-bold tracking-tight">
         Pricing
       </h2>
-      <ul className="grid w-full grid-cols-2 gap-10">
+      <ul className="grid w-full grid-cols-2 items-start gap-10">
         {PLANS.map((plan, i) => (
           <li
             key={plan.name}
