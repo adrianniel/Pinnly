@@ -25,6 +25,13 @@
     color-scheme: light;
   }
 
+  /* The nav's links glide down the page. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     @apply bg-cream text-ink font-sans antialiased;
   }
@@ -113,9 +120,76 @@
     pointer-events: auto;
   }
 
+  .nav-slips {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  /* A slip of white paper with a strip of tape across its top. It lifts and
+     straightens when you point at it. */
+  .nav-slip {
+    position: relative;
+    display: block;
+    padding: 0.5rem 0.7rem 0.45rem;
+    background: #fbf8f1;
+    font-family: var(--font-display);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--color-ink);
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 6px 12px -8px rgb(22 19 15 / 0.45);
+    transform: rotate(var(--tilt, 0deg));
+    transition:
+      transform 0.35s var(--ease-out-expo),
+      box-shadow 0.35s;
+  }
+
+  .nav-slip::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    width: 34px;
+    height: 13px;
+    margin-left: -17px;
+    background: rgb(233 196 120 / 0.72);
+    transform: rotate(calc(var(--tilt, 0deg) * -2));
+  }
+
+  .nav-slip:hover,
+  .nav-slip:focus-visible {
+    transform: translateY(-2px) rotate(0deg);
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 12px 18px -10px rgb(22 19 15 / 0.5);
+  }
+
+  .nav-slip:active {
+    transform: translateY(0) rotate(0deg) scale(0.97);
+  }
+
   @media (min-width: 640px) {
     .wall-nav {
       padding-inline: 2.5rem;
+    }
+
+    .nav-slips {
+      gap: 1.1rem;
+    }
+
+    .nav-slip {
+      padding: 0.6rem 1.05rem 0.55rem;
+      font-size: 0.95rem;
+    }
+
+    .nav-slip::before {
+      width: 44px;
+      margin-left: -22px;
     }
   }
 

@@ -31,6 +31,13 @@ const PAKO = 46;
 /** How long he talks, ms. */
 const TALK = 2900;
 
+/** The nav's paper slips; each sits at its own slight angle. */
+const NAV = [
+  { label: "How it works", href: "#how-it-works", tilt: -2 },
+  { label: "Pricing", href: "#pricing", tilt: 1.5 },
+  { label: "About", href: "#about", tilt: -1 },
+];
+
 type Point = { x: number; y: number };
 type Drag = { id: number; x: number; y: number; sx: number; sy: number; spot: string | null };
 
@@ -309,6 +316,16 @@ export function HeroWall() {
         <Link href="/" aria-label="Pinnly home" data-intro-target>
           <Logo className="text-4xl sm:text-5xl" />
         </Link>
+        {/* Slips of white paper taped to the wall. */}
+        <ul className="nav-slips">
+          {NAV.map((item) => (
+            <li key={item.href}>
+              <a href={item.href} className="nav-slip" style={{ "--tilt": `${item.tilt}deg` } as CSSProperties}>
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
       </nav>
     </section>
   );

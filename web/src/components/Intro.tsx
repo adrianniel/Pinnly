@@ -91,7 +91,7 @@ export function Intro() {
       };
     }
 
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
     html.style.overflow = "hidden";
 
     // Measure only once the fonts are in: the fallback font is a different width.
