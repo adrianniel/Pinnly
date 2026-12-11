@@ -105,6 +105,12 @@ type Drag = {
   cam: Point;
   range: Range;
   moved: boolean;
+  /** Swiping through How it works' cards on a phone, sideways only. */
+  carousel: boolean;
+  /** How fast the camera was going sideways, wall px a second. */
+  vx: number;
+  lx: number;
+  lt: number;
 };
 const middleOf = (pts: Map<number, { x: number; y: number }>) => {
   let x = 0;
@@ -179,6 +185,10 @@ export function HeroWall() {
   const hintAtRef = useRef(0);
   /** The ease back after a pan, so a new touch can stop it. */
   const settleRef = useRef(0);
+  /** On a phone: the How it works card in view, and where the cards' middles
+      are on the wall (measured when the section is shown). */
+  const cardRef = useRef(0);
+  const cardsRef = useRef<number[]>([]);
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -205,11 +215,30 @@ export function HeroWall() {
     const [x, y] = SLOTS[slots[id]];
     return { x, y };
   };
+  /** The How it works cards' middles across the wall, left to right. */
+  const cardsX = (): number[] => {
+    const cam = camRef.current;
+    const W = window.innerWidth;
+    const xs = [...document.querySelectorAll<HTMLElement>("#how-it-works .step-card")].map((el) => {
+      const q = el.getBoundingClientRect();
+      return cam.x + (q.left + q.width / 2 - W / 2) / zoom;
+    });
+    cardsRef.current = xs;
+    return xs;
+  };
+
   /** Where to point the camera to show a section: centred, or, when it is
       taller than the screen, with its top just under the nav. */
   const viewOf = (id: Section) => {
     const p = spotOf(id);
     if (id === "home") return narrow ? HOME_NARROW : p;
+    if (narrow && id === "how-it-works") {
+      const xs = cardsX();
+      const h = document.getElementById(id)?.offsetHeight ?? 0;
+      const room = window.innerHeight - 90;
+      const y = h * zoom > room ? p.y - h / 2 + (window.innerHeight / 2 - 80) / zoom : p.y - 30 / zoom;
+      return { x: xs[0] ?? p.x, y };
+    }
     const h = document.getElementById(id)?.offsetHeight ?? 0;
     const room = window.innerHeight - 90;
     if (h * zoom > room) return { x: p.x, y: p.y - h / 2 + (window.innerHeight / 2 - 80) / zoom };
@@ -229,6 +258,16 @@ export function HeroWall() {
     if (!canvas || !frame) return;
     canvas.style.transform = `translate(${-c.x * zoom}px, ${-c.y * zoom}px) scale(${zoom})`;
     frame.style.backgroundPosition = `calc(50% - ${c.x * zoom}px) calc(50% - ${c.y * zoom}px)`;
+    // On a phone How it works' label stays put while its cards swipe by
+    // under it: it moves along with the camera, within the row of cards.
+    const label = document.getElementById("how-title");
+    const xs = cardsRef.current;
+    if (label) {
+      label.style.translate =
+        narrow && xs.length > 2
+          ? `${clampTo(c.x - xs[1], xs[0] - xs[1] - 80, xs[2] - xs[1] + 80)}px 0`
+          : "";
+    }
     pinRef.current();
   };
   const aimRef = useRef(aim);
@@ -272,6 +311,7 @@ export function HeroWall() {
   const go = (id: Section, push = true) => {
     cancelAnimationFrame(glideRef.current);
     hereRef.current = id;
+    cardRef.current = 0;
     if (push) window.history.pushState(null, "", id === "home" ? "/" : `#${id}`);
     const from = { ...camRef.current };
     const to = viewOf(id);
@@ -987,6 +1027,41 @@ export function HeroWall() {
     };
   };
 
+  /**
+   * On a phone: spring over to one of the How it works cards. The spring is
+   * a little loose, so the wall overshoots and settles back: each card is a
+   * stop. `v` is the speed the swipe let go at.
+   */
+  const snapCard = (i: number, v = 0) => {
+    const xs = cardsX();
+    if (!xs.length) return;
+    const n = clampTo(i, 0, xs.length - 1);
+    cardRef.current = n;
+    cancelAnimationFrame(settleRef.current);
+    const tx = xs[n];
+    const ty = viewOf("how-it-works").y;
+    let { x, y } = camRef.current;
+    let vx = clampTo(v, -2400, 2400);
+    let vy = 0;
+    let last = performance.now();
+    const step = (now: number) => {
+      if (dragRef.current || glideRef.current) return;
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      vx += (-170 * (x - tx) - 13 * vx) * dt;
+      vy += (-170 * (y - ty) - 26 * vy) * dt;
+      x += vx * dt;
+      y += vy * dt;
+      if (Math.abs(x - tx) < 0.3 && Math.abs(vx) < 4 && Math.abs(y - ty) < 0.3) {
+        aim({ x: tx, y: ty });
+        return;
+      }
+      aim({ x, y });
+      settleRef.current = requestAnimationFrame(step);
+    };
+    settleRef.current = requestAnimationFrame(step);
+  };
+
   /** Another finger joined or left: carry on from where the wall is now. */
   const rebase = (d: Drag) => {
     const m = middleOf(d.pts);
@@ -1005,13 +1080,24 @@ export function HeroWall() {
       return;
     }
     cancelAnimationFrame(settleRef.current);
+    const carousel = narrow && hereRef.current === "how-it-works";
+    let range = rangeOf();
+    if (carousel) {
+      const xs = cardsX();
+      const y = viewOf("how-it-works").y;
+      if (xs.length) range = { x0: xs[0], x1: xs[xs.length - 1], y0: y, y1: y };
+    }
     dragRef.current = {
       pts: new Map([[e.pointerId, { x: e.clientX, y: e.clientY }]]),
       sx: e.clientX,
       sy: e.clientY,
       cam: { ...camRef.current },
-      range: rangeOf(),
+      range,
       moved: false,
+      carousel,
+      vx: 0,
+      lx: camRef.current.x,
+      lt: performance.now(),
     };
   };
 
@@ -1033,10 +1119,18 @@ export function HeroWall() {
     }
     const raw = { x: d.cam.x - dx / zoom, y: d.cam.y - dy / zoom };
     const { x0, x1, y0, y1 } = d.range;
-    aim({ x: rubber(raw.x, x0, x1), y: rubber(raw.y, y0, y1) });
-    // Pushing hard against the border: Pako shows the way to the rest.
-    const over = Math.max(x0 - raw.x, raw.x - x1, y0 - raw.y, raw.y - y1) * zoom;
+    const x = rubber(raw.x, x0, x1);
+    aim({ x, y: d.carousel ? y0 : rubber(raw.y, y0, y1) });
     const now = performance.now();
+    if (now > d.lt) {
+      d.vx = d.vx * 0.4 + ((x - d.lx) / ((now - d.lt) / 1000)) * 0.6;
+      d.lx = x;
+      d.lt = now;
+    }
+    // Pushing hard against the border: Pako shows the way to the rest.
+    const over = (d.carousel
+      ? Math.max(x0 - raw.x, raw.x - x1)
+      : Math.max(x0 - raw.x, raw.x - x1, y0 - raw.y, raw.y - y1)) * zoom;
     if (over > 60 && now - hintAtRef.current > 7000) {
       hintAtRef.current = now;
       hintRef.current();
@@ -1052,6 +1146,18 @@ export function HeroWall() {
     dragRef.current = null;
     if (!d.moved) return;
     draggedRef.current = true;
+    // How it works on a phone: on to the next card or back to the last one,
+    // by how far and how fast the swipe went; one card at a time.
+    if (d.carousel) {
+      const xs = cardsRef.current;
+      const at = cardRef.current;
+      const shift = camRef.current.x - (xs[at] ?? camRef.current.x);
+      const fling = performance.now() - d.lt < 120 ? d.vx : 0;
+      let to = at;
+      if (shift > 60 || fling > 350) to = at + 1;
+      else if (shift < -60 || fling < -350) to = at - 1;
+      return snapCard(to, fling);
+    }
     // Settle back inside the border; on a phone's home wall, all the way
     // back to the middle once the last finger lets go.
     const from = { ...camRef.current };
