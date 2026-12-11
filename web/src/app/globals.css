@@ -338,6 +338,17 @@
     box-shadow: 0 6px 14px -9px rgb(22 19 15 / 0.45);
   }
 
+  /* On a phone the headline breaks in two, to fit across the screen. */
+  @media (max-width: 639px) {
+    .wall-title {
+      font-size: 24px;
+    }
+
+    .wall-title-line {
+      display: block;
+    }
+  }
+
   .wall-title::before,
   .wall-title::after {
     content: "";

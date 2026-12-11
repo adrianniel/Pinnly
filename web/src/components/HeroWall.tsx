@@ -96,7 +96,34 @@ type Point = { x: number; y: number };
 const SWAYS = ".wall-photo-paper, .step-card, .region-card";
 /** How far the camera may wander in a section, in wall px. */
 type Range = { x0: number; x1: number; y0: number; y1: number };
-type Drag = { id: number; sx: number; sy: number; cam: Point; range: Range; moved: boolean };
+/** A pan in progress: by one finger or the mouse, or several fingers at once
+    (the wall follows their middle point). */
+type Drag = {
+  pts: Map<number, { x: number; y: number }>;
+  sx: number;
+  sy: number;
+  cam: Point;
+  range: Range;
+  moved: boolean;
+};
+const middleOf = (pts: Map<number, { x: number; y: number }>) => {
+  let x = 0;
+  let y = 0;
+  for (const p of pts.values()) {
+    x += p.x;
+    y += p.y;
+  }
+  return { x: x / pts.size, y: y / pts.size };
+};
+/** On a phone the home wall is centred on the photo, the headline and the
+    button, a little low to clear the nav. */
+const HOME_NARROW = { x: 0, y: 22 };
+/** On a phone the notes sit closer in around the photo; the two just under
+    the headline drop a little, as it takes two lines there. */
+const narrowSpot = ([x, y]: [number, number]): [number, number] => [
+  Math.round(x * 0.88),
+  Math.abs(x) < 200 && y > 200 ? y + 26 : y,
+];
 
 /** Past the border the wall still gives, but only a little. */
 const rubber = (v: number, lo: number, hi: number) =>
@@ -143,6 +170,8 @@ export function HeroWall() {
   const dragRef = useRef<Drag | null>(null);
   const draggedRef = useRef(false);
   const hintAtRef = useRef(0);
+  /** The ease back after a pan, so a new touch can stop it. */
+  const settleRef = useRef(0);
   /** When the visitor last moved the wall themselves (the camera won't follow Pako for a bit). */
   const userMovedRef = useRef(0);
 
@@ -175,7 +204,7 @@ export function HeroWall() {
       taller than the screen, with its top just under the nav. */
   const viewOf = (id: Section) => {
     const p = spotOf(id);
-    if (id === "home") return p;
+    if (id === "home") return narrow ? HOME_NARROW : p;
     const h = document.getElementById(id)?.offsetHeight ?? 0;
     const room = window.innerHeight - 90;
     if (h * zoom > room) return { x: p.x, y: p.y - h / 2 + (window.innerHeight / 2 - 80) / zoom };
@@ -283,7 +312,7 @@ export function HeroWall() {
     const center = (spot: string): [number, number] => {
       if (spot === "photo") return PHOTO;
       const n = NOTES[Number(spot)];
-      return n.wide;
+      return narrow ? narrowSpot(n.wide) : n.wide;
     };
     const tilt = (spot: string) => (spot === "photo" ? PHOTO_TILT : NOTES[Number(spot)].tilt);
 
@@ -384,6 +413,8 @@ export function HeroWall() {
     const makeRoom = () => {
       const top = bubble.getBoundingClientRect().top;
       if (top >= 78 || glideRef.current || dragRef.current) return;
+      // On a phone the home view stays put; the visitor follows him by swiping.
+      if (narrow && hereRef.current === "home") return;
       cancelAnimationFrame(nudge);
       const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
       const from = { ...camRef.current };
@@ -470,6 +501,7 @@ export function HeroWall() {
     let pan = 0;
     const trail = (to: Point, ms: number) => {
       if (!narrow || still || glideRef.current || dragRef.current) return;
+      if (hereRef.current === "home") return;
       if (performance.now() - userMovedRef.current < 4000) return;
       cancelAnimationFrame(pan);
       const from = { ...camRef.current };
@@ -978,11 +1010,26 @@ export function HeroWall() {
     };
   };
 
+  /** Another finger joined or left: carry on from where the wall is now. */
+  const rebase = (d: Drag) => {
+    const m = middleOf(d.pts);
+    d.sx = m.x;
+    d.sy = m.y;
+    d.cam = { ...camRef.current };
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current || glideRef.current) return;
+    if (glideRef.current) return;
     if ((e.target as HTMLElement).closest(".hero-pako")) return;
+    const d = dragRef.current;
+    if (d) {
+      d.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      rebase(d);
+      return;
+    }
+    cancelAnimationFrame(settleRef.current);
     dragRef.current = {
-      id: e.pointerId,
+      pts: new Map([[e.pointerId, { x: e.clientX, y: e.clientY }]]),
       sx: e.clientX,
       sy: e.clientY,
       cam: { ...camRef.current },
@@ -993,9 +1040,11 @@ export function HeroWall() {
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.sx;
-    const dy = e.clientY - d.sy;
+    if (!d || !d.pts.has(e.pointerId)) return;
+    d.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const m = middleOf(d.pts);
+    const dx = m.x - d.sx;
+    const dy = m.y - d.sy;
     if (!d.moved) {
       if (Math.hypot(dx, dy) < 6) return;
       d.moved = true;
@@ -1020,22 +1069,31 @@ export function HeroWall() {
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (!d || !d.pts.has(e.pointerId)) return;
+    d.pts.delete(e.pointerId);
+    // Other fingers still down: the pan goes on with them.
+    if (d.pts.size) return rebase(d);
     dragRef.current = null;
     if (!d.moved) return;
     draggedRef.current = true;
-    // Settle back inside the border.
+    // Settle back inside the border; on a phone's home wall, all the way
+    // back to the middle once the last finger lets go.
     const from = { ...camRef.current };
-    const to = { x: clampTo(from.x, d.range.x0, d.range.x1), y: clampTo(from.y, d.range.y0, d.range.y1) };
+    const home = narrow && hereRef.current === "home";
+    const to = home
+      ? HOME_NARROW
+      : { x: clampTo(from.x, d.range.x0, d.range.x1), y: clampTo(from.y, d.range.y0, d.range.y1) };
     if (from.x === to.x && from.y === to.y) return;
+    const ms = home ? 620 : 380;
     const t0 = performance.now();
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 380);
+      if (dragRef.current) return;
+      const k = Math.min(1, (now - t0) / ms);
       const ease = 1 - (1 - k) ** 3;
       aim({ x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease });
-      if (k < 1) requestAnimationFrame(step);
+      if (k < 1) settleRef.current = requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    settleRef.current = requestAnimationFrame(step);
   };
 
   // Kept current for the wheel handler below.
@@ -1173,7 +1231,7 @@ export function HeroWall() {
           <button
             type="button"
             className="wall-cta"
-            style={{ top: 176 }}
+            style={{ top: narrow ? 196 : 176 }}
           >
             Get started
           </button>
@@ -1184,11 +1242,12 @@ export function HeroWall() {
             className="wall-title font-display font-bold tracking-tight"
             style={{ top: 104 }}
           >
-            Your Personal Wall for Everyone&apos;s Words
+            <span className="wall-title-line">Your Personal Wall</span>{" "}
+            <span className="wall-title-line">for Everyone&apos;s Words</span>
           </h1>
 
           {NOTES.map((n, i) => {
-            const [x, y] = n.wide;
+            const [x, y] = narrow ? narrowSpot(n.wide) : n.wide;
             return (
               <figure
                 key={n.author}
