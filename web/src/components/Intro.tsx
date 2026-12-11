@@ -7,7 +7,7 @@ import { PakoWings } from "./PakoWings";
 import { PAKO_TO_P } from "./pakoMorph";
 
 /*
- * The landing intro, on every load. The wordmark sits big in the middle of a
+ * The landing intro, on every load. The wordmark sits in the middle of a
  * plain screen with Pako standing where the "P" goes. Pako flies up a little
  * above the letters, nods once, flies back down, and his outline reshapes
  * into the P: his whole body into the letter and its tail, his eye into its
@@ -105,19 +105,36 @@ export function Intro() {
       const r = logo.getBoundingClientRect();
       const W = window.innerWidth;
       const H = window.innerHeight;
-      const k = Math.min(W * 0.78, 640) / r.width;
-      const dx = W / 2 - (r.width * k) / 2 - r.left;
-      const dy = H / 2 - (r.height * k) / 2 - r.top;
       mark.style.left = `${r.left}px`;
       mark.style.top = `${r.top}px`;
       mark.style.visibility = "visible";
-      const big = `translate(${dx}px, ${dy}px) scale(${k})`;
 
       const p = mark.querySelector<HTMLElement>("[data-part=p]")!;
       // Pako and the morph are laid out from the P's top-left corner.
       const stage = stageRef.current!;
       const fs = parseFloat(getComputedStyle(mark).fontSize);
       const pr = p.getBoundingClientRect();
+
+      // App-launch size: modest, not filling the screen. Pako stands a little
+      // left of the P, so centre the whole of it, Pako and all.
+      const from = Math.min(r.left, pr.left - 0.2 * fs);
+      const wide = r.right - from;
+      const k = Math.min(W * 0.56, 340) / wide;
+      let dx = W / 2 - r.left - (from - r.left + wide / 2) * k;
+      const dy = H / 2 - (r.height * k) / 2 - r.top;
+      // Then centre what actually shows (Pako's wings, the letters' ink), not
+      // the boxes: try it in place and nudge by what's off.
+      mark.style.transform = `translate(${dx}px, ${dy}px) scale(${k})`;
+      const seen = [...mark.querySelectorAll<HTMLElement>(".intro-pako, [data-part]:not([data-part=p])")]
+        .map((el) => el.getBoundingClientRect())
+        .filter((b) => b.width > 0);
+      if (seen.length) {
+        const lo = Math.min(...seen.map((b) => b.left));
+        const hi = Math.max(...seen.map((b) => b.right));
+        dx += W / 2 - (lo + hi) / 2;
+      }
+      mark.style.transform = "";
+      const big = `translate(${dx}px, ${dy}px) scale(${k})`;
       stage.style.left = `${(pr.left - r.left) / fs}em`;
       stage.style.top = `${(pr.top - r.top) / fs}em`;
 
