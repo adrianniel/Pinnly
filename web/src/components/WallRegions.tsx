@@ -12,7 +12,7 @@ export function PricingRegion() {
       <div className="region-card" data-spot="pricing-card" data-say="Free. Yes, really." style={{ "--tilt": "-1.5deg" } as React.CSSProperties}>
         <p className="font-display text-2xl font-bold tracking-tight">Free while we build it.</p>
         <p className="mt-2 leading-relaxed text-ink-soft">
-          Open your wall and pin as many notes as you like. Plans come later, and early walls stay free.
+          Open your wall and get as many notes as you like. Later, a plan will let you see who sent your anonymous notes.
         </p>
       </div>
     </div>
@@ -28,7 +28,7 @@ export function AboutRegion() {
       <div className="region-card" data-spot="about-card" data-say="Made in Bohol, with love." style={{ "--tilt": "1.5deg" } as React.CSSProperties}>
         <p className="font-display text-2xl font-bold tracking-tight">A wall for the words people leave you.</p>
         <p className="mt-2 leading-relaxed text-ink-soft">
-          Pinnly gives you one wall with your photo in the middle, and everyone who knows you can pin a note around it.
+          Pinnly gives you one wall with your photo in the middle. Everyone who knows you can pin a note around it, with their name or anonymously, and say what kind of person you are.
         </p>
         <p className="mt-4 font-mono text-xs uppercase tracking-wider text-ink-soft">
           © 2026 Pinnly · Made in Bohol, PH
