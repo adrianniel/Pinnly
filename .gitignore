@@ -38,3 +38,5 @@ docs/
 
 # Local AI tooling (not tracked)
 .claude/
+.agents/
+skills-lock.json
