@@ -78,6 +78,35 @@ const CAROUSELS: Partial<Record<Section, { cards: string; label: string; spot: s
   about: { cards: ".about-card", label: "about-title", spot: "about" },
 };
 
+/**
+ * A card's lower part flaps, like paper lifted by a draft: the top edge, pin
+ * and all, holds still while the bottom reaches `side` (-1 left, 1 right)
+ * toward the card in view (a skew anchored at the top edge). One smooth,
+ * dying swing, sampled finely so it flows instead of stopping at each
+ * keyframe.
+ */
+function flap(el: HTMLElement, side: number) {
+  const [, oy] = getComputedStyle(el).transformOrigin.split(" ").map(parseFloat);
+  const skew = (deg: number) => `translateY(${-oy}px) skewX(${deg}deg) translateY(${oy}px)`;
+  const frames = Array.from({ length: 61 }, (_, i) => {
+    const t = i / 60;
+    return { transform: skew(-side * 13 * Math.exp(-2.2 * t) * Math.sin(2 * Math.PI * t)) };
+  });
+  el.animate(frames, { id: "flap", duration: 2200, easing: "linear", composite: "add" });
+}
+
+/** Settle a carousel section's flapping cards (or just `only`) back to still, quickly but smoothly. */
+function stillFlaps(id: Section, only?: Element) {
+  const car = CAROUSELS[id];
+  if (!car) return;
+  for (const el of document.querySelectorAll(`#${id} ${car.cards}`)) {
+    if (only && el !== only) continue;
+    for (const a of el.getAnimations()) {
+      if (a.id === "flap" && a.playState === "running") a.updatePlaybackRate(-4);
+    }
+  }
+}
+
 /** The logo takes you home, so the slips are only for the other sections. */
 const NAV: { label: string; id: Exclude<Section, "home">; tilt: number }[] = [
   { label: "How it works", id: "how-it-works", tilt: -2 },
@@ -1070,8 +1099,9 @@ export function HeroWall() {
     const xs = cardsX(id);
     if (!xs.length) return;
     const n = clampTo(i, 0, xs.length - 1);
-    // A new card in view: Pako follows to it.
+    // A new card in view: it stops flapping, and Pako follows to it.
     if (n !== cardRef.current) toCardRef.current(n);
+    stillFlaps(id, document.querySelectorAll(`#${id} ${CAROUSELS[id]?.cards}`)[n]);
     cardRef.current = n;
     cancelAnimationFrame(settleRef.current);
     const tx = xs[n];
@@ -1110,20 +1140,16 @@ export function HeroWall() {
       const car = CAROUSELS[here];
       if (!car || glideRef.current || dragRef.current) return;
       if (performance.now() - touchedRef.current < 2500) return;
-      const next = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`)[cardRef.current + 1];
-      if (!next) return;
-      // Only its lower part flaps, like paper lifted by a draft: the top
-      // edge, pin and all, holds still while the bottom reaches toward the
-      // card in view (a skew anchored at the top edge).
-      const [, oy] = getComputedStyle(next).transformOrigin.split(" ").map(parseFloat);
-      const at = (deg: number) => `translateY(${-oy}px) skewX(${deg}deg) translateY(${oy}px)`;
-      // One smooth, dying swing (out about 8°, a little back past, home),
-      // sampled finely so it flows instead of stopping at each keyframe.
-      const frames = Array.from({ length: 61 }, (_, i) => {
-        const t = i / 60;
-        return { transform: at(-13 * Math.exp(-2.2 * t) * Math.sin(2 * Math.PI * t)) };
-      });
-      next.animate(frames, { duration: 2200, easing: "linear", composite: "add" });
+      const cards = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`);
+      const at = cardRef.current;
+      // The cards beside the one in view flap, each toward it; the one in
+      // view stays still.
+      for (const [el, side] of [
+        [cards[at + 1], -1],
+        [cards[at - 1], 1],
+      ] as const) {
+        if (el) flap(el, side);
+      }
     }, 3400);
     return () => window.clearInterval(timer);
   }, [narrow]);
@@ -1138,6 +1164,7 @@ export function HeroWall() {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     touchedRef.current = performance.now();
+    stillFlaps(hereRef.current);
     if (glideRef.current) return;
     if ((e.target as HTMLElement).closest(".hero-pako")) return;
     const d = dragRef.current;
