@@ -1100,7 +1100,7 @@ export function HeroWall() {
 
   /*
    * On a phone only one card shows at a time, so every few seconds the next
-   * one swings hard on its pin, its corner reaching in from the right edge:
+   * one flaps from the bottom, its lower edge reaching in from the right:
    * there's more to swipe to. Added on top of its own tilt and sway.
    */
   useEffect(() => {
@@ -1112,24 +1112,18 @@ export function HeroWall() {
       if (performance.now() - touchedRef.current < 2500) return;
       const next = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`)[cardRef.current + 1];
       if (!next) return;
-      // Swing about its pin (15px down, in the middle), not about its own
-      // middle: it stays pinned, and its lower corner reaches toward the card
-      // in view.
-      const cs = getComputedStyle(next);
-      const [ox, oy] = cs.transformOrigin.split(" ").map(parseFloat);
-      const dx = next.offsetWidth / 2 - ox;
-      const dy = 15 - oy;
-      const at = (deg: number) => `translate(${dx}px, ${dy}px) rotate(${deg}deg) translate(${-dx}px, ${-dy}px)`;
-      next.animate(
-        [
-          { transform: at(0) },
-          { transform: at(10), offset: 0.3, easing: "ease-in-out" },
-          { transform: at(-3), offset: 0.58, easing: "ease-in-out" },
-          { transform: at(1), offset: 0.8, easing: "ease-in-out" },
-          { transform: at(0) },
-        ],
-        { duration: 1700, easing: "ease-out", composite: "add" },
-      );
+      // Only its lower part flaps, like paper lifted by a draft: the top
+      // edge, pin and all, holds still while the bottom reaches toward the
+      // card in view (a skew anchored at the top edge).
+      const [, oy] = getComputedStyle(next).transformOrigin.split(" ").map(parseFloat);
+      const at = (deg: number) => `translateY(${-oy}px) skewX(${deg}deg) translateY(${oy}px)`;
+      // One smooth, dying swing (out about 8°, a little back past, home),
+      // sampled finely so it flows instead of stopping at each keyframe.
+      const frames = Array.from({ length: 61 }, (_, i) => {
+        const t = i / 60;
+        return { transform: at(-13 * Math.exp(-2.2 * t) * Math.sin(2 * Math.PI * t)) };
+      });
+      next.animate(frames, { duration: 2200, easing: "linear", composite: "add" });
     }, 3400);
     return () => window.clearInterval(timer);
   }, [narrow]);
