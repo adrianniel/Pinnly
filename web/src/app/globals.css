@@ -286,6 +286,12 @@
     margin-top: 4px;
   }
 
+  /* "@pako": the @ in ember, like a profile link. */
+  .wall-handle span {
+    margin-right: 1px;
+    color: var(--color-ember);
+  }
+
   .wall-note {
     width: 140px;
     padding: 24px 13px 12px;

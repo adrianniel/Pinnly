@@ -929,7 +929,10 @@ export function HeroWall() {
           >
             <div className="wall-photo-paper">
               <PakoProfile className="block size-[160px]" />
-              <figcaption className="font-display text-lg font-bold tracking-tight">pako</figcaption>
+              {/* His wall's address: everyone gets their own @handle. */}
+              <figcaption className="wall-handle font-display text-lg font-bold tracking-tight">
+                <span>@</span>pako
+              </figcaption>
             </div>
           </figure>
 
