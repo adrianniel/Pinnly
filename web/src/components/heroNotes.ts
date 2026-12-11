@@ -130,7 +130,7 @@ export const NOTES: HeroNote[] = [
     pako: "Bai says you're one of the kindest.",
   },
   {
-    message: "Pogi ko, pero mas pogi imong kasingkasing. 😎",
+    message: "Pogi ako, pero mas pogi ang puso mo. 😎",
     author: "Kim Pogi",
     color: "butter",
     tilt: -3,
@@ -148,13 +148,13 @@ export const NOTES: HeroNote[] = [
     pako: "A bad-day fixer. Rare talent.",
   },
   {
-    message: "So thoughtful. You remember the birthdays nobody else does 🎂",
+    message: "You make everyone feel seen, even the quiet ones.",
     author: "Arlyn",
     color: "ink",
     tilt: 3,
     wide: [-514, 142],
     narrow: [-90, 1210],
-    pako: "Birthday memory? Genius level.",
+    pako: "The quiet ones notice you too.",
   },
   {
     message: "Proud of you. Keep building, keep shining.",
