@@ -24,17 +24,29 @@ const STIFFNESS = 58; // spring pulling it back to rest
 const DAMPING = 3.1; // air and friction slowing it down
 
 /**
- * Makes `el` swing when it receives a gust, written straight to its
- * transform (so it must not have one of its own). It turns around its
- * transform-origin, which should be where it hangs from. Returns a cleanup.
+ * Makes `el` swing when it receives a gust. Returns a cleanup.
+ *
+ * By default it's written straight to its transform (so it must not have one
+ * of its own), turning around its transform-origin, which should be where it
+ * hangs from. Given `pinY` (px from its top: where its pin is, centred), it
+ * leaves the transform alone, for cards that are already tilted or animated:
+ * the swing goes on the `rotate` and `translate` properties, turned to pivot
+ * on the pin, and the flutter on `scale`.
  */
-export function sway(el: HTMLElement, maxDeg = 9) {
+export function sway(el: HTMLElement, maxDeg = 9, pinY?: number) {
   let angle = 0;
   let velocity = 0;
   let flutter = 0;
   let flutterAt = 0;
   let last = 0;
   let raf = 0;
+
+  const reset = () => {
+    el.style.transform = "";
+    el.style.rotate = "";
+    el.style.translate = "";
+    el.style.scale = "";
+  };
 
   const step = (now: number) => {
     const dt = Math.min(0.032, (now - last) / 1000);
@@ -43,10 +55,19 @@ export function sway(el: HTMLElement, maxDeg = 9) {
     angle = Math.max(-maxDeg, Math.min(maxDeg, angle + velocity * dt));
     const ft = (now - flutterAt) / 1000;
     const f = flutter * Math.exp(-ft / 0.5) * Math.sin(ft * Math.PI * 2 * 3.1);
-    el.style.transform = `perspective(700px) rotate(${angle.toFixed(3)}deg) rotateX(${f.toFixed(3)}deg)`;
+    if (pinY === undefined) {
+      el.style.transform = `perspective(700px) rotate(${angle.toFixed(3)}deg) rotateX(${f.toFixed(3)}deg)`;
+    } else {
+      // Turning around the middle, then moved so the pin stays put.
+      const d = pinY - el.offsetHeight / 2;
+      const a = (angle * Math.PI) / 180;
+      el.style.rotate = `${angle.toFixed(3)}deg`;
+      el.style.translate = `${(d * Math.sin(a)).toFixed(2)}px ${(d - d * Math.cos(a)).toFixed(2)}px`;
+      el.style.scale = `1 ${(1 - Math.abs(f) / 90).toFixed(4)}`;
+    }
     // Sleep once it has settled.
     if (Math.abs(angle) < 0.02 && Math.abs(velocity) < 0.05 && ft > 1.5) {
-      el.style.transform = "";
+      reset();
       raf = 0;
       return;
     }
@@ -71,6 +92,6 @@ export function sway(el: HTMLElement, maxDeg = 9) {
   return () => {
     el.removeEventListener(GUST, onGust);
     cancelAnimationFrame(raf);
-    el.style.transform = "";
+    reset();
   };
 }

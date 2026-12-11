@@ -94,6 +94,8 @@ const isSection = (s: string): s is Section =>
   s === "home" || s === "how-it-works" || s === "pricing" || s === "about";
 
 type Point = { x: number; y: number };
+/** What hangs on the wall and swings in the air Pako makes. */
+const SWAYS = ".wall-photo-paper, .step-card, .region-card";
 /** How far the camera may wander in a section, in wall px. */
 type Range = { x0: number; x1: number; y0: number; y1: number };
 type Drag = { id: number; sx: number; sy: number; cam: Point; range: Range; moved: boolean };
@@ -340,6 +342,21 @@ export function HeroWall() {
 
     const cta = canvas.querySelector<HTMLElement>(".wall-cta");
     const photoPaper = canvas.querySelector<HTMLElement>(".wall-photo-paper");
+    const swaying = [...canvas.querySelectorAll<HTMLElement>(SWAYS)];
+    /** Anything he passes over swings in his wake, once a flight. */
+    const fan = (fanned: Set<HTMLElement>, dx: number, strength: number) => {
+      const b = bird.getBoundingClientRect();
+      const x = b.left + b.width / 2;
+      const y = b.top + b.height / 2;
+      for (const el of swaying) {
+        if (fanned.has(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (x > r.left && x < r.right && y > r.top - 10 && y < r.bottom) {
+          fanned.add(el);
+          gust(el, { dir: dx >= 0 ? 1 : -1, strength });
+        }
+      }
+    };
     const hintBird = hintBirdRef.current;
     const hintBubble = hintBubbleRef.current;
     const hush = () => {
@@ -482,7 +499,7 @@ export function HeroWall() {
       const ctrl = crossing
         ? { x: 2 * over.x - (from.x + to.x) / 2, y: 2 * over.y - (from.y + to.y) / 2 }
         : { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 50 - dist * 0.18 };
-      let fanned = false;
+      const fanned = new Set<HTMLElement>();
       const ms = Math.min(1500, Math.max(650, dist * 1.7));
       const t0 = performance.now();
       const step = (now: number) => {
@@ -497,11 +514,8 @@ export function HeroWall() {
         // Lean into the flight, levelling out to land.
         const dx = p.x - pos.x;
         place(p, Math.sin(k * Math.PI) * 10);
-        // Passing over his photo sets it swinging on its pin.
-        if (!fanned && photoPaper && Math.abs(p.x - PHOTO[0]) < 95 && Math.abs(p.y - PHOTO[1]) < 125) {
-          fanned = true;
-          gust(photoPaper, { dir: dx >= 0 ? 1 : -1, strength: crossing ? 1 : 0.55 });
-        }
+        // Passing over his photo, or a card, sets it swinging on its pin.
+        fan(fanned, dx, crossing ? 1 : 0.55);
         if (k < 1) raf = requestAnimationFrame(step);
         else land();
       };
@@ -618,7 +632,54 @@ export function HeroWall() {
       const step = (i: number) => {
         if (i < spots.length) visit(spots[i], undefined, () => step(i + 1));
       };
-      step(0);
+      sweep(id, () => step(0));
+    };
+
+    /*
+     * Arriving at a section: he comes in low across its cards, setting each
+     * one swinging as he passes, and ends up on its heading.
+     */
+    const sweep = (id: Section, then: () => void) => {
+      const g = ++gen;
+      clear();
+      hush();
+      const cards = [...canvas.querySelectorAll<HTMLElement>(`#${id} .step-card, #${id} .region-card`)];
+      const title = [...canvas.querySelectorAll<HTMLElement>(`#${id} [data-spot]`)][0]?.dataset.spot;
+      if (still || !cards.length || !title) return then();
+      const f = (frameRef.current ?? canvas).getBoundingClientRect();
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const cam = camRef.current;
+      // Through the upper half of each card, nearest first.
+      let over = cards.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          x: cam.x + (r.left + r.width / 2 - (f.left + f.width / 2)) / z,
+          y: cam.y + (r.top + r.height * 0.3 - (f.top + f.height / 2)) / z,
+        };
+      });
+      if (over.length > 1 && Math.abs(over[over.length - 1].x - pos.x) < Math.abs(over[0].x - pos.x)) over = over.reverse();
+      const pts = [{ ...pos }, ...over, perchOf(title)];
+      const len = pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+      const ms = Math.min(2800, Math.max(1600, len / 1.2));
+      const fanned = new Set<HTMLElement>();
+      bird.classList.add("is-flying");
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (g !== gen) return;
+        const k = Math.min(1, (now - t0) / ms);
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        const p = along(pts, e);
+        const dx = p.x - pos.x;
+        if (Math.abs(dx) > 0.5) facing = dx > 0 ? 1 : -1;
+        place(p, Math.sin(k * Math.PI) * 10);
+        fan(fanned, dx, 0.8);
+        if (k < 1) raf = requestAnimationFrame(step);
+        else {
+          bird.classList.remove("is-flying");
+          then();
+        }
+      };
+      raf = requestAnimationFrame(step);
     };
     followRef.current = follow;
 
@@ -806,6 +867,11 @@ export function HeroWall() {
   useEffect(() => {
     const els = [...document.querySelectorAll<HTMLElement>(".wall-photo-paper, .nav-slips li")];
     const offs = els.map((el) => sway(el, el.tagName === "LI" ? 14 : 7));
+    // Section cards are already tilted (and pinned up with an animation),
+    // so they swing on their pins without touching their own transform.
+    for (const el of document.querySelectorAll<HTMLElement>(".step-card, .region-card")) {
+      offs.push(sway(el, 6, el.classList.contains("step-card") ? 15 : 16));
+    }
     return () => offs.forEach((off) => off());
   }, []);
 
