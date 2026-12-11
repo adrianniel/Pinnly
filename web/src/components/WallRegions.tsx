@@ -148,7 +148,7 @@ export function AboutRegion() {
           </li>
         ))}
       </ul>
-      <p data-stay className="font-mono text-xs uppercase tracking-wider text-ink-soft">© 2026 Pinnly · Made in Bohol, PH</p>
+      <p data-stay className="font-mono text-xs uppercase tracking-wider text-ink-soft">© 2026 Pinnly</p>
     </div>
   );
 }
