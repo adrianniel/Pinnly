@@ -12,15 +12,15 @@ import type { CSSProperties, ReactNode } from "react";
 
 const STEPS: { title: string; body: string; tilt: number; art: ReactNode; pako: string }[] = [
   {
-    title: "Sign in with Google",
-    body: "One tap with your Gmail. Every note carries a real name, so your wall stays kind.",
+    title: "Sign in",
+    body: "Quick and easy. Every note carries a real name, so every wall stays kind.",
     tilt: -2.5,
     art: <SignInArt />,
     pako: "Step one: sign in.",
   },
   {
     title: "Pin on anyone's wall",
-    body: "A thank-you, a memory, or just hello. Pick a paper and pin it anywhere on a friend's wall.",
+    body: "Leave them a message or a comment. Say what kind of person they are, what you like about them, or just thank them.",
     tilt: 2,
     art: <PinArt />,
     pako: "Then pin notes for friends.",
