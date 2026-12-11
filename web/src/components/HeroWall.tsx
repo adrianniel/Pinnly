@@ -69,8 +69,8 @@ const TOUR: Beat[] = [
 type Section = "home" | "how-it-works" | "pricing" | "about";
 
 /** The nav's paper slips; each sits at its own slight angle. */
-const NAV: { label: string; id: Section; tilt: number }[] = [
-  { label: "Home", id: "home", tilt: 1 },
+/** The logo takes you home, so the slips are only for the other sections. */
+const NAV: { label: string; id: Exclude<Section, "home">; tilt: number }[] = [
   { label: "How it works", id: "how-it-works", tilt: -2 },
   { label: "Pricing", id: "pricing", tilt: 1.5 },
   { label: "About", id: "about", tilt: -1 },
@@ -1405,7 +1405,7 @@ export function HeroWall() {
           {NAV.map((item) => (
             <li key={item.id}>
               <a
-                href={item.id === "home" ? "/" : `#${item.id}`}
+                href={`#${item.id}`}
                 className="nav-slip"
                 style={{ "--tilt": `${item.tilt}deg` } as CSSProperties}
                 onClick={(e) => {
