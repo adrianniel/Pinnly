@@ -200,8 +200,8 @@ export function HeroWall() {
   const cardsRef = useRef<Partial<Record<Section, number[]>>>({});
   /** Sends Pako to the How it works card in view (set by his effect). */
   const toCardRef = useRef<(i: number) => void>(() => {});
-  /** Springs a carousel to a card (set once snapCard exists, below). */
-  const snapRef = useRef<(i: number, v?: number) => void>(() => {});
+  /** When the visitor last touched the wall: the next card won't peek right after. */
+  const touchedRef = useRef(0);
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -348,9 +348,6 @@ export function HeroWall() {
       else {
         glideRef.current = 0;
         done();
-        // Pricing on a phone: the wall leans toward the next plan and springs
-        // back, a hint that it swipes.
-        if (narrow && id === "pricing") snapRef.current(0, 1000);
       }
     };
     glideRef.current = requestAnimationFrame(step);
@@ -1101,9 +1098,31 @@ export function HeroWall() {
     settleRef.current = requestAnimationFrame(step);
   };
 
+  /*
+   * On a phone only one card shows at a time, so every few seconds the next
+   * one peeks in from the right edge, tipping on its pin, then slips back:
+   * there's more to swipe to. Added on top of its own tilt and sway.
+   */
   useEffect(() => {
-    snapRef.current = snapCard;
-  });
+    if (!narrow || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => {
+      const here = hereRef.current;
+      const car = CAROUSELS[here];
+      if (!car || glideRef.current || dragRef.current) return;
+      if (performance.now() - touchedRef.current < 2500) return;
+      const next = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`)[cardRef.current + 1];
+      next?.animate(
+        [
+          { transform: "translateX(0) rotate(0deg)" },
+          { transform: "translateX(-46px) rotate(-3deg)", offset: 0.35, easing: "ease-out" },
+          { transform: "translateX(-36px) rotate(-1deg)", offset: 0.55, easing: "ease-in-out" },
+          { transform: "translateX(0) rotate(0deg)" },
+        ],
+        { duration: 1500, easing: "ease-in-out", composite: "add" },
+      );
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [narrow]);
 
   /** Another finger joined or left: carry on from where the wall is now. */
   const rebase = (d: Drag) => {
@@ -1114,6 +1133,7 @@ export function HeroWall() {
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    touchedRef.current = performance.now();
     if (glideRef.current) return;
     if ((e.target as HTMLElement).closest(".hero-pako")) return;
     const d = dragRef.current;
