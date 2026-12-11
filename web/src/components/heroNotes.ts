@@ -46,7 +46,7 @@ export const NOTES: HeroNote[] = [
     tilt: 5,
     wide: [-188, -22],
     narrow: [-88, 470],
-    pako: "See? Everyone notices.",
+    pako: "Seeing the good first. That's a gift.",
   },
   {
     message: "The friend who remembers what you said, months later.",
@@ -100,7 +100,7 @@ export const NOTES: HeroNote[] = [
     tilt: 3,
     wide: [-352, 30],
     narrow: [-90, 914],
-    pako: "Home is wherever you are. Aww.",
+    pako: "Wherever you are feels like home. Aww.",
   },
   {
     message: "Calm in every storm. Thanks for always showing up ☕",
@@ -109,7 +109,7 @@ export const NOTES: HeroNote[] = [
     tilt: -3,
     wide: [352, 25],
     narrow: [92, 918],
-    pako: "Showing up is a superpower.",
+    pako: "Calm AND always there? Superpower.",
   },
   {
     message: "Generous to a fault, and the best hugger 🤗",
@@ -127,7 +127,7 @@ export const NOTES: HeroNote[] = [
     tilt: -4,
     wide: [352, 212],
     narrow: [92, 622],
-    pako: "Bai says you're one of the kindest.",
+    pako: "One of the kindest he knows. Bai means it.",
   },
   {
     message: "Pogi ako, pero mas pogi ang puso mo. 😎",
@@ -136,7 +136,7 @@ export const NOTES: HeroNote[] = [
     tilt: -3,
     wide: [-514, -60],
     narrow: [-88, 1062],
-    pako: "Kim Pogi said it, so it must be true.",
+    pako: "A handsome heart. Kim Pogi would know.",
   },
   {
     message: "You always know how to turn a bad day around.",
