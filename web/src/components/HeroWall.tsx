@@ -230,11 +230,14 @@ export function HeroWall() {
     };
   }, []);
 
-  // Keep looking at the current section when the zoom or layout changes, and
-  // open straight onto a section named in the address.
+  // A fresh visit (or a refresh) always starts at home, after the intro,
+  // whatever section the address still names.
   useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    if (hereRef.current === "home" && isSection(hash)) hereRef.current = hash;
+    if (window.location.hash) window.history.replaceState(null, "", "/");
+  }, []);
+
+  // Keep looking at the current section when the zoom or layout changes.
+  useEffect(() => {
     aimRef.current(spotRef.current(hereRef.current));
   }, [zoom, slots]);
 
@@ -636,8 +639,9 @@ export function HeroWall() {
     };
 
     /*
-     * Arriving at a section: he comes in low across its cards, setting each
-     * one swinging as he passes, and ends up on its heading.
+     * Arriving at a section: he comes in beside its row of cards, then in one
+     * smooth sweep, no zigzags, low across them (each one sways a little as
+     * he passes) and curving on up to land on its heading.
      */
     const sweep = (id: Section, then: () => void) => {
       const g = ++gen;
@@ -649,37 +653,80 @@ export function HeroWall() {
       const f = (frameRef.current ?? canvas).getBoundingClientRect();
       const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
       const cam = camRef.current;
-      // Through the upper half of each card, nearest first.
-      let over = cards.map((el) => {
-        const r = el.getBoundingClientRect();
-        return {
-          x: cam.x + (r.left + r.width / 2 - (f.left + f.width / 2)) / z,
-          y: cam.y + (r.top + r.height * 0.3 - (f.top + f.height / 2)) / z,
-        };
+      const toWall = (x: number, y: number): Point => ({
+        x: cam.x + (x - (f.left + f.width / 2)) / z,
+        y: cam.y + (y - (f.top + f.height / 2)) / z,
       });
-      if (over.length > 1 && Math.abs(over[over.length - 1].x - pos.x) < Math.abs(over[0].x - pos.x)) over = over.reverse();
-      const pts = [{ ...pos }, ...over, perchOf(title)];
-      const len = pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
-      const ms = Math.min(2800, Math.max(1600, len / 1.2));
-      const fanned = new Set<HTMLElement>();
-      bird.classList.add("is-flying");
-      const t0 = performance.now();
-      const step = (now: number) => {
-        if (g !== gen) return;
-        const k = Math.min(1, (now - t0) / ms);
-        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-        const p = along(pts, e);
-        const dx = p.x - pos.x;
-        if (Math.abs(dx) > 0.5) facing = dx > 0 ? 1 : -1;
-        place(p, Math.sin(k * Math.PI) * 10);
-        fan(fanned, dx, 0.8);
-        if (k < 1) raf = requestAnimationFrame(step);
-        else {
-          bird.classList.remove("is-flying");
-          then();
-        }
+      const rects = cards.map((el) => el.getBoundingClientRect());
+      const a = toWall(Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)));
+      const b = toWall(Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom)));
+      // Side by side: one level line through their upper part. Stacked (on a
+      // phone): one straight line down through their middle.
+      const across = b.x - a.x > (b.y - a.y) * 1.2;
+      let start: Point;
+      let end: Point;
+      if (across) {
+        const y = a.y + Math.min(90, (b.y - a.y) * 0.3);
+        const fromLeft = pos.x < (a.x + b.x) / 2;
+        start = { x: fromLeft ? a.x - 50 : b.x + 50, y };
+        end = { x: fromLeft ? b.x + 30 : a.x - 30, y };
+      } else {
+        const x = (a.x + b.x) / 2;
+        start = { x, y: a.y - 40 };
+        end = { x, y: b.y - 30 };
+      }
+
+      /** One stretch of flight: `at(e)` is where he is, e from 0 to 1. */
+      const fly = (at: (e: number) => Point, ms: number, ease: boolean, next: () => void) => {
+        const fanned = new Set<HTMLElement>();
+        bird.classList.add("is-flying");
+        const t0 = performance.now();
+        const step = (now: number) => {
+          if (g !== gen) return;
+          const k = Math.min(1, (now - t0) / ms);
+          const e = ease ? (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2) : k;
+          const p = at(e);
+          const dx = p.x - pos.x;
+          if (Math.abs(dx) > 0.5) facing = dx > 0 ? 1 : -1;
+          place(p, ease ? Math.sin(k * Math.PI) * 10 : 4);
+          fan(fanned, dx, 0.6);
+          if (k < 1) raf = requestAnimationFrame(step);
+          else next();
+        };
+        raf = requestAnimationFrame(step);
       };
-      raf = requestAnimationFrame(step);
+
+      // In alongside the wall's glide, arriving level with the cards...
+      const from = { ...pos };
+      const dir = { x: end.x - start.x, y: end.y - start.y };
+      const span = Math.hypot(dir.x, dir.y) || 1;
+      const ctrl = { x: start.x - (dir.x / span) * 400, y: start.y - (dir.y / span) * 400 };
+      const arc = (e: number) => ({
+        x: (1 - e) ** 2 * from.x + 2 * (1 - e) * e * ctrl.x + e * e * start.x,
+        y: (1 - e) ** 2 * from.y + 2 * (1 - e) * e * ctrl.y + e * e * start.y,
+      });
+      // ...then one curve: on across them, bending up to the heading.
+      const top = perchOf(title);
+      const c1 = end;
+      const c2 = across ? { x: end.x, y: top.y - 40 } : { x: end.x + 160, y: (end.y + top.y) / 2 };
+      const sweepTo = (e: number) => {
+        const u = 1 - e;
+        return {
+          x: u ** 3 * start.x + 3 * u * u * e * c1.x + 3 * u * e * e * c2.x + e ** 3 * top.x,
+          y: u ** 3 * start.y + 3 * u * u * e * c1.y + 3 * u * e * e * c2.y + e ** 3 * top.y,
+        };
+      };
+      const length = span + Math.hypot(top.x - end.x, top.y - end.y);
+      // One flight, no stop between the two: it eases out from where he was
+      // and eases in to land.
+      const inMs = GLIDE + 100;
+      const acrossMs = Math.max(900, length / 0.7);
+      const split = inMs / (inMs + acrossMs);
+      const path = (e: number) => (e < split ? arc(e / split) : sweepTo((e - split) / (1 - split)));
+      fly(path, inMs + acrossMs, true, () => {
+        bird.classList.remove("is-flying");
+        then();
+      });
     };
     followRef.current = follow;
 
@@ -868,9 +915,10 @@ export function HeroWall() {
     const els = [...document.querySelectorAll<HTMLElement>(".wall-photo-paper, .nav-slips li")];
     const offs = els.map((el) => sway(el, el.tagName === "LI" ? 14 : 7));
     // Section cards are already tilted (and pinned up with an animation),
-    // so they swing on their pins without touching their own transform.
+    // so they sway on their pins without touching their own transform. Just
+    // a breath of air as Pako passes: no swinging back and forth.
     for (const el of document.querySelectorAll<HTMLElement>(".step-card, .region-card")) {
-      offs.push(sway(el, 6, el.classList.contains("step-card") ? 15 : 16));
+      offs.push(sway(el, 2.5, el.classList.contains("step-card") ? 15 : 16, true));
     }
     return () => offs.forEach((off) => off());
   }, []);

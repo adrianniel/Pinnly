@@ -32,8 +32,14 @@ const DAMPING = 3.1; // air and friction slowing it down
  * leaves the transform alone, for cards that are already tilted or animated:
  * the swing goes on the `rotate` and `translate` properties, turned to pivot
  * on the pin, and the flutter on `scale`.
+ *
+ * `gentle` is just a breath of air: one small lean that settles straight
+ * back, with no swinging to and fro and one soft lift of the paper.
  */
-export function sway(el: HTMLElement, maxDeg = 9, pinY?: number) {
+export function sway(el: HTMLElement, maxDeg = 9, pinY?: number, gentle = false) {
+  // Gentle: a softer spring, damped just enough that it never swings back.
+  const stiffness = gentle ? 26 : STIFFNESS;
+  const damping = gentle ? 2 * Math.sqrt(26) : DAMPING;
   let angle = 0;
   let velocity = 0;
   let flutter = 0;
@@ -51,10 +57,12 @@ export function sway(el: HTMLElement, maxDeg = 9, pinY?: number) {
   const step = (now: number) => {
     const dt = Math.min(0.032, (now - last) / 1000);
     last = now;
-    velocity += (-STIFFNESS * angle - DAMPING * velocity) * dt;
+    velocity += (-stiffness * angle - damping * velocity) * dt;
     angle = Math.max(-maxDeg, Math.min(maxDeg, angle + velocity * dt));
     const ft = (now - flutterAt) / 1000;
-    const f = flutter * Math.exp(-ft / 0.5) * Math.sin(ft * Math.PI * 2 * 3.1);
+    const f = gentle
+      ? flutter * Math.sin(Math.PI * Math.min(1, ft / 0.7))
+      : flutter * Math.exp(-ft / 0.5) * Math.sin(ft * Math.PI * 2 * 3.1);
     if (pinY === undefined) {
       el.style.transform = `perspective(700px) rotate(${angle.toFixed(3)}deg) rotateX(${f.toFixed(3)}deg)`;
     } else {
@@ -79,8 +87,8 @@ export function sway(el: HTMLElement, maxDeg = 9, pinY?: number) {
     const { dir, strength } = (e as CustomEvent<Gust>).detail;
     // Hanging from the top: air pushing right swings the bottom right,
     // which is a turn to the left (negative degrees).
-    velocity += -dir * (18 + 42 * strength);
-    flutter = 4 + 6 * strength;
+    velocity += -dir * (gentle ? 16 + 12 * strength : 18 + 42 * strength);
+    flutter = gentle ? 1.5 + 1.5 * strength : 4 + 6 * strength;
     flutterAt = performance.now();
     if (!raf) {
       last = performance.now();
