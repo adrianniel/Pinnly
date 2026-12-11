@@ -200,6 +200,8 @@ export function HeroWall() {
   const cardsRef = useRef<Partial<Record<Section, number[]>>>({});
   /** Sends Pako to the How it works card in view (set by his effect). */
   const toCardRef = useRef<(i: number) => void>(() => {});
+  /** Springs a carousel to a card (set once snapCard exists, below). */
+  const snapRef = useRef<(i: number, v?: number) => void>(() => {});
 
   const zoom = narrow ? ZOOM_NARROW : ZOOM_WIDE;
   const grid = narrow ? GRID_NARROW : GRID_WIDE;
@@ -346,6 +348,9 @@ export function HeroWall() {
       else {
         glideRef.current = 0;
         done();
+        // Pricing on a phone: the wall leans toward the next plan and springs
+        // back, a hint that it swipes.
+        if (narrow && id === "pricing") snapRef.current(0, 1000);
       }
     };
     glideRef.current = requestAnimationFrame(step);
@@ -1095,6 +1100,10 @@ export function HeroWall() {
     };
     settleRef.current = requestAnimationFrame(step);
   };
+
+  useEffect(() => {
+    snapRef.current = snapCard;
+  });
 
   /** Another finger joined or left: carry on from where the wall is now. */
   const rebase = (d: Drag) => {

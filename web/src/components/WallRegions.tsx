@@ -55,6 +55,15 @@ export function PricingRegion() {
       <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-4xl font-bold tracking-tight">
         Pricing
       </h2>
+      <div className="relative w-full">
+      {/* A strip of tape stuck across both plans, tying them together. On a
+          phone its end peeks in from the edge, a hint there's more to swipe to. */}
+      <span className="price-tape" aria-hidden>
+        <span>more room</span>
+        <svg viewBox="0 0 28 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 6c6-3 12 3 22 0M19 2l5 4-5 4" />
+        </svg>
+      </span>
       <ul className="grid w-full grid-cols-2 items-start gap-10">
         {PLANS.map((plan, i) => (
           <li
@@ -82,6 +91,7 @@ export function PricingRegion() {
           </li>
         ))}
       </ul>
+      </div>
     </div>
   );
 }
