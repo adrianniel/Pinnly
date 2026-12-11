@@ -293,17 +293,17 @@
   }
 
   .wall-note {
-    width: 140px;
-    padding: 24px 13px 12px;
-    font-size: 13px;
+    width: 128px;
+    padding: 22px 12px 11px;
+    font-size: 12px;
     line-height: 1.38;
     font-weight: 500;
   }
 
   .wall-note figcaption {
-    margin-top: 8px;
+    margin-top: 7px;
     font-family: var(--font-mono);
-    font-size: 8.5px;
+    font-size: 8px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     opacity: 0.6;
