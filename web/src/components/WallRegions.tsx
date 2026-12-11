@@ -102,11 +102,11 @@ const ABOUT: { title: string; body: string; tilt: number; pako: string; link?: {
     body: "Pinnly began as a pinboard on Niel's portfolio, where visitors pinned notes and I kept watch. People loved leaving kind words for each other, so it grew into a wall anyone can have.",
     tilt: -1.5,
     pako: "I started on Niel's portfolio!",
-    link: { href: "https://nieladrian.vercel.app", label: "See the first pinboard" },
+    link: { href: "https://nieladrian.vercel.app/board", label: "See the first pinboard" },
   },
   {
     title: "What it's for",
-    body: "The things people think about you but rarely say: a thank-you, a compliment, what kind of person you are. All on one wall, with your photo in the middle, to come back to whenever you need it.",
+    body: "To let the people around you speak: what kind of person you are, a thank-you, or the compliment they never said out loud. It helps you see yourself through their eyes, all on one wall with your photo in the middle.",
     tilt: 1.5,
     pako: "Words worth keeping.",
   },
