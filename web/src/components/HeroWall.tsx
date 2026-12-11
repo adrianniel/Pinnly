@@ -143,7 +143,6 @@ export function HeroWall() {
   const followRef = useRef<(id: Section) => void>(() => {});
   const pinRef = useRef<() => void>(() => {});
   const hintBirdRef = useRef<HTMLDivElement>(null);
-  const hintBubbleRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const draggedRef = useRef(false);
   const hintAtRef = useRef(0);
@@ -339,7 +338,6 @@ export function HeroWall() {
         bird.style.visibility = "";
         hintBirdRef.current?.classList.remove("is-on");
       }
-      hintBubbleRef.current?.classList.remove("is-on");
     };
     const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
 
@@ -361,7 +359,6 @@ export function HeroWall() {
       }
     };
     const hintBird = hintBirdRef.current;
-    const hintBubble = hintBubbleRef.current;
     const hush = () => {
       cta?.classList.remove("is-calling");
       bubble.classList.remove("is-on");
@@ -528,15 +525,14 @@ export function HeroWall() {
 
     /*
      * The hint: Pako leaves the wall, flies along the nav over each paper
-     * slip (each one flutters as he passes), says there's more up there, and
+     * slip (each one flutters as he passes), and
      * comes back. He flies above the nav, so this is a copy of him in screen
      * space while the one on the wall hides.
      */
     const hint = () => {
       const hb = hintBird;
-      const hbub = hintBubble;
       const slips = [...document.querySelectorAll<HTMLElement>(".nav-slips li")];
-      if (!hb || !hbub || !slips.length || still || held) return;
+      if (!hb || !slips.length || still || held) return;
       const g = ++gen;
       clear();
       hush();
@@ -567,12 +563,6 @@ export function HeroWall() {
       hb.style.width = `${size}px`;
       hb.style.height = `${size}px`;
       hb.classList.add("is-on");
-      // "Psst", under the middle of the nav slips.
-      const mid = (Math.min(...rects.map((q) => q.left)) + Math.max(...rects.map((q) => q.right))) / 2;
-      hbub.textContent = "Psst! There's more of the wall up here.";
-      hbub.style.left = `${Math.min(W - 124, Math.max(124, mid))}px`;
-      hbub.style.top = `${Math.max(...rects.map((q) => q.bottom)) + 12}px`;
-      later(() => hbub.classList.add("is-on"), ms * 0.3);
 
       let prev = start;
       const t0 = performance.now();
@@ -889,7 +879,6 @@ export function HeroWall() {
       bird.removeEventListener("pointerup", onUp);
       bird.removeEventListener("pointercancel", onUp);
       hintBird?.classList.remove("is-on");
-      hintBubble?.classList.remove("is-on");
     };
   }, [narrow]);
 
@@ -1208,7 +1197,6 @@ export function HeroWall() {
           <Pako className="relative size-full text-ink" />
         </div>
       </div>
-      <div ref={hintBubbleRef} className="hint-bubble" aria-hidden />
       {/* What Pako says: above everything, so it never covers a note. */}
       <div ref={bubbleRef} className="pako-bubble" aria-hidden />
 

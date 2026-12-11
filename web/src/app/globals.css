@@ -387,16 +387,6 @@
     transition: none;
   }
 
-  .hint-bubble {
-    z-index: 31;
-    max-width: 220px;
-    translate: -50% 0;
-  }
-
-  .hint-bubble::after {
-    left: calc(50% - 4.5px);
-  }
-
   /* The one button on the home wall: sign up, or sign in. */
   .wall-cta {
     position: absolute;
@@ -476,9 +466,8 @@
 
   /* What Pako says, as on the portfolio: a squared-off box with a little
      tail pointing at him, but in ink. It sits beside his head, toward the
-     middle of the screen; below him when there's no room above. */
-  .pako-bubble,
-  .hint-bubble {
+     middle of the screen. */
+  .pako-bubble {
     position: absolute;
     left: 0;
     top: 0;
@@ -506,11 +495,8 @@
     translate: calc(-100% + 14px) calc(-100% - 8px);
   }
 
-
-
-  /* The tail: points down at him (or up, when the bubble is below). */
-  .pako-bubble::after,
-  .hint-bubble::after {
+  /* The tail: points down at him. */
+  .pako-bubble::after {
     content: "";
     position: absolute;
     bottom: -4.5px;
@@ -526,13 +512,7 @@
     right: 10px;
   }
 
-  .hint-bubble::after {
-    bottom: auto;
-    top: -4.5px;
-  }
-
-  .pako-bubble.is-on,
-  .hint-bubble.is-on {
+  .pako-bubble.is-on {
     opacity: 1;
   }
 }
