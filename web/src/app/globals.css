@@ -119,52 +119,182 @@
     }
   }
 
-  /* The hero text on the left of the wall. Drags pass through it to the
-     wall; only its button and link take the pointer. */
-  .hero-copy {
+  /* Everything pinned to the wall, in wall px, centred on its spot. */
+  .wall-photo,
+  .wall-note {
     position: absolute;
-    z-index: 10;
-    top: 50%;
-    left: 1.25rem;
-    right: 1.25rem;
-    max-width: 34rem;
-    transform: translateY(-50%);
-    padding: 2.5rem 2rem;
-    pointer-events: none;
+    transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
+    background: var(--paper, #fbf8f1);
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 8px 18px -10px rgb(22 19 15 / 0.45);
+    cursor: pointer;
+    transition: box-shadow 0.3s;
   }
 
-  /* The blur sits only behind the text: a soft-edged patch, not a card. */
-  .hero-copy::before {
+  /* A push pin at the top of each one. */
+  .wall-photo::before,
+  .wall-note::before {
     content: "";
     position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: color-mix(in srgb, var(--color-cream-deep) 55%, transparent);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    /* Feather all four edges so the blur melts into the wall. */
-    --feather: 2.25rem;
-    -webkit-mask-image:
-      linear-gradient(to right, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent),
-      linear-gradient(to bottom, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent);
-    -webkit-mask-composite: source-in;
-    mask-image:
-      linear-gradient(to right, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent),
-      linear-gradient(to bottom, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent);
-    mask-composite: intersect;
+    top: 6px;
+    left: 50%;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+    box-shadow: 0 2px 2px rgb(22 19 15 / 0.35);
+    z-index: 1;
   }
 
-  .hero-copy a,
-  .hero-copy button {
-    pointer-events: auto;
+  /* The note Pako is talking about stands out a little. */
+  .wall-note[data-active],
+  .wall-photo[data-active] {
+    z-index: 2;
+    box-shadow:
+      0 1px 1px rgb(22 19 15 / 0.08),
+      0 16px 26px -12px rgb(22 19 15 / 0.5);
+  }
+
+  .wall-photo {
+    padding: 22px 10px 6px;
+    text-align: center;
+  }
+
+  .wall-photo svg {
+    border-radius: 2px;
+  }
+
+  .wall-photo figcaption {
+    margin-top: 4px;
+  }
+
+  .wall-note {
+    width: 140px;
+    padding: 24px 13px 12px;
+    font-size: 13px;
+    line-height: 1.38;
+    font-weight: 500;
+  }
+
+  .wall-note figcaption {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+
+  .wall-note-paper {
+    --paper: #fbf8f1;
+  }
+  .wall-note-butter {
+    --paper: #f5e2a0;
+  }
+  .wall-note-kraft {
+    --paper: #dcc29c;
+  }
+  .wall-note-ink {
+    --paper: var(--color-ink);
+    color: var(--color-cream);
+  }
+
+  /* The headline, taped up under the photo. */
+  .wall-title {
+    position: absolute;
+    left: 0;
+    width: max-content;
+    max-width: 300px;
+    padding: 10px 18px;
+    transform: translateX(-50%) rotate(1deg);
+    background: #fbf8f1;
+    font-size: 26px;
+    line-height: 1.08;
+    text-align: center;
+    box-shadow: 0 6px 14px -9px rgb(22 19 15 / 0.45);
+  }
+
+  .wall-title::before,
+  .wall-title::after {
+    content: "";
+    position: absolute;
+    top: -9px;
+    width: 46px;
+    height: 18px;
+    background: rgb(233 196 120 / 0.7);
+  }
+
+  .wall-title::before {
+    left: -24px;
+    transform: rotate(-28deg);
+  }
+
+  .wall-title::after {
+    right: -24px;
+    transform: rotate(26deg);
   }
 
   @media (min-width: 640px) {
-    .hero-copy {
-      left: 2.5rem;
-      right: auto;
-      padding: 3rem 2.75rem;
+    .wall-title {
+      max-width: 620px;
     }
+  }
+
+  /* Pako on the wall. JS moves him; --facing flips him, --lean tips him. */
+  .hero-pako {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 46px;
+    height: 46px;
+    z-index: 5;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .hero-pako-body {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(var(--facing, 1)) rotate(var(--lean, 0deg));
+    transition: transform 0.2s;
+  }
+
+  /* What Pako says, next to his head, toward the middle of the screen. */
+  .pako-bubble {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 6;
+    width: max-content;
+    max-width: 170px;
+    padding: 7px 11px;
+    border-radius: 12px 12px 12px 3px;
+    background: var(--color-ink);
+    color: var(--color-cream);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    pointer-events: none;
+    translate: 0 -100%;
+    transform-origin: 0 100%;
+    opacity: 0;
+    scale: 0.6;
+    transition:
+      opacity 0.18s,
+      scale 0.35s var(--ease-out-expo);
+  }
+
+  .pako-bubble.is-left {
+    translate: -100% -100%;
+    border-radius: 12px 12px 3px 12px;
+  }
+
+  .pako-bubble.is-on {
+    opacity: 1;
+    scale: 1;
   }
 }
 

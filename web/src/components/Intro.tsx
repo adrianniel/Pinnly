@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { Pako } from "./Pako";
+import { PakoWings } from "./PakoWings";
 import { PAKO_TO_P } from "./pakoMorph";
 
 /*
@@ -14,9 +15,6 @@ import { PAKO_TO_P } from "./pakoMorph";
  * into its place in the nav while the site fades in.
  * Click or press any key to skip.
  */
-
-/** A raised wing, as Pako's flying wings are drawn in the portfolio. */
-const WING = "M20.5 17.5C17.5 9 14.5 3.5 11 1.2c1.2 5 4.2 11 8.3 17Z";
 
 const T = {
   appear: 350,
@@ -71,6 +69,9 @@ export function Intro() {
       if (cancelled) return;
       restore();
       setDone(true);
+      // Tell the page the site is in view, so the hero can pin its words up.
+      document.documentElement.dataset.revealed = "";
+      window.dispatchEvent(new Event("pinnly:revealed"));
     };
     const quickExit = () => {
       cancelFrame();
@@ -225,19 +226,7 @@ export function Intro() {
         <Logo />
         <div ref={stageRef} className="intro-stage">
           <div ref={birdRef} className="intro-pako">
-            {/* In flight, as in the portfolio: a faint blur of the wing's sweep
-                and two fast-beating wings, behind the body. */}
-            <div className="pako-wings">
-              <svg viewBox="0 0 40 40" fill="currentColor">
-                <path className="pako-blur" d="M20.5 17.5C14 13 9 6 9.5 1.5 15 4 19.5 10 21.5 17Z" />
-              </svg>
-              <svg viewBox="0 0 40 40" fill="currentColor" className="pako-beat pako-beat-a">
-                <path d={WING} />
-              </svg>
-              <svg viewBox="0 0 40 40" fill="currentColor" className="pako-beat pako-beat-b">
-                <path d={WING} />
-              </svg>
-            </div>
+            <PakoWings />
             <Pako className="relative size-full text-ink" />
           </div>
           <svg ref={morphRef} className="intro-morph" viewBox="-300 -100 1400 1300" aria-hidden>
