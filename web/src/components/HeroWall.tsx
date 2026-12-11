@@ -90,7 +90,7 @@ function flap(el: HTMLElement, side: number) {
   const skew = (deg: number) => `translateY(${-oy}px) skewX(${deg}deg) translateY(${oy}px)`;
   const frames = Array.from({ length: 61 }, (_, i) => {
     const t = i / 60;
-    return { transform: skew(-side * 13 * Math.exp(-2.2 * t) * Math.sin(2 * Math.PI * t)) };
+    return { transform: skew(side * 21 * Math.exp(-2.2 * t) * Math.sin(2 * Math.PI * t)) };
   });
   el.animate(frames, { id: "flap", duration: 2200, easing: "linear", composite: "add" });
 }
@@ -1135,6 +1135,7 @@ export function HeroWall() {
    */
   useEffect(() => {
     if (!narrow || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let turn = 0;
     const timer = window.setInterval(() => {
       const here = hereRef.current;
       const car = CAROUSELS[here];
@@ -1142,15 +1143,16 @@ export function HeroWall() {
       if (performance.now() - touchedRef.current < 2500) return;
       const cards = document.querySelectorAll<HTMLElement>(`#${here} ${car.cards}`);
       const at = cardRef.current;
-      // The cards beside the one in view flap, each toward it; the one in
-      // view stays still.
-      for (const [el, side] of [
+      // A card beside the one in view flaps toward it; the one in view stays
+      // still. With a card on each side, they take turns.
+      const beside = [
         [cards[at + 1], -1],
         [cards[at - 1], 1],
-      ] as const) {
-        if (el) flap(el, side);
-      }
-    }, 3400);
+      ].filter(([el]) => el) as [HTMLElement, number][];
+      if (!beside.length) return;
+      const [el, side] = beside[turn++ % beside.length];
+      flap(el, side);
+    }, 2800);
     return () => window.clearInterval(timer);
   }, [narrow]);
 
