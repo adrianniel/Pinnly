@@ -498,6 +498,7 @@
   }
 
   .pako-bubble {
+    z-index: 31;
     translate: -14px calc(-100% - 8px);
   }
 
@@ -505,13 +506,7 @@
     translate: calc(-100% + 14px) calc(-100% - 8px);
   }
 
-  .pako-bubble.is-below {
-    translate: -14px 8px;
-  }
 
-  .pako-bubble.is-below.is-left {
-    translate: calc(-100% + 14px) 8px;
-  }
 
   /* The tail: points down at him (or up, when the bubble is below). */
   .pako-bubble::after,
@@ -531,7 +526,6 @@
     right: 10px;
   }
 
-  .pako-bubble.is-below::after,
   .hint-bubble::after {
     bottom: auto;
     top: -4.5px;
@@ -737,38 +731,10 @@
   transform: scale(1);
 }
 
-/* Pako perched on the string, swaying with it. Feet on the thread. */
-.steps-pako {
-  position: absolute;
-  z-index: 3;
-  width: 44px;
-  height: 44px;
-  transform-origin: 46% 77.5%;
-  transform: translate(-46%, -77.5%) rotate(var(--angle));
-  opacity: 0;
-  transition: opacity 0.4s 1.9s;
-}
-
-.is-shown .steps-pako {
-  opacity: 1;
-  animation: steps-sway 3.2s ease-in-out 2.3s infinite;
-}
-
-@keyframes steps-sway {
-  0%,
-  100% {
-    transform: translate(-46%, -77.5%) rotate(var(--angle));
-  }
-  50% {
-    transform: translate(-46%, -77.5%) rotate(calc(var(--angle) + 5deg));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .step-card,
   .steps-thread,
-  .steps-pinhead,
-  .steps-pako {
+  .steps-pinhead {
     transition: none;
   }
 }

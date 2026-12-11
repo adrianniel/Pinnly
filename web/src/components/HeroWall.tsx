@@ -23,6 +23,8 @@ import { AboutRegion, PricingRegion } from "./WallRegions";
  * wheel or two fingers on a trackpad) to see the rest of it, up to a border. Push past the border and Pako flies over the nav, setting
  * its paper slips fluttering, to hint that there's more of the wall there.
  * Things on the wall flutter in the air Pako makes as he flies past.
+ * Pako follows you to each section and gives it a short tour, a word on
+ * each card, then sits quietly so he doesn't cover what you're reading.
  * Pako himself can be tapped (he gets dramatic about it) or picked up and
  * dragged around (he gets more dramatic about that), as on the portfolio.
  */
@@ -136,6 +138,8 @@ export function HeroWall() {
   const glideRef = useRef(0);
   const visitRef = useRef<(spot: string) => void>(() => {});
   const hintRef = useRef<() => void>(() => {});
+  const followRef = useRef<(id: Section) => void>(() => {});
+  const pinRef = useRef<() => void>(() => {});
   const hintBirdRef = useRef<HTMLDivElement>(null);
   const hintBubbleRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -196,6 +200,7 @@ export function HeroWall() {
     if (!canvas || !frame) return;
     canvas.style.transform = `translate(${-c.x * zoom}px, ${-c.y * zoom}px) scale(${zoom})`;
     frame.style.backgroundPosition = `calc(50% - ${c.x * zoom}px) calc(50% - ${c.y * zoom}px)`;
+    pinRef.current();
   };
   const aimRef = useRef(aim);
   useEffect(() => {
@@ -238,6 +243,7 @@ export function HeroWall() {
     if (push) window.history.pushState(null, "", id === "home" ? "/" : `#${id}`);
     const from = { ...camRef.current };
     const to = viewOf(id);
+    followRef.current(id);
     const done = () => document.getElementById(`${id === "home" ? "hero" : id.split("-")[0]}-title`)?.focus({ preventScroll: true });
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       aim(to);
@@ -283,9 +289,24 @@ export function HeroWall() {
     };
     const tilt = (spot: string) => (spot === "photo" ? PHOTO_TILT : NOTES[Number(spot)].tilt);
 
+    /** A spot in a section, not on the home wall: a heading or a card. */
+    const inSection = (spot: string) => spot !== "photo" && Number.isNaN(Number(spot));
+
     /** Where Pako stands on a spot: its top edge, a little right of the pin. */
     const perchOf = (spot: string): Point => {
       const el = spotEl(spot);
+      if (inSection(spot) && el) {
+        // From where it is on screen, back to the wall: on its top edge,
+        // toward the right, out of the way of what it says.
+        const r = el.getBoundingClientRect();
+        const f = (frameRef.current ?? canvas).getBoundingClientRect();
+        const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+        const cam = camRef.current;
+        return {
+          x: cam.x + (r.left + r.width * 0.82 - (f.left + f.width / 2)) / z,
+          y: cam.y + (r.top + 3 - (f.top + f.height / 2)) / z,
+        };
+      }
       const [cx, cy] = center(spot);
       const h = el?.offsetHeight ?? 120;
       const w = el?.offsetWidth ?? 140;
@@ -328,16 +349,42 @@ export function HeroWall() {
       active = null;
     };
 
-    /** Keeps the bubble by his head: above it, unless that would tuck it
-        under the nav, then below. */
+    /** Keeps the bubble above his head, never over what he's talking about.
+        It lives above the wall and the nav, in screen space, so near the top
+        it goes over the nav for a moment instead of over the note. */
     const pinBubble = () => {
-      const left = bubble.classList.contains("is-left");
       const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
-      const headTop = bird.getBoundingClientRect().top;
-      const below = headTop - bubble.offsetHeight * z < 84;
-      bubble.classList.toggle("is-below", below);
-      const y = below ? pos.y + 4 : pos.y - PAKO * 0.62;
-      bubble.style.transform = `translate(${pos.x + (left ? -PAKO * 0.3 : PAKO * 0.3)}px, ${y}px)`;
+      const f = (frameRef.current ?? canvas).getBoundingClientRect();
+      const o = (bubble.offsetParent ?? document.body).getBoundingClientRect();
+      const cam = camRef.current;
+      const left = bubble.classList.contains("is-left");
+      const x = f.left + f.width / 2 + (pos.x + (left ? -PAKO * 0.3 : PAKO * 0.3) - cam.x) * z - o.left;
+      const y = f.top + f.height / 2 + (pos.y - PAKO * 0.62 - cam.y) * z - o.top;
+      bubble.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    // It keeps up when the wall moves under it.
+    pinRef.current = () => {
+      if (bubble.classList.contains("is-on")) pinBubble();
+    };
+
+    /** If the bubble would run under the nav or off the screen, ease the wall
+        down a little so it fits, still above him. */
+    let nudge = 0;
+    const makeRoom = () => {
+      const top = bubble.getBoundingClientRect().top;
+      if (top >= 78 || glideRef.current || dragRef.current) return;
+      cancelAnimationFrame(nudge);
+      const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+      const from = { ...camRef.current };
+      const to = { x: from.x, y: from.y - (78 - top) / z };
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / 450);
+        const e = 1 - (1 - k) ** 3;
+        aimRef.current({ x: from.x, y: from.y + (to.y - from.y) * e });
+        if (k < 1) nudge = requestAnimationFrame(step);
+      };
+      nudge = requestAnimationFrame(step);
     };
 
     const say = (spot: string, text: string) => {
@@ -347,7 +394,11 @@ export function HeroWall() {
       // Speak toward the middle of the screen, so the bubble stays in view.
       // Judged on the wall (home's middle is x 0), not the screen, so it
       // holds while the camera is off at another section.
-      const left = pos.x > 0;
+      let left = pos.x > 0;
+      if (hereRef.current !== "home") {
+        const r = bird.getBoundingClientRect();
+        left = r.left + r.width / 2 > window.innerWidth / 2;
+      }
       // He turns to the bubble's side to talk.
       facing = left ? -1 : 1;
       place(pos);
@@ -355,6 +406,7 @@ export function HeroWall() {
       bubble.classList.toggle("is-left", left);
       pinBubble();
       bubble.classList.add("is-on");
+      makeRoom();
       head?.animate(
         [{ transform: "rotate(0)" }, { transform: "rotate(20deg)", offset: 0.4 }, { transform: "rotate(0)" }],
         { duration: 420, easing: "ease-in-out" },
@@ -377,9 +429,17 @@ export function HeroWall() {
     };
 
     const line = (spot: string) =>
-      spot === "photo"
+      inSection(spot)
+        ? (spotEl(spot)?.dataset.say ?? "")
+        : spot === "photo"
         ? PHOTO_LINES[Math.floor(Math.random() * PHOTO_LINES.length)]
         : NOTES[Number(spot)].pako;
+
+    /** On the home wall he wanders on to another note; in a section he
+        stays where he is, quiet, out of the way. */
+    const roam = () => {
+      if (hereRef.current === "home") visit(pickNext());
+    };
 
     /** Fly in an arc from where he is now to the spot, then have his say. */
     const visit = (spot: string, text = line(spot), then?: () => void, calling = false) => {
@@ -401,7 +461,7 @@ export function HeroWall() {
         if (calling) cta?.classList.add("is-calling");
         later(() => {
           hush();
-          later(then ?? (() => visit(pickNext())), 650);
+          later(then ?? roam, 650);
         }, talkFor(text) + (calling ? 1200 : 0));
       };
 
@@ -411,7 +471,13 @@ export function HeroWall() {
       bird.classList.add("is-flying");
       // Crossing from one side of the photo to the other, he goes the long
       // way, right over it, so it flutters in his wake.
-      const crossing = from.x * to.x < 0 && Math.abs(to.x - from.x) > 200 && spot !== "photo";
+      const crossing =
+        !inSection(spot) &&
+        Math.abs(from.x) < 700 &&
+        Math.abs(from.y) < 700 &&
+        from.x * to.x < 0 &&
+        Math.abs(to.x - from.x) > 200 &&
+        spot !== "photo";
       const over = { x: PHOTO[0], y: PHOTO[1] - 40 };
       const ctrl = crossing
         ? { x: 2 * over.x - (from.x + to.x) / 2, y: 2 * over.y - (from.y + to.y) / 2 }
@@ -530,7 +596,31 @@ export function HeroWall() {
       visit(beat.spot, beat.text, () => tour(n + 1), beat.cta);
     };
     /** Back to what he was doing: the walk-through, or his rounds. */
-    const carryOn = () => (tourAt >= 0 ? tour(tourAt) : visit(pickNext()));
+    const carryOn = () => {
+      if (hereRef.current !== "home") return;
+      if (tourAt >= 0) tour(tourAt);
+      else visit(pickNext());
+    };
+
+    /*
+     * Off to another section with you: he flies over alongside the wall and
+     * has a short word on each heading and card there, one after another.
+     * Back home, he picks up his walk-through where he left it.
+     */
+    const follow = (id: Section) => {
+      if (held) return;
+      if (id === "home") {
+        if (tourAt >= 0) tour(tourAt);
+        else visit("photo", "Home sweet home!");
+        return;
+      }
+      const spots = [...canvas.querySelectorAll<HTMLElement>(`#${id} [data-spot]`)].map((el) => el.dataset.spot ?? "");
+      const step = (i: number) => {
+        if (i < spots.length) visit(spots[i], undefined, () => step(i + 1));
+      };
+      step(0);
+    };
+    followRef.current = follow;
 
     /*
      * Poking and picking him up. A tap gets a line, politer the first few
@@ -660,7 +750,15 @@ export function HeroWall() {
     bird.addEventListener("pointerup", onUp);
     bird.addEventListener("pointercancel", onUp);
 
-    const begin = () => later(() => tour(0), 500);
+    // Opened straight onto a section: he starts there.
+    const begin = () =>
+      later(() => {
+        if (hereRef.current === "home") tour(0);
+        else {
+          tourAt = 0;
+          follow(hereRef.current);
+        }
+      }, 500);
     if (document.documentElement.dataset.revealed !== undefined) begin();
     else {
       window.addEventListener("pinnly:revealed", begin, { once: true });
@@ -670,6 +768,7 @@ export function HeroWall() {
     return () => {
       gen++;
       clear();
+      cancelAnimationFrame(nudge);
       window.removeEventListener("pinnly:revealed", begin);
       bird.classList.remove("is-flying");
       bird.style.visibility = "";
@@ -979,7 +1078,6 @@ export function HeroWall() {
             <AboutRegion />
           </section>
 
-          <div ref={bubbleRef} className="pako-bubble" aria-hidden />
           <div ref={birdRef} className="hero-pako" aria-hidden>
             <div className="hero-pako-body">
               <PakoWings />
@@ -997,6 +1095,8 @@ export function HeroWall() {
         </div>
       </div>
       <div ref={hintBubbleRef} className="hint-bubble" aria-hidden />
+      {/* What Pako says: above everything, so it never covers a note. */}
+      <div ref={bubbleRef} className="pako-bubble" aria-hidden />
 
       <nav className="wall-nav" aria-label="Main">
         <Link

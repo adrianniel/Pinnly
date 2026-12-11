@@ -2,38 +2,40 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { Pako } from "./Pako";
 
 /*
  * "How it works", as three index cards pinned on another part of the wall,
  * tied pin to pin with a string like a planning board. When the section
- * scrolls into view the cards pin up one by one and the string draws across,
- * with Pako perched on it.
+ * scrolls into view the cards pin up one by one and the string draws across.
+ * Pako comes along when you open it, and has a word about each card.
  */
 
-const STEPS: { title: string; body: string; tilt: number; art: ReactNode }[] = [
+const STEPS: { title: string; body: string; tilt: number; art: ReactNode; pako: string }[] = [
   {
     title: "Sign in with Google",
     body: "One tap with your Gmail. Every note carries a real name, so your wall stays kind.",
     tilt: -2.5,
     art: <SignInArt />,
+    pako: "Step one: sign in.",
   },
   {
     title: "Pin on anyone's wall",
     body: "A thank-you, a memory, or just hello. Pick a paper and pin it anywhere on a friend's wall.",
     tilt: 2,
     art: <PinArt />,
+    pako: "Then pin notes for friends.",
   },
   {
     title: "Open your own wall",
     body: "Choose your photo and style, then share your link or put it in your bio.",
     tilt: -1.5,
     art: <WallArt />,
+    pako: "And open your own wall!",
   },
 ];
 
 type Point = { x: number; y: number };
-type Geo = { path: string; pins: Point[]; pako: Point & { angle: number } } | null;
+type Geo = { path: string; pins: Point[] } | null;
 
 export function HowItWorks() {
   const boardRef = useRef<HTMLDivElement>(null);
@@ -61,22 +63,9 @@ export function HowItWorks() {
       if (pins.length < 2) return;
 
       // Stacked on a phone, a string would run over the cards' text, so the
-      // cards are only pinned, and Pako sits on the top edge of the last one.
+      // cards are only pinned.
       if (Math.abs(pins[1].x - pins[0].x) < 40) {
-        const li = board.querySelectorAll<HTMLElement>(".step-card")[pins.length - 1];
-        const tilt = STEPS[pins.length - 1].tilt;
-        const t = (tilt * Math.PI) / 180;
-        const along = li.offsetWidth * 0.3;
-        const p = pins[pins.length - 1];
-        setGeo({
-          path: "",
-          pins,
-          pako: {
-            x: p.x + along * Math.cos(t) + 15 * Math.sin(t),
-            y: p.y + along * Math.sin(t) - 15 * Math.cos(t),
-            angle: tilt,
-          },
-        });
+        setGeo({ path: "", pins });
         return;
       }
 
@@ -90,17 +79,7 @@ export function HowItWorks() {
         ctrls.push(c);
         d += ` Q${c.x} ${c.y} ${z.x} ${z.y}`;
       }
-      // Pako sits halfway along the second stretch of string.
-      const k = Math.min(1, pins.length - 1);
-      const a = pins[k];
-      const z = pins[k + 1] ?? pins[k];
-      const c = ctrls[k] ?? a;
-      const t = 0.5;
-      const x = (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * z.x;
-      const y = (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * z.y;
-      const dx = 2 * (1 - t) * (c.x - a.x) + 2 * t * (z.x - c.x);
-      const dy = 2 * (1 - t) * (c.y - a.y) + 2 * t * (z.y - c.y);
-      setGeo({ path: d, pins, pako: { x, y, angle: (Math.atan2(dy, dx) * 180) / Math.PI } });
+      setGeo({ path: d, pins });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -135,7 +114,7 @@ export function HowItWorks() {
   return (
     <div className="steps-region">
       <div>
-        <h2 id="how-title" tabIndex={-1} className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
+        <h2 id="how-title" tabIndex={-1} data-spot="how-title" data-say="This is how it works!" className="tape-label font-display text-3xl font-bold tracking-tight sm:text-4xl">
           How it works
         </h2>
 
@@ -167,6 +146,8 @@ export function HowItWorks() {
               <li
                 key={s.title}
                 className="step-card"
+                data-spot={`how-${i}`}
+                data-say={s.pako}
                 style={{ "--tilt": `${s.tilt}deg`, "--i": i } as CSSProperties}
               >
                 <span className="step-num" aria-hidden>
@@ -181,19 +162,6 @@ export function HowItWorks() {
             ))}
           </ol>
 
-          {geo && (
-            <div
-              className="steps-pako"
-              style={{
-                left: geo.pako.x,
-                top: geo.pako.y,
-                "--angle": `${geo.pako.angle}deg`,
-              } as CSSProperties}
-              aria-hidden
-            >
-              <Pako className="size-full text-ink" />
-            </div>
-          )}
         </div>
       </div>
     </div>
