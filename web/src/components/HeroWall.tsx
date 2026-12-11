@@ -49,9 +49,6 @@ export function HeroWall() {
 
   return (
     <section className="wall-shell" aria-labelledby="hero-title">
-      <h1 id="hero-title" className="sr-only">
-        Pinnly — Your Personal Wall for Everyone&apos;s Words
-      </h1>
       <div
         className="wall-frame"
         style={frameStyle}
@@ -63,6 +60,37 @@ export function HeroWall() {
         aria-label="Wall canvas. Drag to look around."
       >
         <div className="wall-canvas" style={canvasStyle} />
+      </div>
+
+      {/* The pitch on the left. Only the patch of wall right behind it blurs. */}
+      <div className="hero-copy">
+        <p className="font-mono text-xs uppercase tracking-widest text-ink-soft">
+          A wall for every one of us
+        </p>
+        <h1
+          id="hero-title"
+          className="mt-4 font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl"
+        >
+          Your Personal Wall for Everyone&apos;s Words
+        </h1>
+        <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
+          Open a wall with your photo in the middle and let the people who know
+          you pin their notes around it. Share the link anywhere.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="rounded-full bg-ember px-6 py-3 font-medium text-on-ember shadow-sm transition-colors hover:bg-ember-hot"
+          >
+            Continue with Google
+          </button>
+          <a
+            href="#how-it-works"
+            className="rounded-full px-5 py-3 font-medium underline-offset-4 hover:underline"
+          >
+            How it works
+          </a>
+        </div>
       </div>
 
       <nav className="wall-nav" aria-label="Main">

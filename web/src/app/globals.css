@@ -118,6 +118,54 @@
       padding-inline: 2.5rem;
     }
   }
+
+  /* The hero text on the left of the wall. Drags pass through it to the
+     wall; only its button and link take the pointer. */
+  .hero-copy {
+    position: absolute;
+    z-index: 10;
+    top: 50%;
+    left: 1.25rem;
+    right: 1.25rem;
+    max-width: 34rem;
+    transform: translateY(-50%);
+    padding: 2.5rem 2rem;
+    pointer-events: none;
+  }
+
+  /* The blur sits only behind the text: a soft-edged patch, not a card. */
+  .hero-copy::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--color-cream-deep) 55%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    /* Feather all four edges so the blur melts into the wall. */
+    --feather: 2.25rem;
+    -webkit-mask-image:
+      linear-gradient(to right, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent),
+      linear-gradient(to bottom, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to right, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent),
+      linear-gradient(to bottom, transparent, #000 var(--feather), #000 calc(100% - var(--feather)), transparent);
+    mask-composite: intersect;
+  }
+
+  .hero-copy a,
+  .hero-copy button {
+    pointer-events: auto;
+  }
+
+  @media (min-width: 640px) {
+    .hero-copy {
+      left: 2.5rem;
+      right: auto;
+      padding: 3rem 2.75rem;
+    }
+  }
 }
 
 /* The landing intro: the wordmark on a plain screen, then the site. */
