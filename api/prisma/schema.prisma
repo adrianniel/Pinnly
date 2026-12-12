@@ -6,3 +6,261 @@ generator client {
 datasource db {
   provider = "mysql"
 }
+
+// Pinnly: everyone gets a wall with their photo in the middle, and the people
+// who know them pin notes on it, with their name or anonymously.
+//
+// Plans (keep in step with the Pricing section on the web):
+//   Free:   a 1,000 × 1,200 px wall (about 30 notes); delete up to 5 notes.
+//   Wall+:  ₱59 one-time per extension, each adds another 1,000 × 1,200 px;
+//           unlimited delete, see anonymous hints, reactions, topics.
+//   Reveal: ₱99 per note: the wall's owner sees who pinned it.
+//   Add friends: every plan.
+//
+// Money is kept in centavos (₱59 = 5900), never as a decimal.
+
+// ─── People and signing in ──────────────────────────────────────────────────
+
+model User {
+  id              String    @id @default(cuid()) @db.VarChar(30)
+  email           String    @unique @db.VarChar(254)
+  emailVerifiedAt DateTime?
+  // Null for accounts that only sign in with Google.
+  passwordHash    String?   @db.VarChar(100)
+  googleId        String?   @unique @db.VarChar(64)
+  name            String    @db.VarChar(60)
+  // The wall's address: pinnly.app/@username. Lowercase a-z, 0-9, . and _, 3 to 20.
+  username        String    @unique @db.VarChar(20)
+  // Where the profile photo is stored (the full-quality crop from sign-up).
+  photoKey        String?   @db.VarChar(255)
+  // Which terms they agreed to, and when; and that they said they're 13 or older.
+  termsVersion    String?   @db.VarChar(20)
+  termsAcceptedAt DateTime?
+  ageConfirmedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // A wall is opt-in: you can sign up just to pin on other people's.
+  wall           Wall?
+  sessions       Session[]
+  notesPinned    Note[]       @relation("NoteAuthor")
+  notesDeleted   Note[]       @relation("NoteDeletedBy")
+  reactions      Reaction[]
+  purchases      Purchase[]
+  friendsAsked   Friendship[] @relation("FriendRequester")
+  friendsAskedBy Friendship[] @relation("FriendAddressee")
+  reports        Report[]
+}
+
+/// A signed-in browser. The cookie holds the token; only its hash is kept.
+model Session {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  tokenHash String   @unique @db.Char(64)
+  userId    String   @db.VarChar(30)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?  @db.VarChar(255)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum CodePurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+/// The 6-digit codes sent by email. Only a hash is kept, and each is used once.
+model EmailCode {
+  id        String      @id @default(cuid()) @db.VarChar(30)
+  email     String      @db.VarChar(254)
+  purpose   CodePurpose
+  codeHash  String      @db.Char(64)
+  // Wrong tries so far; the code stops working after a few.
+  attempts  Int         @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([email, purpose])
+}
+
+// ─── Walls and notes ────────────────────────────────────────────────────────
+
+model Wall {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  ownerId      String   @unique @db.VarChar(30)
+  owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Wall+ extensions bought. The wall is 1,000 px wide and 1,200 × (1 + extensions) px tall.
+  extensions   Int      @default(0)
+  // Notes taken down so far: Free walls may take down 5, Wall+ any number.
+  deletedCount Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  notes     Note[]
+  topics    Topic[]
+  purchases Purchase[]
+}
+
+enum NoteColor {
+  PAPER
+  BUTTER
+  KRAFT
+  INK
+}
+
+/// A note pinned on a wall. Notes never overlap: the API checks each
+/// placement against the others on the wall (x, y, width, height, in wall px).
+model Note {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  wallId      String    @db.VarChar(30)
+  wall        Wall      @relation(fields: [wallId], references: [id], onDelete: Cascade)
+  // Always kept, even when anonymous: for reports, the law, and Reveal.
+  authorId    String    @db.VarChar(30)
+  author      User      @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  anonymous   Boolean   @default(false)
+  // A clue an anonymous sender may leave; Wall+ owners can see it.
+  hint        String?   @db.VarChar(80)
+  message     String    @db.VarChar(500)
+  color       NoteColor @default(PAPER)
+  // Its centre on the wall, (0, 0) being the photo's middle; and its size.
+  x           Int
+  y           Int
+  width       Int
+  height      Int
+  // Degrees.
+  tilt        Float     @default(0)
+  topicId     String?   @db.VarChar(30)
+  topic       Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  // Taken down by the wall's owner: hidden, but kept (reports, the law).
+  deletedAt   DateTime?
+  deletedById String?   @db.VarChar(30)
+  deletedBy   User?     @relation("NoteDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  reactions Reaction[]
+  reveal    Reveal?
+  reports   Report[]
+
+  @@index([wallId, deletedAt])
+  @@index([authorId])
+  @@index([topicId])
+}
+
+/// Wall+: topics the owner makes; people tag their notes, anyone can filter by them.
+model Topic {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  wallId    String   @db.VarChar(30)
+  wall      Wall     @relation(fields: [wallId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  notes Note[]
+
+  @@unique([wallId, name])
+}
+
+/// Wall+: a reaction on a note, one of each emoji per person.
+model Reaction {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  noteId    String   @db.VarChar(30)
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  userId    String   @db.VarChar(30)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now())
+
+  @@unique([noteId, userId, emoji])
+  @@index([userId])
+}
+
+// ─── Friends ────────────────────────────────────────────────────────────────
+
+enum FriendStatus {
+  PENDING
+  ACCEPTED
+}
+
+/// One row per pair: who asked, who was asked. The API refuses a second
+/// request the other way round, and either can unfriend (the row goes).
+model Friendship {
+  id          String       @id @default(cuid()) @db.VarChar(30)
+  requesterId String       @db.VarChar(30)
+  requester   User         @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String       @db.VarChar(30)
+  addressee   User         @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  status      FriendStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  acceptedAt  DateTime?
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
+
+// ─── Paying ─────────────────────────────────────────────────────────────────
+
+enum PurchaseKind {
+  WALL_EXTENSION
+  REVEAL
+}
+
+enum PurchaseStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+/// Each payment: a Wall+ extension (₱59) or a Reveal (₱99). One-time, no subscriptions.
+model Purchase {
+  id             String         @id @default(cuid()) @db.VarChar(30)
+  // Kept for the books when the account is deleted, without who paid.
+  userId         String?        @db.VarChar(30)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind           PurchaseKind
+  amountCentavos Int
+  status         PurchaseStatus @default(PENDING)
+  // The payment provider and its reference for this payment.
+  provider       String?        @db.VarChar(30)
+  providerRef    String?        @unique @db.VarChar(100)
+  // Which wall a Wall+ extension is for.
+  wallId         String?        @db.VarChar(30)
+  wall           Wall?          @relation(fields: [wallId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now())
+  paidAt         DateTime?
+
+  reveal Reveal?
+
+  @@index([userId])
+  @@index([wallId])
+}
+
+/// A note whose sender the wall's owner paid to see (₱99): their username,
+/// a visit to their wall, and adding them as a friend.
+model Reveal {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  noteId     String   @unique @db.VarChar(30)
+  note       Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  purchaseId String   @unique @db.VarChar(30)
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  revealedAt DateTime @default(now())
+}
+
+// ─── Keeping it kind ────────────────────────────────────────────────────────
+
+/// A note someone reported as breaking the rules.
+model Report {
+  id         String    @id @default(cuid()) @db.VarChar(30)
+  noteId     String    @db.VarChar(30)
+  note       Note      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  reporterId String    @db.VarChar(30)
+  reporter   User      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String    @db.VarChar(500)
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@unique([noteId, reporterId])
+  @@index([resolvedAt])
+}
