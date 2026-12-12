@@ -9,8 +9,8 @@ import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 
 /*
- * A new wall, right after sign-up. First it's put up (Pako busy, a string of
- * pins drawing across), then the sheet over it lifts away and your photo
+ * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
+ * time saying how far along it is), then the sheet over it lifts away and your photo
  * pins up in the middle. Then Pako offers a quick tour of it, or you skip.
  *
  * Accounts aren't open yet, so the wall comes from this tab (see newWall).
@@ -18,7 +18,7 @@ import { PakoWings } from "./PakoWings";
 
 type Phase = "preparing" | "reveal" | "ask" | "tour" | "done";
 
-const STEPS = ["Putting up your wall…", "Hanging your photo…", "Sharpening the pins…", "Your wall is ready!"];
+const STEPS = ["Preparing your wall…", "Building your wall…", "Hanging your photo…", "Your wall is ready!"];
 const STEP_MS = 950;
 
 const PAKO = 46;
@@ -259,13 +259,10 @@ export function MyWall() {
           <PakoWings />
           <Pako className="relative size-full text-ink" />
         </div>
-        <svg className="mywall-string" viewBox="0 0 240 40" aria-hidden>
-          <path d="M10 12 Q65 32 120 12 Q175 32 230 12" pathLength={100} style={{ "--n": step } as CSSProperties} />
-          {[10, 120, 230].map((x, i) => (
-            <circle key={x} cx={x} cy="12" r="6" className={step >= i ? "is-in" : ""} />
-          ))}
-        </svg>
-        <p className="font-display text-xl font-bold tracking-tight">{STEPS[step]}</p>
+        {/* Keyed, so each line fades in as it changes. */}
+        <p key={step} className="mywall-line font-display text-xl font-bold tracking-tight">
+          {STEPS[step]}
+        </p>
       </div>
 
       <div ref={birdRef} className="mywall-pako" aria-hidden>
