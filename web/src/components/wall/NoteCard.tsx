@@ -39,7 +39,7 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
 
   return (
     <figure
-      className={`pnote wall-note wall-note-${note.color} ${editing ? "is-editing" : ""} ${waiting ? "is-waiting" : ""} ${sealed ? "is-sealed" : ""}`}
+      className={`pnote wall-note wall-note-${note.color} ${editing ? "is-editing no-drag" : ""} ${waiting ? "is-waiting" : ""} ${sealed ? "is-sealed" : ""}`}
       style={{ left: note.x, top: note.y, "--tilt": `${note.tilt}deg` } as CSSProperties}
       tabIndex={sealed ? -1 : 0}
       data-tap

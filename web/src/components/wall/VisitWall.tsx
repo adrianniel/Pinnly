@@ -13,6 +13,7 @@ import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
 import { useCamera, type Point } from "./useCamera";
+import { ZoomControls } from "./ZoomControls";
 
 /*
  * Someone else's wall, as you visit it. Their border shows how big their
@@ -81,8 +82,9 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     const ghost = ghostRef.current;
     if (!ghost) return "inside";
     const r = ghost.getBoundingClientRect();
-    const w = r.width / 2;
-    const h = r.height / 2;
+    // The note is drawn at the wall's zoom: its size in wall px.
+    const w = r.width / 2 / zoomRef.current;
+    const h = r.height / 2 / zoomRef.current;
     const corners = [
       [c.x - w, c.y - h],
       [c.x + w, c.y - h],
@@ -106,14 +108,14 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     placingRef.current = placing;
   }, [placing]);
 
-  const { frameRef, canvasRef, camRef, glide } = useCamera({
+  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, zoomBy, home, fit } = useCamera({
     enabled: !locked,
     // Placing, the note sits in the middle of the screen: the middle may go anywhere a note can.
     box: () => {
       const out = OUTSIDE + MARGIN;
       if (!placingRef.current) return { left: box.left - out, right: box.right + out, top: box.top - out, bottom: box.bottom + out };
-      const w = window.innerWidth / 2;
-      const h = window.innerHeight / 2;
+      const w = window.innerWidth / 2 / zoomRef.current;
+      const h = window.innerHeight / 2 / zoomRef.current;
       return { left: box.left - OUTSIDE - w, right: box.right + OUTSIDE + w, top: box.top - OUTSIDE - h, bottom: box.bottom + OUTSIDE + h };
     },
     onMove: (c) => placingRef.current && setSpot(check(c)),
@@ -237,7 +239,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
       {/* Placing: the note sits in the middle of the screen; move the wall under it. */}
       {placing && (
         <>
-          <div className="visit-ghost-wrap" aria-hidden>
+          <div className="visit-ghost-wrap" style={{ scale: zoom }} aria-hidden>
             <div ref={ghostRef} className={`pnote wall-note wall-note-${draft.color} is-ghost is-${spot}`} style={{ "--tilt": "-1deg" } as CSSProperties}>
               <blockquote>{draft.message}</blockquote>
               <figcaption>— {draft.anonymous ? "Anonymous" : "You"}</figcaption>
@@ -260,6 +262,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
           </div>
         </>
       )}
+
+      <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 
       {!placing && (
         <div className="visit-cta no-drag">

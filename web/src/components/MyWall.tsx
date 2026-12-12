@@ -11,6 +11,8 @@ import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
 import { MY_NOTES, MY_WAITING, REQUESTS_IN, type WallNote } from "./wall/sample";
 import { TopBar } from "./wall/TopBar";
+import { useCamera } from "./wall/useCamera";
+import { ZoomControls } from "./wall/ZoomControls";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -45,8 +47,6 @@ const talkFor = (text: string) => 1500 + text.length * 48;
 const WALL = 1200;
 /** How far past the wall's edge the view goes: just enough to see the border. */
 const REACH = 80;
-/** The most the wall stretches past that, like elastic, before it springs back. */
-const STRETCH = 160;
 /** The invite sits this far outside the border. */
 const GAP = 40;
 /** How much further the view goes on a side while its invite shows: the gap, the note, a margin. */
@@ -83,11 +83,6 @@ export function MyWall() {
   const atRef = useRef(0);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-  /** The point of the wall in the middle of the screen. */
-  const camRef = useRef<Point>({ x: 0, y: 0 });
-  const glideRef = useRef(0);
   /** Bumped when the tour starts or is skipped: a flight already under way is dropped. */
   const genRef = useRef(0);
   const timers = useRef<number[]>([]);
@@ -137,57 +132,22 @@ export function MyWall() {
     timers.current = [];
   };
 
-  /** How far the camera may go each way: the wall and its invites, no further. */
-  const bounds = (withReach = true) => {
-    const frame = frameRef.current;
-    const w = (frame?.clientWidth ?? 0) / 2;
-    const h = (frame?.clientHeight ?? 0) / 2;
-    const edge = WALL / 2 + REACH;
+  /** What the view may show: the wall and just past its border; on the side you reached, its invite too. */
+  const box = (withReach = true) => {
+    const e = WALL / 2 + REACH;
     const r = withReach ? reachRef.current : null;
-    const span = (half: number, lo: number, hi: number): [number, number] => {
-      const a = -lo + half;
-      const b = hi - half;
-      return a > b ? [(a + b) / 2, (a + b) / 2] : [a, b];
-    };
     return {
-      x: span(w, edge + (r === "left" ? INVITE_REACH.x : 0), edge + (r === "right" ? INVITE_REACH.x : 0)),
-      y: span(h, edge + (r === "top" ? INVITE_REACH.y : 0), edge + (r === "bottom" ? INVITE_REACH.y : 0)),
+      left: -e - (r === "left" ? INVITE_REACH.x : 0),
+      right: e + (r === "right" ? INVITE_REACH.x : 0),
+      top: -e - (r === "top" ? INVITE_REACH.y : 0),
+      bottom: e + (r === "bottom" ? INVITE_REACH.y : 0),
     };
   };
-  const clampCam = (c: Point): Point => {
-    const b = bounds();
-    return { x: Math.min(b.x[1], Math.max(b.x[0], c.x)), y: Math.min(b.y[1], Math.max(b.y[0], c.y)) };
-  };
-  /** Past the bounds the wall stretches, less and less, like elastic. */
-  const stretch = (c: Point): Point => {
-    const b = bounds();
-    const give = (v: number, [lo, hi]: [number, number]) => {
-      const over = v < lo ? v - lo : v > hi ? v - hi : 0;
-      if (!over) return v;
-      const d = Math.abs(over);
-      return (over < 0 ? lo : hi) + Math.sign(over) * STRETCH * (1 - 1 / ((d * 0.55) / STRETCH + 1));
-    };
-    return { x: give(c.x, b.x), y: give(c.y, b.y) };
-  };
-  const outside = (c: Point) => {
-    const k = clampCam(c);
-    return Math.abs(k.x - c.x) > 0.5 || Math.abs(k.y - c.y) > 0.5;
-  };
-
-  /** Point the camera at a spot on the wall: the canvas and its dots move together. */
-  const aim = (to: Point, free = false) => {
-    const c = free ? to : clampCam(to);
-    const was = camRef.current;
-    camRef.current = c;
-    const frame = frameRef.current;
-    const canvas = canvasRef.current;
-    if (!frame || !canvas) return;
-    const w = frame.clientWidth / 2;
-    const h = frame.clientHeight / 2;
-    canvas.style.transform = `translate(${w - c.x}px, ${h - c.y}px)`;
-    frame.style.backgroundPosition = `${w - c.x}px ${h - c.y}px`;
-    if (free) watchEdges(c, was);
-  };
+  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, spanFor, zoomBy, home, fit } = useCamera({
+    enabled: !!wall,
+    box,
+    onMove: (c, was, byUser) => byUser && watchEdges(c, was),
+  });
 
   /**
    * Moving out to an edge as far as the view goes shows that side's invite,
@@ -197,7 +157,7 @@ export function MyWall() {
   const watchEdges = (c: Point, was: Point) => {
     const frame = frameRef.current;
     if (!frame) return;
-    const b = bounds(false);
+    const b = spanFor(box(false));
     const dx = c.x - was.x;
     const dy = c.y - was.y;
     const side: Side | null =
@@ -213,8 +173,8 @@ export function MyWall() {
     if (side) return showPeek(side);
     const s = reachRef.current;
     if (!s) return;
-    const w = frame.clientWidth / 2;
-    const h = frame.clientHeight / 2;
+    const w = frame.clientWidth / 2 / zoomRef.current;
+    const h = frame.clientHeight / 2 / zoomRef.current;
     const e = WALL / 2;
     const gone = s === "left" ? c.x - w > -e : s === "right" ? c.x + w < e : s === "top" ? c.y - h > -e : c.y + h < e;
     if (gone) {
@@ -240,24 +200,6 @@ export function MyWall() {
     setPeek({ side, at: atRef.current });
   };
 
-  /** Ease the camera to a spot, then carry on. */
-  const glide = (to: Point, then?: () => void, ms = 550) => {
-    cancelAnimationFrame(glideRef.current);
-    const from = { ...camRef.current };
-    const end = clampCam(to);
-    if (Math.hypot(end.x - from.x, end.y - from.y) < 2) return then?.();
-    let t0 = -1;
-    const step = (now: number) => {
-      if (t0 < 0) t0 = now;
-      const k = Math.min(1, (now - t0) / ms);
-      const e = 1 - (1 - k) ** 3;
-      aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }, true);
-      if (k < 1) glideRef.current = requestAnimationFrame(step);
-      else then?.();
-    };
-    glideRef.current = requestAnimationFrame(step);
-  };
-
   /** Bring an element on the wall into view, if it isn't, then carry on. */
   const reveal = (el: Element, then: () => void) => {
     const frame = frameRef.current;
@@ -268,112 +210,15 @@ export function MyWall() {
     const H = frame.clientHeight;
     const fits = r.left >= 24 && r.right <= W - 24 && r.top >= 120 && r.bottom <= H - 24;
     if (fits) return then();
-    glide({ x: camRef.current.x + (r.left + r.width / 2 - W / 2), y: camRef.current.y + (r.top + r.height / 2 - H / 2) }, then);
+    const z = zoomRef.current;
+    glide({ x: camRef.current.x + (r.left + r.width / 2 - W / 2) / z, y: camRef.current.y + (r.top + r.height / 2 - H / 2) / z }, then);
   };
 
-  // The wall starts on the photo, and keeps the same spot in the middle when the window changes.
+  // Pako waits off the right of the screen, to fly in.
   useEffect(() => {
-    if (!wall) return;
-    aim(camRef.current);
     const bird = birdRef.current;
     const frame = frameRef.current;
-    // Pako waits off the right of the screen, to fly in.
-    if (bird && frame) bird.style.transform = `translate(${frame.clientWidth / 2 + 80}px, ${-frame.clientHeight * 0.35}px)`;
-    const onResize = () => aim(camRef.current);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      cancelAnimationFrame(glideRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wall]);
-
-  // Dragging the wall around, with a little glide when you let go; the wheel moves it too.
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!wall || !frame) return;
-    let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
-    let coast = 0;
-    /** Stretched past the edge: spring back to it, and no further. */
-    const settle = () => {
-      if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
-    };
-    const down = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, textarea, .mywall-invite, .pnote.is-editing")) return;
-      cancelAnimationFrame(glideRef.current);
-      cancelAnimationFrame(coast);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...camRef.current }, moved: false, v: { x: 0, y: 0 }, t: e.timeStamp };
-      frame.setPointerCapture(e.pointerId);
-      frame.classList.add("is-dragging");
-    };
-    const move = (e: PointerEvent) => {
-      const d = drag;
-      if (!d || d.id !== e.pointerId) return;
-      const was = camRef.current;
-      aim(stretch({ x: d.cam.x - (e.clientX - d.x), y: d.cam.y - (e.clientY - d.y) }), true);
-      const dt = Math.max(1, e.timeStamp - d.t);
-      d.v = { x: (camRef.current.x - was.x) / dt, y: (camRef.current.y - was.y) / dt };
-      d.t = e.timeStamp;
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) d.moved = true;
-    };
-    const up = (e: PointerEvent) => {
-      const d = drag;
-      if (!d || d.id !== e.pointerId) return;
-      drag = null;
-      frame.classList.remove("is-dragging");
-      // A tap, not a drag: a tapped note opens its actions (phones have no hover).
-      if (!d.moved) {
-        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tap]");
-        if (hit) hit.focus();
-        else (document.activeElement as HTMLElement | null)?.blur?.();
-      }
-      // Stretched past the edge: spring back. Otherwise coast on, slowing
-      // down, and if that runs past the edge, it bounces back off it.
-      if (outside(camRef.current) || e.timeStamp - d.t >= 80) return settle();
-      let v = { x: d.v.x * 16, y: d.v.y * 16 };
-      const step = () => {
-        const past = outside(camRef.current);
-        v = { x: v.x * (past ? 0.7 : 0.92), y: v.y * (past ? 0.7 : 0.92) };
-        if (Math.hypot(v.x, v.y) < 0.4) return settle();
-        aim({ x: camRef.current.x + v.x, y: camRef.current.y + v.y }, true);
-        coast = requestAnimationFrame(step);
-      };
-      coast = requestAnimationFrame(step);
-    };
-    // The wheel and trackpad stretch past the edge too, and spring back once they stop.
-    let wheelAt: Point | null = null;
-    let wheelEnd = 0;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      cancelAnimationFrame(glideRef.current);
-      cancelAnimationFrame(coast);
-      const from = wheelAt ?? camRef.current;
-      wheelAt = { x: from.x + (e.shiftKey ? e.deltaY : e.deltaX), y: from.y + (e.shiftKey ? 0 : e.deltaY) };
-      // Pushing on past the stretch adds nothing.
-      const b = bounds();
-      const reach = (v: number, [lo, hi]: [number, number]) => Math.min(hi + STRETCH * 3, Math.max(lo - STRETCH * 3, v));
-      wheelAt = { x: reach(wheelAt.x, b.x), y: reach(wheelAt.y, b.y) };
-      aim(stretch(wheelAt), true);
-      clearTimeout(wheelEnd);
-      wheelEnd = window.setTimeout(() => {
-        wheelAt = null;
-        settle();
-      }, 140);
-    };
-    frame.addEventListener("pointerdown", down);
-    frame.addEventListener("pointermove", move);
-    frame.addEventListener("pointerup", up);
-    frame.addEventListener("pointercancel", up);
-    frame.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      cancelAnimationFrame(coast);
-      clearTimeout(wheelEnd);
-      frame.removeEventListener("pointerdown", down);
-      frame.removeEventListener("pointermove", move);
-      frame.removeEventListener("pointerup", up);
-      frame.removeEventListener("pointercancel", up);
-      frame.removeEventListener("wheel", wheel);
-    };
+    if (wall && bird && frame) bird.style.transform = `translate(${frame.clientWidth / 2 + 80}px, ${-frame.clientHeight * 0.35}px)`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wall]);
 
@@ -405,17 +250,19 @@ export function MyWall() {
     const canvas = canvasRef.current;
     if (!bird || !bubble || !canvas) return;
     // From the screen to the wall: the canvas's corner is the wall's (0, 0).
+    // Zoomed, screen px are wall px times the zoom.
+    const z = zoomRef.current;
     const o = canvas.getBoundingClientRect();
     const r = target.getBoundingClientRect();
-    const x = r.left - o.left + r.width * 0.78;
-    const y = r.top - o.top; // his feet on its top edge
+    const x = (r.left - o.left + r.width * 0.78) / z;
+    const y = (r.top - o.top) / z; // his feet on its top edge
     const was = bird.getBoundingClientRect();
-    const fromX = was.left - o.left + PAKO / 2;
+    const fromX = (was.left - o.left) / z + PAKO / 2;
     if (Math.abs(x - fromX) > 4) bird.style.setProperty("--facing", x > fromX ? "1" : "-1");
     bubble.classList.remove("is-on");
     bird.classList.add("is-flying");
     bird.style.transform = `translate(${x - PAKO / 2}px, ${y - PAKO * 0.775}px)`;
-    const ms = Math.min(1300, Math.max(600, Math.hypot(x - fromX, y - (was.top - o.top)) * 1.6));
+    const ms = Math.min(1300, Math.max(600, Math.hypot(x - fromX, y - (was.top - o.top) / z) * 1.6));
     bird.style.transitionDuration = `${ms}ms`;
     later(() => {
       bird.classList.remove("is-flying");
@@ -485,8 +332,9 @@ export function MyWall() {
     const start = { x: note.x, y: note.y };
     const from = { x: e.clientX, y: e.clientY };
     let at = start;
+    const z = zoomRef.current;
     const move = (ev: PointerEvent) => {
-      at = { x: start.x + ev.clientX - from.x, y: start.y + ev.clientY - from.y };
+      at = { x: start.x + (ev.clientX - from.x) / z, y: start.y + (ev.clientY - from.y) / z };
       el.style.left = `${at.x}px`;
       el.style.top = `${at.y}px`;
     };
@@ -501,7 +349,7 @@ export function MyWall() {
         return r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top;
       };
       const others = [...document.querySelectorAll(".pnote, .mywall-photo, .mywall-center > h1, .mywall-bio, .mywall-share")].filter((o) => o !== el);
-      const half = { w: r.width / 2, h: r.height / 2 };
+      const half = { w: r.width / 2 / z, h: r.height / 2 / z };
       const inside = Math.abs(at.x) + half.w <= WALL / 2 - 8 && Math.abs(at.y) + half.h <= WALL / 2 - 8;
       const ok = inside && !others.some(hits);
       const to = ok ? at : start;
@@ -621,7 +469,7 @@ export function MyWall() {
           {SIDES.map((side) => (
             <section
               key={side}
-              className={`mywall-invite is-${side} ${peek?.side === side ? "is-on" : ""}`}
+              className={`mywall-invite no-drag is-${side} ${peek?.side === side ? "is-on" : ""}`}
               style={{ "--at": `${peek?.side === side ? peek.at : 0}px` } as CSSProperties}
               aria-labelledby={`invite-${side}`}
               aria-hidden={peek?.side !== side}
@@ -699,6 +547,8 @@ export function MyWall() {
           <div ref={bubbleRef} className="pako-bubble" aria-hidden />
         </main>
       </div>
+
+      <ZoomControls zoom={zoom} hidden={!shown} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} />}
       {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}

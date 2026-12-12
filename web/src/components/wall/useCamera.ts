@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /*
- * Moving around a wall: drag it (it coasts a little when you let go), or use
- * the wheel or trackpad. The view stops at the edges of `box`, stretching a
- * little past them like elastic and springing back when you let go. It only
- * ever moves because you moved it, or because the page asked (glide).
+ * Moving around a wall, like the portfolio's pinboard:
+ *   - drag it (it coasts a little when you let go), or scroll / swipe on a trackpad;
+ *   - pinch with two fingers, or Ctrl/⌘ + scroll (a trackpad pinch), to zoom;
+ *   - + / − / 0 on the keyboard, or the controls (see ZoomControls).
+ * The view stops at the edges of `box`, stretching a little past them like
+ * elastic and springing back when you let go. It only moves because you
+ * moved it, or because the page asked (glide).
  * A tap, not a drag, on something marked data-tap focuses it, so phones,
  * which can't hover, open a note's actions with a tap.
  */
@@ -15,40 +18,58 @@ export type Point = { x: number; y: number };
 export type Box = { left: number; right: number; top: number; bottom: number };
 
 const STRETCH = 160;
+export const MAX_ZOOM = 2;
+/** Zoomed out further on a phone, where the screen is small. */
+const minZoom = () => (window.innerWidth < 640 ? 0.25 : 0.4);
+const DOT = 28;
 
-export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () => Box; onMove?: (cam: Point) => void }) {
+type Options = {
+  enabled: boolean;
+  /** What the view may show, in wall px. */
+  box: () => Box;
+  /** Every move; `byUser` is false while the page glides the view. */
+  onMove?: (cam: Point, was: Point, byUser: boolean) => void;
+};
+
+export function useCamera({ enabled, box, onMove }: Options) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const camRef = useRef<Point>({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  /** For the controls: the zoom, rounded to a percent. */
+  const [zoom, setZoom] = useState(1);
   const glideRef = useRef(0);
   const opts = useRef({ box, onMove });
   useEffect(() => {
     opts.current = { box, onMove };
   });
 
-  const bounds = () => {
+  /** Where the middle of the screen may go, for a box, at the zoom now. */
+  const spanFor = (b: Box) => {
     const frame = frameRef.current;
-    const w = (frame?.clientWidth ?? 0) / 2;
-    const h = (frame?.clientHeight ?? 0) / 2;
-    const b = opts.current.box();
+    const z = zoomRef.current;
+    const w = (frame?.clientWidth ?? 0) / 2 / z;
+    const h = (frame?.clientHeight ?? 0) / 2 / z;
     const span = (half: number, lo: number, hi: number): [number, number] => {
       const a = lo + half;
-      const z = hi - half;
-      return a > z ? [(a + z) / 2, (a + z) / 2] : [a, z];
+      const c = hi - half;
+      return a > c ? [(a + c) / 2, (a + c) / 2] : [a, c];
     };
     return { x: span(w, b.left, b.right), y: span(h, b.top, b.bottom) };
   };
+  const bounds = () => spanFor(opts.current.box());
   const clampCam = (c: Point): Point => {
     const b = bounds();
     return { x: Math.min(b.x[1], Math.max(b.x[0], c.x)), y: Math.min(b.y[1], Math.max(b.y[0], c.y)) };
   };
   const stretch = (c: Point): Point => {
     const b = bounds();
+    const s = STRETCH / zoomRef.current;
     const give = (v: number, [lo, hi]: [number, number]) => {
       const over = v < lo ? v - lo : v > hi ? v - hi : 0;
       if (!over) return v;
       const d = Math.abs(over);
-      return (over < 0 ? lo : hi) + Math.sign(over) * STRETCH * (1 - 1 / ((d * 0.55) / STRETCH + 1));
+      return (over < 0 ? lo : hi) + Math.sign(over) * s * (1 - 1 / ((d * 0.55) / s + 1));
     };
     return { x: give(c.x, b.x), y: give(c.y, b.y) };
   };
@@ -57,25 +78,59 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
     return Math.abs(k.x - c.x) > 0.5 || Math.abs(k.y - c.y) > 0.5;
   };
 
-  const aim = (to: Point, free = false) => {
+  /** Point the camera at a spot on the wall: the canvas and its dots move (and scale) together. */
+  const aim = (to: Point, free = false, byUser = true) => {
     const c = free ? to : clampCam(to);
+    const was = camRef.current;
     camRef.current = c;
     const frame = frameRef.current;
     const canvas = canvasRef.current;
     if (!frame || !canvas) return;
+    const z = zoomRef.current;
     const w = frame.clientWidth / 2;
     const h = frame.clientHeight / 2;
-    canvas.style.transform = `translate(${w - c.x}px, ${h - c.y}px)`;
-    frame.style.backgroundPosition = `${w - c.x}px ${h - c.y}px`;
-    opts.current.onMove?.(c);
+    canvas.style.transform = `translate(${w - c.x * z}px, ${h - c.y * z}px) scale(${z})`;
+    frame.style.backgroundPosition = `${w - c.x * z}px ${h - c.y * z}px`;
+    // Zoomed far out, the dots double their spacing instead of turning into a haze.
+    const dot = DOT * z * (z < 0.55 ? 2 : 1);
+    frame.style.backgroundSize = `${dot}px ${dot}px`;
+    frame.style.setProperty("--z", String(z));
+    opts.current.onMove?.(c, was, byUser);
   };
 
-  const glide = (to: Point, then?: () => void, ms = 550) => {
+  const setZ = (z: number) => {
+    zoomRef.current = z;
+    setZoom(Math.round(z * 100) / 100);
+  };
+
+  /** Zoom to z, keeping the spot under (sx, sy) on the screen where it is. */
+  const zoomAt = (z: number, sx?: number, sy?: number) => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const r = frame.getBoundingClientRect();
+    const nz = Math.min(MAX_ZOOM, Math.max(minZoom(), z));
+    const ox = (sx ?? r.left + r.width / 2) - r.left - r.width / 2;
+    const oy = (sy ?? r.top + r.height / 2) - r.top - r.height / 2;
+    const c = camRef.current;
+    const z0 = zoomRef.current;
+    const p = { x: c.x + ox / z0, y: c.y + oy / z0 };
+    setZ(nz);
+    aim(clampCam({ x: p.x - ox / nz, y: p.y - oy / nz }), true);
+  };
+
+  /** Ease the camera (and the zoom, if given) to a spot, then carry on. */
+  const glide = (to: Point, then?: () => void, ms = 550, z?: number) => {
     cancelAnimationFrame(glideRef.current);
     const from = { ...camRef.current };
+    const z0 = zoomRef.current;
+    const z1 = z === undefined ? z0 : Math.min(MAX_ZOOM, Math.max(minZoom(), z));
+    // Clamp at the zoom it ends on.
+    zoomRef.current = z1;
     const end = clampCam(to);
-    if (Math.hypot(end.x - from.x, end.y - from.y) < 2) {
-      aim(end, true);
+    zoomRef.current = z0;
+    if (Math.hypot(end.x - from.x, end.y - from.y) < 2 && Math.abs(z1 - z0) < 0.005) {
+      if (z1 !== z0) setZ(z1);
+      aim(end, true, false);
       return then?.();
     }
     let t0 = -1;
@@ -83,11 +138,23 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
       if (t0 < 0) t0 = now;
       const k = Math.min(1, (now - t0) / ms);
       const e = 1 - (1 - k) ** 3;
-      aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }, true);
+      if (z1 !== z0) setZ(z0 + (z1 - z0) * e);
+      aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }, true, false);
       if (k < 1) glideRef.current = requestAnimationFrame(step);
       else then?.();
     };
     glideRef.current = requestAnimationFrame(step);
+  };
+
+  /** The controls: a step in or out, back to the middle, or the whole wall. */
+  const zoomBy = (f: number) => glide(camRef.current, undefined, 260, zoomRef.current * f);
+  const home = () => glide({ x: 0, y: 0 }, undefined, 500, 1);
+  const fit = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const b = opts.current.box();
+    const z = Math.min(frame.clientWidth / (b.right - b.left), frame.clientHeight / (b.bottom - b.top));
+    glide({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }, undefined, 500, z);
   };
 
   useEffect(() => {
@@ -96,6 +163,9 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
     aim(camRef.current);
     let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
     let coast = 0;
+    /** Fingers down, for pinching. */
+    const touches = new Map<number, Point>();
+    let pinch: { d: number; z: number; mid: Point } | null = null;
     const settle = () => {
       if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
     };
@@ -103,21 +173,53 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, textarea, select, label, .no-drag")) return;
       cancelAnimationFrame(glideRef.current);
       cancelAnimationFrame(coast);
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        frame.setPointerCapture(e.pointerId);
+      } catch {
+        /* a pointer that's already gone */
+      }
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoomRef.current, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+        drag = null;
+        return;
+      }
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...camRef.current }, moved: false, v: { x: 0, y: 0 }, t: e.timeStamp };
-      frame.setPointerCapture(e.pointerId);
       frame.classList.add("is-dragging");
     };
     const move = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size >= 2) {
+        const [a, b] = [...touches.values()];
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        // Two fingers: zoom about their middle, and move with it.
+        const z = zoomRef.current;
+        aim({ x: camRef.current.x - (mid.x - pinch.mid.x) / z, y: camRef.current.y - (mid.y - pinch.mid.y) / z }, true);
+        pinch.mid = mid;
+        zoomAt((pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d, mid.x, mid.y);
+        return;
+      }
       const d = drag;
       if (!d || d.id !== e.pointerId) return;
       const was = camRef.current;
-      aim(stretch({ x: d.cam.x - (e.clientX - d.x), y: d.cam.y - (e.clientY - d.y) }), true);
+      const z = zoomRef.current;
+      aim(stretch({ x: d.cam.x - (e.clientX - d.x) / z, y: d.cam.y - (e.clientY - d.y) / z }), true);
       const dt = Math.max(1, e.timeStamp - d.t);
       d.v = { x: (camRef.current.x - was.x) / dt, y: (camRef.current.y - was.y) / dt };
       d.t = e.timeStamp;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) d.moved = true;
     };
     const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (pinch) {
+        if (touches.size < 2) {
+          pinch = null;
+          frame.classList.remove("is-dragging");
+          settle();
+        }
+        return;
+      }
       const d = drag;
       if (!d || d.id !== e.pointerId) return;
       drag = null;
@@ -145,10 +247,18 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
       e.preventDefault();
       cancelAnimationFrame(glideRef.current);
       cancelAnimationFrame(coast);
+      // Ctrl/⌘ + scroll, and a trackpad pinch (which comes as Ctrl + scroll): zoom.
+      if (e.ctrlKey || e.metaKey) {
+        wheelAt = null;
+        zoomAt(zoomRef.current * Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY);
+        return;
+      }
+      const z = zoomRef.current;
       const from = wheelAt ?? camRef.current;
-      wheelAt = { x: from.x + (e.shiftKey ? e.deltaY : e.deltaX), y: from.y + (e.shiftKey ? 0 : e.deltaY) };
+      wheelAt = { x: from.x + (e.shiftKey ? e.deltaY : e.deltaX) / z, y: from.y + (e.shiftKey ? 0 : e.deltaY) / z };
       const b = bounds();
-      const reach = (v: number, [lo, hi]: [number, number]) => Math.min(hi + STRETCH * 3, Math.max(lo - STRETCH * 3, v));
+      const s = (STRETCH * 3) / z;
+      const reach = (v: number, [lo, hi]: [number, number]) => Math.min(hi + s, Math.max(lo - s, v));
       wheelAt = { x: reach(wheelAt.x, b.x), y: reach(wheelAt.y, b.y) };
       aim(stretch(wheelAt), true);
       clearTimeout(wheelEnd);
@@ -157,12 +267,20 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
         settle();
       }, 140);
     };
+    // + / − / 0 on the keyboard, unless you're typing.
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "+" || e.key === "=") zoomBy(1.25);
+      else if (e.key === "-" || e.key === "_") zoomBy(1 / 1.25);
+      else if (e.key === "0") home();
+    };
     const resize = () => aim(camRef.current);
     frame.addEventListener("pointerdown", down);
     frame.addEventListener("pointermove", move);
     frame.addEventListener("pointerup", up);
     frame.addEventListener("pointercancel", up);
     frame.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("keydown", key);
     window.addEventListener("resize", resize);
     return () => {
       cancelAnimationFrame(coast);
@@ -173,10 +291,11 @@ export function useCamera({ enabled, box, onMove }: { enabled: boolean; box: () 
       frame.removeEventListener("pointerup", up);
       frame.removeEventListener("pointercancel", up);
       frame.removeEventListener("wheel", wheel);
+      window.removeEventListener("keydown", key);
       window.removeEventListener("resize", resize);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
-  return { frameRef, canvasRef, camRef, aim, glide };
+  return { frameRef, canvasRef, camRef, zoomRef, zoom, aim, glide, spanFor, zoomBy, home, fit };
 }
