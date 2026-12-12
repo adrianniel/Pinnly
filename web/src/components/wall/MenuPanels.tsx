@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
 import { agoText, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+import { TravelLink } from "./TravelLink";
 
 /* The menu's pages. Nothing saves to a server yet: they show how it will work. */
 
@@ -110,9 +110,9 @@ export function PinnedPanel() {
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {n.anonymous && <span className="tag">Sent anonymously</span>}
               {n.waiting && <span className="tag is-ember">Waiting past their border</span>}
-              <Link href={`/w/${n.wall}?note=${n.id}`} className="mini-note-view">
+              <TravelLink href={`/w/${n.wall}?note=${n.id}`} className="mini-note-view">
                 View →
-              </Link>
+              </TravelLink>
             </div>
           </li>
         ))}
@@ -159,9 +159,9 @@ export function FriendsPanel({ onFind }: { onFind: () => void }) {
                 </>
               ) : (
                 <>
-                  <Link href={`/w/${p.username}`} className="pill">
+                  <TravelLink href={`/w/${p.username}`} className="pill">
                     Visit wall
-                  </Link>
+                  </TravelLink>
                   <button type="button" className="pill is-quiet" aria-label={`More for @${p.username}`} onClick={() => setSure(p.username)}>
                     ⋯
                   </button>

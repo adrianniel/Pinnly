@@ -8,6 +8,7 @@ import type { Account } from "./account";
 import { Avatar } from "./Avatar";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel } from "./MenuPanels";
 import { PINNED_BY_ME } from "./sample";
+import { TRAVEL } from "./travel";
 
 /*
  * The menu: a sheet that slides in from the right. Its first page lists
@@ -43,8 +44,13 @@ export function Menu(props: MenuProps) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Off to another wall: the menu gets out of the way so the trip shows.
+    window.addEventListener(TRAVEL, close);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener(TRAVEL, close);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => panelRef.current?.focus(), [view]);

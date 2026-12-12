@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ARRIVE, TRAVEL, TRAVEL_MS } from "./travel";
 
 /*
  * Moving around a wall, like the portfolio's pinboard:
@@ -274,6 +275,57 @@ export function useCamera({ enabled, box, onMove }: Options) {
       else if (e.key === "-" || e.key === "_") zoomBy(1 / 1.25);
       else if (e.key === "0") home();
     };
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /** A straight run across the dots, eased, ignoring the edges: the trip between walls. */
+    const run = (from: Point, to: Point, ease: (k: number) => number, then?: () => void) => {
+      cancelAnimationFrame(glideRef.current);
+      let t0 = -1;
+      const step = (now: number) => {
+        if (t0 < 0) t0 = now;
+        const k = Math.min(1, (now - t0) / TRAVEL_MS);
+        const e = ease(k);
+        aim({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }, true, false);
+        if (k < 1) glideRef.current = requestAnimationFrame(step);
+        else then?.();
+      };
+      glideRef.current = requestAnimationFrame(step);
+    };
+    // Arriving from another wall: come in from the side it left by, slowing down.
+    // The note is cleared once the trip ends (React may set this up twice in
+    // development), and one more than a few seconds old is ignored.
+    const came = sessionStorage.getItem(ARRIVE);
+    if (came) {
+      try {
+        const { x, y, at } = JSON.parse(came) as Point & { at: number };
+        const z = zoomRef.current;
+        const end = { ...camRef.current };
+        if (!still && Date.now() - at < 4000) run({ x: end.x - x / z, y: end.y - y / z }, end, (k) => 1 - (1 - k) ** 3, () => sessionStorage.removeItem(ARRIVE));
+        else sessionStorage.removeItem(ARRIVE);
+      } catch {
+        sessionStorage.removeItem(ARRIVE);
+      }
+    }
+    // Leaving for another wall: speed up off this one, in some direction, then go.
+    let leaving = false;
+    const travel = (e: Event) => {
+      const { go } = (e as CustomEvent<{ go: () => void }>).detail;
+      e.preventDefault();
+      if (leaving) return;
+      if (still) return go();
+      leaving = true;
+      cancelAnimationFrame(coast);
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.hypot(frame.clientWidth, frame.clientHeight) * 1.1;
+      const d = { x: Math.cos(a) * dist, y: Math.sin(a) * dist };
+      const z = zoomRef.current;
+      const from = { ...camRef.current };
+      frame.classList.add("is-travelling");
+      run(from, { x: from.x + d.x / z, y: from.y + d.y / z }, (k) => k ** 3, () => {
+        sessionStorage.setItem(ARRIVE, JSON.stringify({ ...d, at: Date.now() }));
+        go();
+      });
+    };
+    window.addEventListener(TRAVEL, travel);
     const resize = () => aim(camRef.current);
     frame.addEventListener("pointerdown", down);
     frame.addEventListener("pointermove", move);
@@ -292,6 +344,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
       frame.removeEventListener("pointercancel", up);
       frame.removeEventListener("wheel", wheel);
       window.removeEventListener("keydown", key);
+      window.removeEventListener(TRAVEL, travel);
       window.removeEventListener("resize", resize);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -35,6 +35,9 @@ import { ZoomControls } from "./wall/ZoomControls";
  * and the notes are samples (see wall/sample).
  */
 
+/** The wall has been built and shown once this visit. */
+const SEEN = "pinnly:wall-seen";
+
 type Phase = "preparing" | "reveal" | "ask" | "tour" | "done";
 
 const STEPS = ["Preparing your wall…", "Building your wall…", "Hanging your photo…", "Your wall is ready!"];
@@ -100,6 +103,7 @@ export function MyWall() {
       parsed = null;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
+    if (parsed && sessionStorage.getItem(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
   }, []);
 
@@ -234,9 +238,14 @@ export function MyWall() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wall]);
 
+  // Once the wall has been shown, coming back to it skips the build-up.
+  useEffect(() => {
+    if (phase !== "preparing" && phase !== "reveal") sessionStorage.setItem(SEEN, "1");
+  }, [phase]);
+
   // Preparing: the lines tick through, then the sheet lifts.
   useEffect(() => {
-    if (!wall) return;
+    if (!wall || sessionStorage.getItem(SEEN)) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ids = STEPS.map((_, i) => window.setTimeout(() => setStep(i), still ? 0 : i * STEP_MS));
     const reveal = window.setTimeout(() => setPhase("reveal"), still ? 200 : STEPS.length * STEP_MS + 300);
