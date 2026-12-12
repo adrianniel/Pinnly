@@ -2318,6 +2318,14 @@
   }
 }
 
+/* Home and Find a wall, side by side in the middle: 8px apart, so the glass doesn't melt together. */
+.topbar-mid {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
 .find {
   position: relative;
 }

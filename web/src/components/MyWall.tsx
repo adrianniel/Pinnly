@@ -218,6 +218,14 @@ export function MyWall() {
     glide({ x: camRef.current.x + (r.left + r.width / 2 - W / 2) / z, y: camRef.current.y + (r.top + r.height / 2 - H / 2) / z }, then);
   };
 
+  // The home button in the top bar, pressed on your own wall: back to the middle.
+  useEffect(() => {
+    const back = () => home();
+    window.addEventListener("wall-home", back);
+    return () => window.removeEventListener("wall-home", back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Pako waits off the right of the screen, to fly in.
   useEffect(() => {
     const bird = birdRef.current;

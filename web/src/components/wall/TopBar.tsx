@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 import { Logo } from "../Logo";
 import type { NewWall } from "../newWall";
@@ -22,7 +23,10 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
       <Link href="/wall" className="topbar-logo" aria-label="Your wall">
         <Logo className="text-2xl sm:text-3xl" />
       </Link>
-      <FindWall me={me} />
+      <div className="topbar-mid">
+        <HomeButton />
+        <FindWall me={me} />
+      </div>
       <button type="button" className="topbar-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}>
         <span />
         <span />
@@ -33,6 +37,33 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
     </header>
   );
 }
+
+/** Back to your own wall; on it already, back to the middle of it. */
+function HomeButton() {
+  const path = usePathname();
+  return (
+    <GlassButton asChild size="lg" className="w-12 !px-0" aria-label="Your wall">
+      <Link
+        href="/wall"
+        title="Your wall"
+        onClick={(e) => {
+          if (path !== "/wall") return;
+          e.preventDefault();
+          window.dispatchEvent(new Event("wall-home"));
+        }}
+      >
+        <HomeIcon />
+      </Link>
+    </GlassButton>
+  );
+}
+
+const HomeIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M3 9.2 10 3.5l7 5.7" />
+    <path d="M5 8v8.5h3.6V12h2.8v4.5H15V8" />
+  </svg>
+);
 
 /** Search walls by username or name: the kit's liquid glass search, with friends and everyone as its layers. */
 function FindWall({ me }: { me: NewWall }) {
@@ -66,7 +97,7 @@ function FindWall({ me }: { me: NewWall }) {
   }, [me]);
 
   return (
-    <div ref={boxRef} className="find">
+    <div ref={boxRef} className="find min-w-0 flex-1">
       <GlassSearch
         label="Find a wall by name or username"
         placeholder="Find a wall"
