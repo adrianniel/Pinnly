@@ -23,6 +23,8 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
     if (photo) loadPhotoSource().then(setSource, () => undefined);
   }, [photo]);
   const [saved, setSaved] = useState(false);
+  /** Bumped once a photo is saved: the field closes, showing it as your photo now. */
+  const [picKey, setPicKey] = useState(0);
   const onFrame = useCallback((f: Frame | null) => (frame.current = f), []);
   const plus = account.plan === "plus";
   return (
@@ -34,12 +36,16 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
         // Cut at full quality, as when you set up your wall.
         const f = frame.current;
         const blob = f ? await cut(f) : null;
-        if (f && blob) await onPhoto?.(blob, sourceOf(f));
+        if (f && blob) {
+          await onPhoto?.(blob, sourceOf(f));
+          frame.current = null;
+          setPicKey((k) => k + 1);
+        }
         setSaved(true);
       }}
       onChange={() => setSaved(false)}
     >
-      <PhotoField label="Profile photo" current={photo} source={source} onFrame={onFrame} onAdjust={() => setSaved(false)} />
+      <PhotoField key={picKey} label="Profile photo" current={photo} source={source} onFrame={onFrame} onAdjust={() => setSaved(false)} />
 
       <label className="join-field">
         <span className="join-label">Name</span>

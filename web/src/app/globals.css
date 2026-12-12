@@ -865,6 +865,10 @@
   color: var(--color-ember);
 }
 
+.join-link.is-quiet {
+  color: var(--color-ink-soft);
+}
+
 .join-link {
   color: var(--color-ember);
   font-size: 0.875rem;

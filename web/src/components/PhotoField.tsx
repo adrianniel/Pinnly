@@ -55,7 +55,7 @@ export function PhotoField({
   label: string;
   /** The photo you have now, shown until you pick another. */
   current?: string | null;
-  /** What the photo you have now was cut from: it opens framed as you left it. */
+  /** What the photo you have now was cut from: Edit opens it framed as you left it. */
   source?: PhotoSource | null;
   onFrame: (f: Frame | null) => void;
   /** A photo was just picked (the field got taller). */
@@ -103,12 +103,23 @@ export function PhotoField({
     image.src = URL.createObjectURL(f);
   };
 
-  // The photo you have now, framed as you left it, ready to move again.
-  useEffect(() => {
-    if (source) show(source.file, source.type, source.crop);
-    // Only when the photo it was cut from changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source]);
+  /**
+   * Frame the photo you have now again, without picking another: from what it
+   * was cut from, as you left it; or, if that wasn't kept, from the photo itself.
+   */
+  const editCurrent = async () => {
+    onAdjust?.();
+    if (source) return show(source.file, source.type, source.crop);
+    if (!current) return;
+    const blob = await fetch(current).then((r) => r.blob());
+    show(blob, blob.type);
+  };
+
+  /** Leave the photo as it was. */
+  const cancel = () => {
+    setImg(null);
+    setFile(null);
+  };
 
   const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -180,10 +191,17 @@ export function PhotoField({
               />
               <span aria-hidden>+</span>
             </label>
-            <label className="join-link cursor-pointer self-start">
-              Change photo
-              <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
-            </label>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <label className="join-link cursor-pointer">
+                Change photo
+                <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
+              </label>
+              {current && (
+                <button type="button" className="join-link is-quiet" onClick={cancel}>
+                  Cancel
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -196,10 +214,17 @@ export function PhotoField({
               <span aria-hidden>?</span>
             )}
           </span>
-          <label className="join-link cursor-pointer">
-            {current ? "Change photo" : "Add a photo"}
-            <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
-          </label>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {current && (
+              <button type="button" className="join-link" onClick={editCurrent}>
+                Edit
+              </button>
+            )}
+            <label className="join-link cursor-pointer">
+              {current ? "Change photo" : "Add a photo"}
+              <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
+            </label>
+          </div>
         </div>
       )}
     </div>
