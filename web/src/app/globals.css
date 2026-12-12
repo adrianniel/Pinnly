@@ -963,10 +963,44 @@
   transform: rotate(-0.6deg);
 }
 
+/* The terms scroll with a thumb of our own: the system scrollbar paints
+   jagged on a tilted, scaled note. */
+.join-scroll-wrap {
+  position: relative;
+  margin-top: 0.9rem;
+}
+
+.join-scroll-wrap .join-scroll {
+  scrollbar-width: none;
+}
+
+.join-scroll-wrap .join-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.join-rail {
+  position: absolute;
+  top: 8px;
+  right: 5px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 999px;
+  background: rgb(22 19 15 / 0.08);
+  pointer-events: none;
+}
+
+.join-rail span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: rgb(169 68 26 / 0.65);
+}
+
 .join-terms .join-scroll {
   /* The screen's height, less the nav, title and the note's own head, in wall px. */
   max-height: clamp(220px, calc(100svh / var(--zoom, 1) - 330px), 440px);
-  margin-top: 0.9rem;
+  padding-right: 1.3rem;
   font-size: 0.85rem;
 }
 

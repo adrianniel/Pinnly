@@ -266,6 +266,7 @@ const PARTS = ["Terms of Service", "Privacy Policy"] as const;
  */
 function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLSpanElement>(null);
   const [read, setRead] = useState(0);
   const [reached, setReached] = useState(0);
   const done = read >= 1;
@@ -275,6 +276,14 @@ function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => voi
     if (!box) return;
     const room = box.scrollHeight - box.clientHeight;
     const k = room <= 4 ? 1 : Math.min(1, box.scrollTop / (room - 4));
+    // Our own scroll thumb: the system one paints jagged on a tilted note.
+    const thumb = thumbRef.current;
+    if (thumb) {
+      const size = room <= 0 ? 1 : box.clientHeight / box.scrollHeight;
+      thumb.style.height = `${size * 100}%`;
+      thumb.style.top = `${(room <= 0 ? 0 : box.scrollTop / room) * (1 - size) * 100}%`;
+      thumb.parentElement?.toggleAttribute("hidden", room <= 0);
+    }
     // Progress only goes up: scrolling back to re-read doesn't take it away.
     setRead((r) => Math.max(r, k));
     const bottom = box.scrollTop + box.clientHeight;
@@ -304,7 +313,12 @@ function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => voi
     <div className="join-pair">
       <div className="join-card join-terms" data-spot="join-card" data-say="Take your time.">
         <StepHead n={4} title="Terms & privacy" />
-        <Terms boxRef={boxRef} onScroll={track} />
+        <div className="join-scroll-wrap">
+          <Terms boxRef={boxRef} onScroll={track} />
+          <span className="join-rail" aria-hidden>
+            <span ref={thumbRef} />
+          </span>
+        </div>
       </div>
 
       <form
