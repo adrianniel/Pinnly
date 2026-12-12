@@ -88,11 +88,14 @@ export const MY_NOTES: WallNote[] = [
   { id: "n5", message: "Thank you for the notes you lent me before finals. Lifesaver!", from: null, color: "paper", x: 400, y: -380, tilt: -1.5, ago: 9 },
 ];
 
-/** Pinned past your border by friends: you'll read them once you extend that way. */
-export const MY_WAITING: { id: string; side: Side; at: number }[] = [
-  { id: "w1", side: "right", at: -160 },
-  { id: "w2", side: "right", at: 260 },
-  { id: "w3", side: "bottom", at: -300 },
+/**
+ * Pinned past your border, where the person put them: you see them there,
+ * blurred, and read them once you extend that way.
+ */
+export const MY_WAITING: (WallNote & { side: Side })[] = [
+  { id: "w1", side: "right", message: "You were the first person who talked to me on day one.", from: "pao_reyes", color: "butter", x: 735, y: -170, tilt: 2, ago: 1 },
+  { id: "w2", side: "right", message: "Thank you for covering for me at work. I owe you!", from: null, color: "kraft", x: 780, y: 250, tilt: -2.5, ago: 3 },
+  { id: "w3", side: "bottom", message: "Proud of you, always.", from: "trish", color: "paper", x: -300, y: 745, tilt: 1.5, ago: 5 },
 ];
 
 export type PinnedByMe = {

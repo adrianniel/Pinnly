@@ -56,9 +56,14 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
         </span>
       )}
 
-      {waiting && (
-        <span className="pnote-waiting">{note.mine ? `Waiting for @${owner} to extend` : `Past @${owner}'s border`}</span>
-      )}
+      {waiting &&
+        (viewer === "owner" ? (
+          <button type="button" className="pnote-waiting is-owner" onClick={() => onUpgrade?.()}>
+            Extend your wall to see this note
+          </button>
+        ) : (
+          <span className="pnote-waiting">{note.mine ? `Waiting for @${owner} to extend` : `Past @${owner}'s border`}</span>
+        ))}
 
       {editing && (
         <button type="button" className="pnote-delete" aria-label="Delete this note" onClick={() => onDelete?.(note)}>

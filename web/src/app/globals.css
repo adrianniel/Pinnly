@@ -1614,28 +1614,28 @@
 }
 
 .mywall-invite.is-left {
-  left: -640px;
+  left: calc(-640px - var(--out, 0px));
   top: var(--at);
   transform: translate(-100%, -50%) rotate(-1.5deg);
   transform-origin: right center;
 }
 
 .mywall-invite.is-right {
-  left: 640px;
+  left: calc(640px + var(--out, 0px));
   top: var(--at);
   transform: translate(0, -50%) rotate(1.4deg);
   transform-origin: left center;
 }
 
 .mywall-invite.is-top {
-  top: -640px;
+  top: calc(-640px - var(--out, 0px));
   left: var(--at);
   transform: translate(-50%, -100%) rotate(-1.2deg);
   transform-origin: center bottom;
 }
 
 .mywall-invite.is-bottom {
-  top: 640px;
+  top: calc(640px + var(--out, 0px));
   left: var(--at);
   transform: translate(-50%, 0) rotate(1deg);
   transform-origin: center top;
@@ -1852,7 +1852,6 @@
   .mywall-sheet,
   .mywall-photo,
   .mywall-pin,
-  .mywall-waiting,
   .mywall-edge,
   .mywall-pako {
     transition: none;
@@ -2155,55 +2154,24 @@
   text-transform: uppercase;
 }
 
-/* On the owner's wall: a corner of each note waiting past the border, folded. */
-.mywall-waiting {
-  position: absolute;
-  width: 46px;
-  height: 46px;
-  background: linear-gradient(135deg, #fbf8f1 50%, #e2d6bc 50%);
-  box-shadow: 0 6px 12px -6px rgb(22 19 15 / 0.5);
-  opacity: 0;
-  transition: opacity 0.5s ease-out 1.4s;
+.pnote-waiting.is-owner {
+  bottom: -14px;
+  padding: 6px 12px;
+  font-size: 9.5px;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -6px rgb(22 19 15 / 0.55);
+  transition: translate 0.15s, background-color 0.15s;
 }
 
-.mywall-waiting::after {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+.pnote-waiting.is-owner:hover {
+  background: var(--color-ember-deep, #8f3a14);
+  translate: -50% -1px;
 }
 
-.is-shown .mywall-waiting {
-  opacity: 1;
-}
-
-.mywall-waiting.is-right {
-  left: 618px;
-  top: var(--at);
-  rotate: 8deg;
-}
-
-.mywall-waiting.is-left {
-  left: -664px;
-  top: var(--at);
-  rotate: -8deg;
-}
-
-.mywall-waiting.is-bottom {
-  top: 618px;
-  left: var(--at);
-  rotate: -6deg;
-}
-
-.mywall-waiting.is-top {
-  top: -664px;
-  left: var(--at);
-  rotate: 6deg;
+/* The owner's own waiting notes: there, but not readable yet. */
+.pnote.is-sealed.is-waiting blockquote,
+.pnote.is-sealed.is-waiting figcaption {
+  filter: blur(5px);
 }
 
 .mywall-invite-waiting {

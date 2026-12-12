@@ -9,7 +9,7 @@ import { PakoWings } from "./PakoWings";
 import { useAccount } from "./wall/account";
 import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
-import { MY_NOTES, MY_WAITING, REQUESTS_IN, type WallNote } from "./wall/sample";
+import { MY_NOTES, MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wall/sample";
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
@@ -57,6 +57,9 @@ const SIDES: Side[] = ["top", "right", "bottom", "left"];
 
 /** Notes pinned past each side, waiting for you to extend that way. */
 const WAITING: Partial<Record<Side, number>> = MY_WAITING.reduce<Partial<Record<Side, number>>>((m, w) => ({ ...m, [w.side]: (m[w.side] ?? 0) + 1 }), {});
+/** How far past the border each side's view goes: out to the notes waiting there, if any. */
+const OUT: Record<Side, number> = { top: 0, right: 0, bottom: 0, left: 0 };
+for (const s of Object.keys(WAITING) as Side[]) OUT[s] = OUTSIDE;
 
 type Sheet = { kind: "share" | "reveal" | "delete"; note: WallNote } | { kind: "upgrade" } | null;
 
@@ -137,10 +140,10 @@ export function MyWall() {
     const e = WALL / 2 + REACH;
     const r = withReach ? reachRef.current : null;
     return {
-      left: -e - (r === "left" ? INVITE_REACH.x : 0),
-      right: e + (r === "right" ? INVITE_REACH.x : 0),
-      top: -e - (r === "top" ? INVITE_REACH.y : 0),
-      bottom: e + (r === "bottom" ? INVITE_REACH.y : 0),
+      left: -e - OUT.left - (r === "left" ? INVITE_REACH.x : 0),
+      right: e + OUT.right + (r === "right" ? INVITE_REACH.x : 0),
+      top: -e - OUT.top - (r === "top" ? INVITE_REACH.y : 0),
+      bottom: e + OUT.bottom + (r === "bottom" ? INVITE_REACH.y : 0),
     };
   };
   const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, spanFor, zoomBy, home, fit } = useCamera({
@@ -175,7 +178,8 @@ export function MyWall() {
     if (!s) return;
     const w = frame.clientWidth / 2 / zoomRef.current;
     const h = frame.clientHeight / 2 / zoomRef.current;
-    const e = WALL / 2;
+    // Gone once the far edge of what waits on that side is off screen.
+    const e = WALL / 2 + OUT[s];
     const gone = s === "left" ? c.x - w > -e : s === "right" ? c.x + w < e : s === "top" ? c.y - h > -e : c.y + h < e;
     if (gone) {
       reachRef.current = null;
@@ -454,15 +458,11 @@ export function MyWall() {
             </span>
           </div>
 
-          {/* Notes pinned past the border: folded, unread, until you extend that way. */}
-          {MY_WAITING.map((w) => (
-            <span
-              key={w.id}
-              className={`mywall-waiting is-${w.side}`}
-              style={{ "--at": `${w.at}px` } as CSSProperties}
-              title="A note is waiting past your border"
-              aria-hidden
-            />
+          {/* Notes pinned past the border, where they were put: blurred until you extend that way. */}
+          {MY_WAITING.map((w, i) => (
+            <div key={w.id} className="mywall-pin" style={{ "--i": notes.length + i } as CSSProperties}>
+              <NoteCard note={w} viewer="owner" plan={account.plan} owner={wall.username} waiting sealed onUpgrade={extend} />
+            </div>
           ))}
 
           {/* The invites to extend the wall, on the far side of the border: one peeks out past the side you push. */}
@@ -470,7 +470,7 @@ export function MyWall() {
             <section
               key={side}
               className={`mywall-invite no-drag is-${side} ${peek?.side === side ? "is-on" : ""}`}
-              style={{ "--at": `${peek?.side === side ? peek.at : 0}px` } as CSSProperties}
+              style={{ "--at": `${peek?.side === side ? peek.at : 0}px`, "--out": `${OUT[side]}px` } as CSSProperties}
               aria-labelledby={`invite-${side}`}
               aria-hidden={peek?.side !== side}
               inert={peek?.side !== side}
