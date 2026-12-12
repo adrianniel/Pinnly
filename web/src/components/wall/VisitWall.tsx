@@ -247,7 +247,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
               </div>
               <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
             </figure>
-            <h1 className="mywall-plate font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+            <h1 className="sr-only">{wall.name}</h1>
             {wall.bio && <p className="mywall-plate is-bio">{wall.bio}</p>}
             {signedIn && (
               <div className="mt-3">

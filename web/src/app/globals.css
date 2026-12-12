@@ -2285,7 +2285,7 @@
 /* The bio: a smaller strip, tilted the other way, with shorter tape. */
 .mywall-plate.is-bio {
   max-width: min(260px, 74vw);
-  margin-top: 0.85rem;
+  margin-top: 1.2rem;
   padding: 7px 14px 8px;
   color: var(--color-ink-soft);
   font-size: 0.85rem;
@@ -3284,7 +3284,7 @@ fieldset.menu-card legend {
   text-align: center;
 }
 
-.story.is-photo .story-foot {
+.story .story-foot {
   z-index: 1;
   bottom: 16px;
   gap: 3px;
@@ -3292,7 +3292,7 @@ fieldset.menu-card legend {
   --logo-gap: #241c16;
 }
 
-.story.is-photo .story-link {
+.story .story-link {
   order: 2;
   color: rgb(251 248 241 / 0.78);
   letter-spacing: 0.04em;

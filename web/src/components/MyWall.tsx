@@ -602,8 +602,8 @@ export function MyWall() {
               </div>
               <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
             </figure>
-            {/* Name, then bio, each on a strip of paper taped up under the photo, like the landing page's headline. */}
-            <h1 className="mywall-plate font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+            {/* The @username on the photo says whose wall it is; the name is for screen readers. The bio, on a taped strip. */}
+            <h1 className="sr-only">{wall.name}</h1>
             {account.bio && <p className="mywall-plate is-bio">{account.bio}</p>}
             <button type="button" className="mywall-share join-submit" onClick={share}>
               {copied ? "Link copied!" : "Share my wall"}
