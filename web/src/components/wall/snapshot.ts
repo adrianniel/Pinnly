@@ -64,7 +64,7 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
   const ink = root.getPropertyValue("--color-ink").trim() || "#16130f";
   const soft = root.getPropertyValue("--color-ink-soft").trim() || "#5c564c";
   const ember = root.getPropertyValue("--color-ember").trim() || "#a9441a";
-  const display = css(document.querySelector(".mywall-center h1") ?? document.body).fontFamily;
+  const display = css(document.querySelector("h1.mywall-plate") ?? document.body).fontFamily;
   const mono = css(document.querySelector(".mywall-edge-tag") ?? document.body).fontFamily;
 
   const c = document.createElement("canvas");

@@ -395,7 +395,7 @@ export function MyWall() {
         const k = o.getBoundingClientRect();
         return r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top;
       };
-      const others = [...document.querySelectorAll(".pnote, .mywall-photo, .mywall-center > h1, .mywall-bio, .mywall-share")].filter((o) => o !== el);
+      const others = [...document.querySelectorAll(".pnote, .mywall-photo, .mywall-plate, .mywall-share")].filter((o) => o !== el);
       const half = { w: r.width / 2 / z, h: r.height / 2 / z };
       const inside = Math.abs(at.x) + half.w <= WALL / 2 - 8 && Math.abs(at.y) + half.h <= WALL / 2 - 8;
       const ok = inside && !others.some(hits);
@@ -551,7 +551,7 @@ export function MyWall() {
                 </p>
               ) : null}
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                Wall+ adds another 1,200 × 1,200 px on this side, room for about 30 more notes.
+                Wall+ adds another 1,200 × 1,200 px on this side, room for many more notes: as many as fit without overlapping.
               </p>
               <p className="mt-2 flex items-baseline gap-2">
                 <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
@@ -602,8 +602,9 @@ export function MyWall() {
               </div>
               <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
             </figure>
-            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
-            {account.bio && <p className="mywall-bio">{account.bio}</p>}
+            {/* Name, then bio, each on a strip of paper taped up under the photo, like the landing page's headline. */}
+            <h1 className="mywall-plate font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+            {account.bio && <p className="mywall-plate is-bio">{account.bio}</p>}
             <button type="button" className="mywall-share join-submit" onClick={share}>
               {copied ? "Link copied!" : "Share my wall"}
             </button>

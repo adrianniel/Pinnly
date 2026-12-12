@@ -1741,7 +1741,7 @@
   padding-top: 6px;
 }
 
-.mywall-center > h1,
+.mywall-plate,
 .mywall-share {
   opacity: 0;
   transition: opacity 0.4s ease-out 0.75s;
@@ -1757,7 +1757,7 @@
   scale: 1;
 }
 
-.is-shown .mywall-center > h1,
+.is-shown .mywall-plate,
 .is-shown .mywall-share {
   opacity: 1;
 }
@@ -2247,6 +2247,66 @@
 
 .is-shown .mywall-bio {
   opacity: 1;
+}
+
+/* The name, and under it the bio, each on paper taped up under the photo: the landing page's headline, smaller. */
+.mywall-plate {
+  position: relative;
+  width: max-content;
+  margin-top: 1.1rem;
+  padding: 9px 18px 10px;
+  background: #fbf8f1;
+  box-shadow: 0 6px 14px -9px rgb(22 19 15 / 0.45);
+  line-height: 1.1;
+  white-space: nowrap;
+  rotate: 1deg;
+}
+
+.mywall-plate::before,
+.mywall-plate::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 42px;
+  height: 17px;
+  background: rgb(233 196 120 / 0.7);
+}
+
+.mywall-plate::before {
+  left: -22px;
+  rotate: -28deg;
+}
+
+.mywall-plate::after {
+  right: -22px;
+  rotate: 26deg;
+}
+
+/* The bio: a smaller strip, tilted the other way, with shorter tape. */
+.mywall-plate.is-bio {
+  max-width: min(260px, 74vw);
+  margin-top: 0.85rem;
+  padding: 7px 14px 8px;
+  color: var(--color-ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  white-space: normal;
+  rotate: -1.2deg;
+}
+
+.mywall-plate.is-bio::before,
+.mywall-plate.is-bio::after {
+  top: -7px;
+  width: 30px;
+  height: 13px;
+}
+
+.mywall-plate.is-bio::before {
+  left: -14px;
+}
+
+.mywall-plate.is-bio::after {
+  right: -14px;
 }
 
 /* Under the top bar: edit mode, or the wall being closed. */
