@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GlassButton } from "@/components/liquid-glass/glass-button";
-import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
+import { GlassLayer, type GlassOptics } from "@/components/liquid-glass/glass-layer";
+import { SPRINGS } from "@/components/liquid-glass/engine";
+import { GlassSearch, SEARCH, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 import { Logo } from "../Logo";
 import type { NewWall } from "../newWall";
 import { Avatar } from "./Avatar";
 import { Menu, type MenuProps } from "./Menu";
+import { travelTo } from "./travel";
 import { FRIENDS, PEOPLE, WALLS, type Person } from "./sample";
 
 /*
@@ -38,25 +40,53 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
   );
 }
 
-/** Back to your own wall; on it already, back to the middle of it. */
+/**
+ * Back to your own wall; on it already, back to the middle of it. Made of
+ * the same glass as the search's Friends / Everyone droplets beside it (the
+ * search's tint, frost and optics), so it reads as one of them.
+ */
 function HomeButton() {
   const path = usePathname();
+  const router = useRouter();
   return (
-    <GlassButton asChild size="lg" className="w-12 !px-0" aria-label="Your wall">
-      <Link
-        href="/wall"
-        title="Your wall"
-        onClick={(e) => {
-          if (path !== "/wall") return;
-          e.preventDefault();
-          window.dispatchEvent(new Event("wall-home"));
-        }}
-      >
-        <HomeIcon />
-      </Link>
-    </GlassButton>
+    <Link
+      href="/wall"
+      title="Your wall"
+      aria-label="Your wall"
+      data-glass-host=""
+      className="relative grid size-12 shrink-0 place-items-center rounded-full border border-black/10 bg-white/70 text-neutral-900 shadow-sm backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900 [&_svg]:relative [&_svg]:size-5"
+      onClick={(e) => {
+        e.preventDefault();
+        if (path === "/wall") window.dispatchEvent(new Event("wall-home"));
+        else travelTo("/wall", router.push);
+      }}
+    >
+      <GlassLayer material="clear" tint={SEARCH_GLASS.tint} blur={SEARCH_GLASS.blur} swell={false} restHeight={48} optics={SEARCH_GLASS.optics} />
+      <HomeIcon />
+    </Link>
   );
 }
+
+/** GlassSearch's defaults (its tint, blur and OPTICS), passed through the layer's own props. */
+const SEARCH_GLASS: { tint: number; blur: number; optics: GlassOptics } = {
+  tint: 0.74,
+  blur: 3.5,
+  optics: {
+    outlineColor: "#000000",
+    outlineAlpha: 0.13,
+    outlineWidth: 0.85,
+    inner: 0.25,
+    reflection: 0.25,
+    caustic: 0.25,
+    rim: 0.75,
+    mirror: 0.25,
+    saturation: 2,
+    shadow: 1.74,
+    shadowSoftness: 4.17,
+    shadowOffset: 1.82,
+    shadowFlush: true,
+  },
+};
 
 const HomeIcon = () => (
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -65,10 +95,68 @@ const HomeIcon = () => (
   </svg>
 );
 
+/** The droplets' rhythm: tucked in for 10 s, out for 5 s. */
+const DROPLETS_HIDDEN_MS = 10_000;
+const DROPLETS_SHOWN_MS = 5000;
+/** How long a hover waits before they bud off. */
+const DROPLETS_AFTER_MS = 500;
+
 /** Search walls by username or name: the kit's liquid glass search, with friends and everyone as its layers. */
 function FindWall({ me }: { me: NewWall }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
+
+  // Every so often the search lets its Friends and Everyone droplets out for a
+  // moment, then takes them back in: 10 s tucked, 5 s out. It does this when
+  // hovered, so a hover is played to it, never while someone is using it.
+  useEffect(() => {
+    const root = boxRef.current?.firstElementChild as HTMLElement | null;
+    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer = 0;
+    let playing = false;
+    const inUse = () => root.matches(":hover") || root.contains(document.activeElement) || !!root.querySelector("input")?.value;
+    const hover = (type: "pointerover" | "pointerout") =>
+      root.dispatchEvent(new PointerEvent(type, { pointerType: "mouse", bubbles: true, relatedTarget: type === "pointerout" ? document.body : null }));
+    const tucked = () => {
+      timer = window.setTimeout(out, DROPLETS_HIDDEN_MS);
+    };
+    const out = () => {
+      if (!inUse()) {
+        playing = true;
+        hover("pointerover");
+      }
+      timer = window.setTimeout(back, DROPLETS_SHOWN_MS + DROPLETS_AFTER_MS);
+    };
+    // Taken back in as gently as they came out: for this one motion the melt
+    // runs on the budding-out spring (without its bounce) and the text's room
+    // follows over the same time, then the kit's own quick melt comes back.
+    let calm = 0;
+    const gently = () => {
+      const springs = SPRINGS as unknown as Record<string, { omega: number; zeta: number }>;
+      const own = { budIn: springs.budIn, rowBackMs: SEARCH.rowBackMs };
+      springs.budIn = { omega: SPRINGS.budOut.omega, zeta: 1 };
+      SEARCH.rowBackMs = SEARCH.rowMs;
+      clearTimeout(calm);
+      calm = window.setTimeout(() => {
+        springs.budIn = own.budIn;
+        SEARCH.rowBackMs = own.rowBackMs;
+      }, 1200);
+    };
+    const back = () => {
+      if (playing && !root.matches(":hover")) {
+        gently();
+        hover("pointerout");
+      }
+      playing = false;
+      tucked();
+    };
+    tucked();
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(calm);
+      if (playing && !root.matches(":hover")) hover("pointerout");
+    };
+  }, []);
 
   // "Find friends" in the menu lands here.
   useEffect(() => {
@@ -103,9 +191,14 @@ function FindWall({ me }: { me: NewWall }) {
         placeholder="Find a wall"
         layers={layers}
         limit={6}
+        layersAfter={DROPLETS_AFTER_MS}
         className="w-full"
         empty="No wall by that name yet."
-        onAction={(item) => router.push(item.value === me.username ? "/wall" : `/w/${item.value}`)}
+        onAction={(item) => {
+          const href = item.value === me.username ? "/wall" : `/w/${item.value}`;
+          if (href === window.location.pathname) window.dispatchEvent(new Event("wall-home"));
+          else travelTo(href, router.push);
+        }}
       />
     </div>
   );
