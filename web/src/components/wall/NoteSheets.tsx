@@ -14,7 +14,7 @@ import { FREE_DELETES, type Plan, type Side, type WallNote } from "./sample";
 const linkTo = (username: string) => (typeof window === "undefined" ? "" : `${window.location.origin}/w/${username}`);
 
 /** A note as a story image: the note, the wall's link, and Pinnly, so whoever sees it can pin one too. */
-export function ShareSheet({ note, owner, plan, photo, onClose }: { note: WallNote; owner: string; plan: Plan; photo?: string | null; onClose: () => void }) {
+export function ShareSheet({ note, owner, plan, photo, onClose, ownWall = true }: { note: WallNote; owner: string; plan: Plan; photo?: string | null; onClose: () => void; ownWall?: boolean }) {
   const [onPhoto, setOnPhoto] = useState(false);
   const [done, setDone] = useState("");
   const link = linkTo(owner);
@@ -45,12 +45,13 @@ export function ShareSheet({ note, owner, plan, photo, onClose }: { note: WallNo
             <figcaption>— {note.from ? `@${note.from}` : "Anonymous"}</figcaption>
           </figure>
           <div className="story-foot">
-            <p>Pin a note on my wall</p>
+            <p>{ownWall ? "Pin a note on my wall" : `Pin a note on @${owner}'s wall`}</p>
             <p className="story-link">pinnly.app/w/{owner}</p>
             <Logo className="story-logo" />
           </div>
         </div>
         <div className="flex flex-col gap-3">
+          {ownWall && (
           <fieldset className="share-style">
             <legend className="join-label">Background</legend>
             <label>
@@ -61,6 +62,7 @@ export function ShareSheet({ note, owner, plan, photo, onClose }: { note: WallNo
               {!plus && <span className="lock-chip">Wall+</span>}
             </label>
           </fieldset>
+          )}
           <button type="button" className="join-submit" onClick={share}>
             Share
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { NEW_WALL, type NewWall } from "../newWall";
+import { loadPhoto, NEW_WALL, type NewWall } from "../newWall";
 import type { Plan } from "./sample";
 
 /*
@@ -68,4 +68,26 @@ export function useMe(): NewWall | null | undefined {
     setMe(parsed);
   }, []);
   return me;
+}
+
+/** Your photo from sign-up, at full quality, as an object URL. */
+export function usePhoto(has: boolean | undefined): string | null {
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!has) return;
+    let url = "";
+    let live = true;
+    loadPhoto()
+      .then((blob) => {
+        if (!blob || !live) return;
+        url = URL.createObjectURL(blob);
+        setPhoto(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [has]);
+  return photo;
 }

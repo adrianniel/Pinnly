@@ -1,0 +1,443 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { useAccount, useMe, usePhoto } from "./account";
+import { Avatar } from "./Avatar";
+import { NoteCard } from "./NoteCard";
+import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
+import { MY_NOTES, OUTSIDE, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
+import { Sheet } from "./Sheet";
+import type { NoteColor } from "../heroNotes";
+import { TopBar } from "./TopBar";
+import { useCamera, type Point } from "./useCamera";
+
+/*
+ * Someone else's wall, as you visit it. Their border shows how big their
+ * wall is (Free is one square; each Wall+ extension adds another). You can
+ * pin inside it, or a little past it: a note out there still pins, but the
+ * owner only gets to read it once they extend their wall that way. That's
+ * the nudge for them to extend.
+ *
+ * Private walls show only to friends; closed walls can be read, not pinned.
+ */
+
+/** Past the space outside the border, the view goes this much further. */
+const MARGIN = 60;
+
+type Spot = "inside" | "outside" | "border" | "far" | "overlap";
+
+export function VisitWall({ username }: { username: string }) {
+  const router = useRouter();
+  const me = useMe();
+  const photo = usePhoto(me?.hasPhoto);
+  const [account, setAccount] = useAccount();
+  const wall = WALLS[username];
+
+  useEffect(() => {
+    if (me && me.username === username) router.replace("/wall");
+  }, [me, username, router]);
+
+  if (me === undefined) return <div className="mywall" />;
+  if (!wall) return <Missing username={username} />;
+
+  return (
+    <div className="mywall is-shown">
+      {me && (
+        <TopBar
+          me={me}
+          photo={photo}
+          account={account}
+          setAccount={setAccount}
+          noteCount={MY_NOTES.length}
+          requests={REQUESTS_IN.length}
+          onUpgrade={() => router.push("/wall")}
+        />
+      )}
+      <Visit key={username} wall={wall} me={me?.username ?? null} />
+    </div>
+  );
+}
+
+function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
+  const signedIn = !!me;
+  const [friendship, setFriendship] = useState<Friendship>(wall.friendship);
+  const [notes, setNotes] = useState<WallNote[]>(wall.notes);
+  const [sheet, setSheet] = useState<{ kind: "share" | "report"; note: WallNote } | { kind: "compose" } | { kind: "upgrade" } | null>(null);
+  const [draft, setDraft] = useState<Draft>({ message: "", color: "butter", anonymous: false, hint: "" });
+  const [placing, setPlacing] = useState(false);
+  const [spot, setSpot] = useState<Spot>("inside");
+  const [pinned, setPinned] = useState<"inside" | "outside" | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+
+  const box = wallBox(wall.extensions);
+  const locked = wall.private && friendship !== "friends";
+  const canPin = signedIn && !wall.closed && !locked;
+
+  /** Where a note centred on the middle of the screen would go. */
+  const check = (c: Point): Spot => {
+    const ghost = ghostRef.current;
+    if (!ghost) return "inside";
+    const r = ghost.getBoundingClientRect();
+    const w = r.width / 2;
+    const h = r.height / 2;
+    const corners = [
+      [c.x - w, c.y - h],
+      [c.x + w, c.y - h],
+      [c.x - w, c.y + h],
+      [c.x + w, c.y + h],
+    ];
+    const ins = corners.filter(([x, y]) => insideWall(wall.extensions, x, y)).length;
+    const hit = [...document.querySelectorAll(".pnote:not(.is-ghost), .visit-center > *")].some((o) => {
+      const k = o.getBoundingClientRect();
+      return r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top;
+    });
+    if (hit) return "overlap";
+    if (ins === 4) return "inside";
+    if (ins > 0) return "border";
+    const far = c.x - w < box.left - OUTSIDE || c.x + w > box.right + OUTSIDE || c.y - h < box.top - OUTSIDE || c.y + h > box.bottom + OUTSIDE;
+    return far ? "far" : "outside";
+  };
+
+  const placingRef = useRef(false);
+  useEffect(() => {
+    placingRef.current = placing;
+  }, [placing]);
+
+  const { frameRef, canvasRef, camRef, glide } = useCamera({
+    enabled: !locked,
+    // Placing, the note sits in the middle of the screen: the middle may go anywhere a note can.
+    box: () => {
+      const out = OUTSIDE + MARGIN;
+      if (!placingRef.current) return { left: box.left - out, right: box.right + out, top: box.top - out, bottom: box.bottom + out };
+      const w = window.innerWidth / 2;
+      const h = window.innerHeight / 2;
+      return { left: box.left - OUTSIDE - w, right: box.right + OUTSIDE + w, top: box.top - OUTSIDE - h, bottom: box.bottom + OUTSIDE + h };
+    },
+    onMove: (c) => placingRef.current && setSpot(check(c)),
+  });
+
+  // From "My pinned notes": ?note=… goes to that note and opens it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("note");
+    const n = id && wall.notes.find((x) => x.id === id);
+    if (!n) return;
+    const t = window.setTimeout(() => glide({ x: n.x, y: n.y }, () => document.querySelector<HTMLElement>(`[data-note="${n.id}"]`)?.focus(), 700), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const startPlacing = () => {
+    setSheet(null);
+    setPinned(null);
+    setPlacing(true);
+    placingRef.current = true;
+    window.setTimeout(() => setSpot(check(camRef.current)), 30);
+  };
+
+  const pin = () => {
+    const c = camRef.current;
+    const s = check(c);
+    if (s !== "inside" && s !== "outside") return setSpot(s);
+    const note: WallNote = {
+      id: `mine-${Date.now()}`,
+      message: draft.message.trim(),
+      from: draft.anonymous ? null : me,
+      hint: draft.anonymous && draft.hint.trim() ? draft.hint.trim() : undefined,
+      color: draft.color,
+      x: Math.round(c.x),
+      y: Math.round(c.y),
+      tilt: Math.round((Math.random() * 5 - 2.5) * 10) / 10,
+      mine: true,
+      ago: 0,
+    };
+    setNotes((list) => [...list, note]);
+    setPlacing(false);
+    placingRef.current = false;
+    setPinned(s);
+    setDraft({ message: "", color: "butter", anonymous: false, hint: "" });
+    // The view stays where you pinned it, if it can.
+    glide(c, undefined, 300);
+  };
+
+  if (locked) {
+    return (
+      <div className="mywall-frame grid place-items-center p-6">
+        <div className="join-card max-w-sm text-center">
+          <div className="flex justify-center">
+            <Avatar person={wall} size={84} />
+          </div>
+          <h1 className="mt-3 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+          <p className="text-ink-soft">@{wall.username}</p>
+          <p className="mt-4">
+            <b>This wall is for friends.</b> Only @{wall.username}&apos;s friends can see it and pin notes on it.
+          </p>
+          <div className="mt-5 flex justify-center">
+            <FriendButton state={friendship} onChange={setFriendship} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isOutside = (n: WallNote) => !insideWall(wall.extensions, n.x, n.y);
+
+  return (
+    <>
+      <div ref={frameRef} className={`mywall-frame ${placing ? "is-placing" : ""}`}>
+        <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
+          <Border wall={wall} />
+          {placing && (
+            <div
+              className="visit-outside"
+              style={{ left: box.left - OUTSIDE, top: box.top - OUTSIDE, width: box.right - box.left + OUTSIDE * 2, height: box.bottom - box.top + OUTSIDE * 2 }}
+              aria-hidden
+            >
+              <span>Past the border: pinned, but @{wall.username} reads it once they extend</span>
+            </div>
+          )}
+
+          {notes.map((n) => {
+            const out = isOutside(n);
+            return (
+              <NoteCard
+                key={n.id}
+                note={n}
+                viewer="visitor"
+                plan={wall.plan}
+                owner={wall.username}
+                waiting={out}
+                sealed={out && !n.mine}
+                onShare={(note) => setSheet({ kind: "share", note })}
+                onReport={(note) => setSheet({ kind: "report", note })}
+              />
+            );
+          })}
+
+          <div className="visit-center">
+            <figure className="mywall-photo">
+              <div className="mywall-photo-img" style={{ background: wall.tint, color: "var(--color-ink)" }}>
+                <span aria-hidden>{wall.name.charAt(0)}</span>
+              </div>
+              <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
+            </figure>
+            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+            {wall.bio && <p className="mywall-bio">{wall.bio}</p>}
+            {signedIn && (
+              <div className="mt-3">
+                <FriendButton state={friendship} onChange={setFriendship} />
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Placing: the note sits in the middle of the screen; move the wall under it. */}
+      {placing && (
+        <>
+          <div className="visit-ghost-wrap" aria-hidden>
+            <div ref={ghostRef} className={`pnote wall-note wall-note-${draft.color} is-ghost is-${spot}`} style={{ "--tilt": "-1deg" } as CSSProperties}>
+              <blockquote>{draft.message}</blockquote>
+              <figcaption>— {draft.anonymous ? "Anonymous" : "You"}</figcaption>
+            </div>
+          </div>
+          <div className="placebar no-drag" role="status">
+            <p className={`placebar-spot is-${spot}`}>{SPOT_TEXT[spot](wall.username)}</p>
+            <div className="flex items-center gap-3">
+              <button type="button" className="join-link" onClick={() => {
+                setPlacing(false);
+                placingRef.current = false;
+                setSheet({ kind: "compose" });
+              }}>
+                Back
+              </button>
+              <button type="button" className="join-submit" disabled={spot !== "inside" && spot !== "outside"} onClick={pin}>
+                Pin it here
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {!placing && (
+        <div className="visit-cta no-drag">
+          {pinned && (
+            <p className="join-note visit-pinned" role="status">
+              {pinned === "inside"
+                ? `Pinned! @${wall.username} will see it on their wall.`
+                : `Pinned past the border! It waits there, and @${wall.username} gets a nudge to extend their wall and read it.`}
+            </p>
+          )}
+          {wall.closed ? (
+            <p className="editbar is-quiet is-static">@{wall.username} closed their wall to new notes. You can still read it.</p>
+          ) : signedIn ? (
+            <button type="button" className="join-submit visit-pin" onClick={() => setSheet({ kind: "compose" })}>
+              Pin a note
+            </button>
+          ) : (
+            <Link href="/#join" className="join-submit visit-pin">
+              Make a wall to pin a note
+            </Link>
+          )}
+        </div>
+      )}
+
+      {sheet?.kind === "compose" && canPin && (
+        <Compose wall={wall} draft={draft} setDraft={setDraft} onNext={startPlacing} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={wall.plan} ownWall={false} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "report" && <ReportSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === "upgrade" && <UpgradeSheet waiting={{}} onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+const SPOT_TEXT: Record<Spot, (u: string) => string> = {
+  inside: (u) => `On @${u}'s wall. Move the wall to choose a spot.`,
+  outside: (u) => `Past @${u}'s border: it pins, and they read it once they extend this way.`,
+  border: () => "It's on the border. Move it in, or out past it.",
+  far: () => "Too far out. Move it closer to the border.",
+  overlap: () => "Something's already there. Notes can't overlap.",
+};
+
+/** Their wall's border: each square dashed, with no line where two squares meet. */
+function Border({ wall }: { wall: OwnedWall }) {
+  const sq = squares(wall.extensions);
+  const has = (gx: number, gy: number) => sq.some((s) => s.gx === gx && s.gy === gy);
+  return (
+    <>
+      {sq.map(({ gx, gy }, i) => (
+        <div
+          key={`${gx},${gy}`}
+          className="visit-edge"
+          style={{
+            left: gx * WALL - WALL / 2,
+            top: gy * WALL - WALL / 2,
+            borderTopStyle: has(gx, gy - 1) ? "none" : undefined,
+            borderBottomStyle: has(gx, gy + 1) ? "none" : undefined,
+            borderLeftStyle: has(gx - 1, gy) ? "none" : undefined,
+            borderRightStyle: has(gx + 1, gy) ? "none" : undefined,
+          }}
+          aria-hidden
+        >
+          {i === 0 && (
+            <span className="mywall-edge-tag">
+              {wall.plan === "plus" ? `Wall+ · ${sq.length} × 1,200 × 1,200 px` : "Free wall · 1,200 × 1,200 px"}
+            </span>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function FriendButton({ state, onChange }: { state: Friendship; onChange: (s: Friendship) => void }) {
+  if (state === "friends")
+    return (
+      <span className="pill is-quiet" aria-label="You're friends">
+        ✓ Friends
+      </span>
+    );
+  if (state === "sent")
+    return (
+      <button type="button" className="pill is-quiet" onClick={() => onChange("none")}>
+        Requested · cancel
+      </button>
+    );
+  if (state === "incoming")
+    return (
+      <button type="button" className="pill is-ember" onClick={() => onChange("friends")}>
+        Accept friend request
+      </button>
+    );
+  return (
+    <button type="button" className="pill" onClick={() => onChange("sent")}>
+      + Add friend
+    </button>
+  );
+}
+
+type Draft = { message: string; color: NoteColor; anonymous: boolean; hint: string };
+const COLORS: NoteColor[] = ["butter", "paper", "kraft", "ink"];
+
+/** Writing the note: words, paper, anonymous or not. Then you choose where it goes. */
+function Compose({ wall, draft, setDraft, onNext, onClose }: { wall: OwnedWall; draft: Draft; setDraft: (d: Draft) => void; onNext: () => void; onClose: () => void }) {
+  const set = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
+  const ok = draft.message.trim().length >= 2;
+  return (
+    <Sheet title={`Pin a note for @${wall.username}`} onClose={onClose} wide>
+      <p className="join-label">For @{wall.username}</p>
+      <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Pin a note</h2>
+      <div className="compose mt-4">
+        <div className={`compose-paper wall-note-${draft.color}`}>
+          <textarea
+            value={draft.message}
+            maxLength={200}
+            rows={5}
+            autoFocus
+            placeholder={`Say something nice to ${wall.name.split(" ")[0]}…`}
+            onChange={(e) => set({ message: e.target.value })}
+            aria-label="Your note"
+          />
+          <span className="compose-count">{draft.message.length}/200</span>
+        </div>
+        <div className="flex flex-col gap-4">
+          <div>
+            <p className="join-label">Paper</p>
+            <div className="compose-colors mt-2" role="radiogroup" aria-label="Paper colour">
+              {COLORS.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={draft.color === c} aria-label={c} className={`wall-note-${c}`} onClick={() => set({ color: c })} />
+              ))}
+            </div>
+          </div>
+          <label className="menu-toggle">
+            <input type="checkbox" checked={draft.anonymous} onChange={(e) => set({ anonymous: e.target.checked })} />
+            <span>
+              <b>Pin anonymously</b>
+              <small>Your name stays hidden. @{wall.username} can still pay to reveal who pinned it.</small>
+            </span>
+          </label>
+          {draft.anonymous && (
+            <label className="join-field">
+              <span className="join-label">Leave a hint? (optional)</span>
+              <span className="join-input">
+                <input value={draft.hint} maxLength={60} placeholder="we met at the org fair" onChange={(e) => set({ hint: e.target.value })} />
+              </span>
+              <span className="join-hint">Wall+ owners can see your hint.</span>
+            </label>
+          )}
+          {wall.plan === "plus" && (
+            <label className="join-field">
+              <span className="join-label">Topic</span>
+              <select className="compose-topic">
+                <option>Just because</option>
+                <option>Thank you</option>
+                <option>Memories</option>
+                <option>Happy birthday</option>
+              </select>
+            </label>
+          )}
+          <button type="button" className="join-submit self-start" disabled={!ok} onClick={onNext}>
+            Choose a spot →
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+function Missing({ username }: { username: string }) {
+  return (
+    <div className="mywall grid place-items-center p-6">
+      <div className="join-card max-w-sm text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight">No wall called @{username}</h1>
+        <p className="mt-2 text-ink-soft">Check the spelling, or find them by name.</p>
+        <Link href="/wall" className="join-submit mt-5 inline-block">
+          Back to my wall
+        </Link>
+      </div>
+    </div>
+  );
+}

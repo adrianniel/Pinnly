@@ -3142,3 +3142,276 @@ fieldset.menu-card legend {
 .side-pick .is-left {
   grid-area: left;
 }
+
+/* ───────────── Visiting someone's wall (VisitWall) ───────────── */
+
+.visit-edge {
+  position: absolute;
+  width: 1200px;
+  height: 1200px;
+  border: 2px dashed rgb(169 68 26 / 0.45);
+  pointer-events: none;
+}
+
+/* While you place a note: the space past the border where it can still go. */
+.visit-outside {
+  position: absolute;
+  border: 1.5px dashed rgb(22 19 15 / 0.2);
+  border-radius: 24px;
+  background: rgb(169 68 26 / 0.035);
+  pointer-events: none;
+  animation: fade-in 0.3s ease-out;
+}
+
+.visit-outside > span {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #fbf8f1;
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.visit-center {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -55%);
+  text-align: center;
+}
+
+.visit-center .mywall-photo {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+
+.visit-center .mywall-bio {
+  opacity: 1;
+}
+
+.mywall-frame.is-placing {
+  cursor: move;
+}
+
+/* The note you're placing, fixed in the middle of the screen. */
+.visit-ghost-wrap {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 15;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.pnote.is-ghost {
+  left: 0;
+  top: 0;
+  min-height: 110px;
+  outline: 2.5px solid var(--color-ember);
+  outline-offset: 5px;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 26px 40px -16px rgb(22 19 15 / 0.6);
+  transition: outline-color 0.15s;
+}
+
+.pnote.is-ghost.is-inside {
+  outline-color: #3f7a4f;
+}
+
+.pnote.is-ghost.is-outside {
+  outline-color: var(--color-ember);
+  outline-style: dashed;
+}
+
+.pnote.is-ghost.is-border,
+.pnote.is-ghost.is-far,
+.pnote.is-ghost.is-overlap {
+  outline-color: #8f2b12;
+  opacity: 0.75;
+}
+
+.placebar,
+.visit-cta {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  translate: -50% 0;
+}
+
+.placebar {
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: #fbf8f1;
+  box-shadow: 0 16px 30px -16px rgb(22 19 15 / 0.6);
+}
+
+.placebar .join-submit {
+  margin: 0;
+}
+
+.placebar-spot {
+  max-width: 340px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.placebar-spot.is-inside {
+  color: #3f7a4f;
+}
+
+.placebar-spot.is-outside {
+  color: var(--color-ember);
+}
+
+.placebar-spot.is-border,
+.placebar-spot.is-far,
+.placebar-spot.is-overlap {
+  color: #8f2b12;
+}
+
+.join-submit:disabled {
+  opacity: 0.45;
+  transform: none;
+  cursor: default;
+}
+
+.visit-pin {
+  display: inline-block;
+  padding: 13px 34px;
+  font-size: 18px;
+}
+
+.visit-pinned {
+  max-width: 340px;
+  box-shadow: 0 10px 22px -14px rgb(22 19 15 / 0.5);
+}
+
+.editbar.is-static {
+  position: static;
+  translate: none;
+  padding: 10px 18px;
+  text-align: center;
+}
+
+/* Writing the note. */
+.compose {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 22px;
+}
+
+@media (max-width: 560px) {
+  .compose {
+    grid-template-columns: 1fr;
+  }
+}
+
+.compose-paper {
+  position: relative;
+  padding: 30px 16px 26px;
+  background: var(--paper, #fbf8f1);
+  box-shadow: 0 10px 22px -12px rgb(22 19 15 / 0.5);
+  rotate: -1.2deg;
+}
+
+.compose-paper::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+}
+
+.compose-paper textarea {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.45;
+  outline: none;
+  resize: none;
+}
+
+.compose-paper textarea::placeholder {
+  color: currentColor;
+  opacity: 0.45;
+}
+
+.compose-paper.wall-note-ink {
+  color: var(--color-cream);
+}
+
+.compose-count {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  opacity: 0.55;
+}
+
+.compose-colors {
+  display: flex;
+  gap: 10px;
+}
+
+.compose-colors button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow:
+    inset 0 0 0 1px rgb(22 19 15 / 0.15),
+    0 4px 8px -4px rgb(22 19 15 / 0.4);
+  cursor: pointer;
+}
+
+.compose-colors button[aria-checked="true"] {
+  box-shadow:
+    0 0 0 2px var(--color-cream),
+    0 0 0 4px var(--color-ember);
+}
+
+.compose-topic {
+  padding: 6px 4px;
+  border-bottom: 1.5px dashed rgb(22 19 15 / 0.35);
+  background: transparent;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+@media (max-width: 639px) {
+  /* On a phone the results take the screen's width, not the box's. */
+  .find-list {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+  }
+}
