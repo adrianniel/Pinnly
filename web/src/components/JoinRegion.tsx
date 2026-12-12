@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { NEW_WALL, type NewWall } from "./newWall";
 import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
@@ -25,7 +25,7 @@ type Step = "start" | "verify" | "setup" | "terms" | "forgot" | "reset";
 const PAKO_LINES: Partial<Record<Step, string>> = {
   verify: "Check your inbox. Your code is on its way!",
   setup: "Now the fun part: make it yours.",
-  terms: "One quick read before your wall goes up. I kept it short!",
+  terms: "One quick read before your wall goes up. Scroll to the end and I'll unlock the boxes!",
   forgot: "Happens to everyone. I forget where I hide my seeds.",
   reset: "Pick one you'll remember this time.",
 };
@@ -73,6 +73,16 @@ export function JoinRegion() {
         Get your wall
       </h2>
 
+      {step === "terms" ? (
+        <TermsStep
+          onBack={() => go("setup")}
+          onAgree={() => {
+            // No accounts yet: the new wall lives in this tab until there are.
+            if (wall) sessionStorage.setItem(NEW_WALL, JSON.stringify(wall));
+            router.push("/wall");
+          }}
+        />
+      ) : (
       <div className="join-card" data-spot="join-card" data-say="It only takes a minute.">
         {step === "start" && (
           <div className="join-tabs" role="tablist" aria-label="Create an account or log in">
@@ -171,32 +181,6 @@ export function JoinRegion() {
             </form>
           )}
 
-          {step === "terms" && (
-            <form
-              className="join-form"
-              onSubmit={(e) => {
-                stop(e);
-                // No accounts yet: the new wall lives in this tab until there are.
-                if (wall) sessionStorage.setItem(NEW_WALL, JSON.stringify(wall));
-                router.push("/wall");
-              }}
-            >
-              <StepHead n={4} title="Terms & privacy" />
-              <Terms />
-              <Check name="agree">
-                I&apos;ve read and agree to the Terms of Service and Privacy Policy.
-              </Check>
-              <Check name="age">I&apos;m 13 or older (under 18, with a parent&apos;s or guardian&apos;s okay).</Check>
-              <button type="submit" className="join-submit">
-                Agree &amp; create my wall
-              </button>
-              <button type="button" className="join-link" onClick={() => go("setup")}>
-                ← Back
-              </button>
-              {done && <Soon />}
-            </form>
-          )}
-
           {step === "start" && mode === "login" && (
             <form
               className="join-form"
@@ -266,6 +250,111 @@ export function JoinRegion() {
           )}
         </div>
       </div>
+      )}
+    </div>
+  );
+}
+
+/** The parts of the terms, in order; the progress card ticks each off as you reach it. */
+const PARTS = ["Terms of Service", "Privacy Policy"] as const;
+
+/*
+ * Step 4: two notes side by side. The left one is the terms and privacy
+ * notice, with room to read; the right one follows along as you scroll it,
+ * and only once you've reached the end can you tick the boxes and agree.
+ * On a phone the two stack, the reading on top.
+ */
+function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => void }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [read, setRead] = useState(0);
+  const [reached, setReached] = useState(0);
+  const done = read >= 1;
+
+  const track = () => {
+    const box = boxRef.current;
+    if (!box) return;
+    const room = box.scrollHeight - box.clientHeight;
+    const k = room <= 4 ? 1 : Math.min(1, box.scrollTop / (room - 4));
+    // Progress only goes up: scrolling back to re-read doesn't take it away.
+    setRead((r) => Math.max(r, k));
+    const bottom = box.scrollTop + box.clientHeight;
+    const heads = [...box.querySelectorAll("h4")];
+    const n = heads.filter((h, i) => {
+      // A part counts as read once the next one (or the end) is in view.
+      const next = heads[i + 1];
+      return next ? next.offsetTop - box.offsetTop <= bottom - 20 : k >= 1;
+    }).length;
+    setReached((r) => Math.max(r, n));
+  };
+
+  // A screen tall enough to show it all at once has nothing to scroll.
+  useEffect(() => {
+    const t = window.setTimeout(track, 60);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!done) return;
+    pakoSay("All read! Now tick the boxes.");
+    // On a phone the boxes may be below the screen: bring them into view.
+    window.dispatchEvent(new CustomEvent("wall-refit", { detail: { show: document.querySelector(".join-progress") } }));
+  }, [done]);
+
+  return (
+    <div className="join-pair">
+      <div className="join-card join-terms" data-spot="join-card" data-say="Take your time.">
+        <StepHead n={4} title="Terms & privacy" />
+        <Terms boxRef={boxRef} onScroll={track} />
+      </div>
+
+      <form
+        className="join-card join-form join-progress"
+        data-spot="join-progress"
+        data-say={done ? "Tick, tick, and you're in!" : "Keep scrolling!"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onAgree();
+        }}
+      >
+        <div>
+          <p className="join-label">Your reading</p>
+          <p className="join-pct font-display" aria-live="polite">
+            {Math.round(read * 100)}%
+          </p>
+        </div>
+        <div
+          className="join-thread"
+          role="progressbar"
+          aria-label="How much of the terms you've read"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(read * 100)}
+        >
+          <span style={{ width: `${read * 100}%` }} />
+          <i style={{ left: `${read * 100}%` }} aria-hidden />
+        </div>
+        <ul className="join-parts">
+          {PARTS.map((part, i) => (
+            <li key={part} className={reached > i ? "is-read" : ""}>
+              <span aria-hidden>{reached > i ? "✓" : i + 1}</span>
+              {part}
+            </li>
+          ))}
+        </ul>
+        <p className={`join-hint ${done ? "" : "is-locked"}`}>
+          {done ? "Thanks for reading! Tick both to finish." : "Read to the end to unlock the boxes."}
+        </p>
+        <fieldset disabled={!done} className="join-form">
+          <Check name="agree">I&apos;ve read and agree to the Terms of Service and Privacy Policy.</Check>
+          <Check name="age">I&apos;m 13 or older (under 18, with a parent&apos;s or guardian&apos;s okay).</Check>
+          <button type="submit" className="join-submit">
+            Agree &amp; create my wall
+          </button>
+        </fieldset>
+        <button type="button" className="join-link" onClick={onBack}>
+          ← Back
+        </button>
+      </form>
     </div>
   );
 }
@@ -462,14 +551,11 @@ function Check({ name, children }: { name: string; children: ReactNode }) {
  * The terms and privacy notice, short and plain. A first draft for Pinnly,
  * not legal advice: have it checked before accounts open.
  */
-function Terms() {
+function Terms({ boxRef, onScroll }: { boxRef: React.RefObject<HTMLDivElement | null>; onScroll: () => void }) {
   return (
-    <div className="join-scroll" tabIndex={0} aria-label="Terms of Service and Privacy Policy">
+    <div ref={boxRef} onScroll={onScroll} className="join-scroll" tabIndex={0} aria-label="Terms of Service and Privacy Policy">
       <h4>Terms of Service</h4>
       <ol>
-        <li>
-          <b>Who can join.</b> You need to be 13 or older. Under 18, join with a parent&apos;s or guardian&apos;s okay.
-        </li>
         <li>
           <b>Be kind.</b> No bullying, threats, hate, sexual content, or sharing someone&apos;s private info. Anonymous
           notes follow the same rules.
@@ -479,11 +565,15 @@ function Terms() {
           We may remove notes or accounts that break these rules.
         </li>
         <li>
-          <b>Anonymous isn&apos;t invisible.</b> We keep who sent each note, to handle reports and when the law requires
-          it. The wall&apos;s owner only ever sees the hint a sender chooses to leave.
+          <b>Anonymous isn&apos;t forever.</b> We keep who pinned each note, to handle reports and when the law requires
+          it. A wall&apos;s owner sees the hint you leave, and can pay to reveal who pinned a note: your username, and a
+          way to visit your wall and add you as a friend. Only pin what you&apos;d stand behind.
         </li>
         <li>
-          <b>Wall+.</b> A one-time ₱59 per wall extension, not a subscription.
+          <b>Friends.</b> You can add people as friends, and they can add you. Either of you can unfriend at any time.
+        </li>
+        <li>
+          <b>Paying.</b> Wall+ is a one-time ₱59 per wall extension, not a subscription. Reveal is ₱99 per note.
         </li>
         <li>
           <b>Changes.</b> If these terms change, we&apos;ll tell you here before they take effect.
@@ -499,7 +589,9 @@ function Terms() {
           <b>Why.</b> To run your wall, sign you in, and keep Pinnly safe. We don&apos;t sell your data.
         </li>
         <li>
-          <b>Who sees what.</b> Your wall and its notes can be seen by anyone with its link. Your email is never shown.
+          <b>Who sees what.</b> Your wall, photo and its notes can be seen by anyone with its link, and your friends
+          list by your friends. If you pin anonymously, a wall&apos;s owner who pays to reveal that note sees your
+          username. Your email is never shown.
         </li>
         <li>
           <b>Your rights.</b> Under the Philippine Data Privacy Act of 2012, you can see, correct, or delete your data.

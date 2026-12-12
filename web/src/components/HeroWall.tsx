@@ -1100,14 +1100,24 @@ export function HeroWall() {
   }, [narrow]);
 
   // A section that changes size (the sign-up note, step to step): ease the
-  // view to fit it again.
+  // view to fit it again. Given an element (detail.show), ease just far
+  // enough that all of it is on screen instead.
   useEffect(() => {
     let raf = 0;
-    const refit = () => {
+    const refit = (e: Event) => {
       cancelAnimationFrame(raf);
       if (glideRef.current || dragRef.current) return;
       const from = { ...camRef.current };
-      const to = spotRef.current(hereRef.current);
+      let to = spotRef.current(hereRef.current);
+      const show = (e as CustomEvent<{ show?: Element } | null>).detail?.show;
+      if (show) {
+        const r = show.getBoundingClientRect();
+        const below = r.bottom - (window.innerHeight - 16);
+        if (below <= 0) return;
+        // Its size on screen over its own size is the wall's zoom.
+        const z = show instanceof HTMLElement && show.offsetHeight ? r.height / show.offsetHeight : 1;
+        to = { x: from.x, y: from.y + below / z };
+      }
       const t0 = performance.now();
       const step = (now: number) => {
         const k = Math.min(1, (now - t0) / 450);
@@ -1475,7 +1485,8 @@ export function HeroWall() {
     if (spot) visitRef.current(spot);
   };
 
-  const frameStyle = { backgroundSize: `${grid}px ${grid}px` } as CSSProperties;
+  // --zoom lets wall pieces size themselves to the screen in wall px.
+  const frameStyle = { backgroundSize: `${grid}px ${grid}px`, "--zoom": zoom } as CSSProperties;
   const regionAt = (id: Section, width: number) => {
     const p = spotOf(id);
     return { left: p.x, top: p.y, width } as CSSProperties;

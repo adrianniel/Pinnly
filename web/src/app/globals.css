@@ -892,6 +892,7 @@
 /* The terms: a short read that scrolls inside the note. */
 .join-scroll {
   max-height: 140px;
+  scroll-behavior: smooth;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.75rem 0.9rem;
@@ -930,6 +931,142 @@
 
 .join-scroll b {
   color: var(--color-ink);
+}
+
+/* Step 4: two notes side by side, wider than the one sign-up note. */
+.join-pair {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  align-items: start;
+  gap: 2rem;
+  width: 820px;
+  margin-inline: calc((100% - 820px) / 2);
+}
+
+.join-terms {
+  transform: rotate(-0.6deg);
+}
+
+.join-terms .join-scroll {
+  /* The screen's height, less the nav, title and the note's own head, in wall px. */
+  max-height: clamp(220px, calc(100svh / var(--zoom, 1) - 330px), 440px);
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+}
+
+.join-progress {
+  transform: rotate(0.8deg);
+  background: #fdf3c4; /* a sticky note */
+}
+
+.join-progress fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.join-progress fieldset:disabled .join-check {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.join-progress fieldset:disabled .join-submit {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.join-pct {
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The read-progress: a thread that fills, with a pin riding its end. */
+.join-thread {
+  position: relative;
+  height: 6px;
+  margin: 0.35rem 7px;
+  border-radius: 999px;
+  background: rgb(22 19 15 / 0.12);
+}
+
+.join-thread span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--color-ember);
+  transition: width 0.2s ease-out;
+}
+
+.join-thread i {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+  box-shadow: 0 2px 2px rgb(22 19 15 / 0.35);
+  transition: left 0.2s ease-out;
+}
+
+.join-parts {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.join-parts li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-ink-soft);
+}
+
+.join-parts li span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid rgb(22 19 15 / 0.3);
+  border-radius: 50%;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.join-parts li.is-read {
+  color: var(--color-ink);
+}
+
+.join-parts li.is-read span {
+  border-color: var(--color-ember);
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.join-hint.is-locked {
+  color: var(--color-ink-soft);
+}
+
+/* On a phone the two notes stack: the reading first, then the progress. */
+@media (max-width: 639px) {
+  .join-pair {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .join-terms .join-scroll {
+    max-height: calc(34svh / var(--zoom, 1));
+  }
+
+  .join-pct {
+    font-size: 2rem;
+  }
 }
 
 .join-check {
