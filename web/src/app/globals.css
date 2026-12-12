@@ -2086,71 +2086,15 @@
 }
 
 /* An author who signed with their account: their name opens who they are. */
-/* An author who signed with their account: an ember chip with an arrow, so it reads as clickable.
-   The caption is faded; with a chip in it, only the dash and the date are, so the chip shows in full. */
-.pnote figcaption:has(.pnote-by) {
-  opacity: 1;
-}
-
-.pnote figcaption:has(.pnote-by) > span {
-  color: color-mix(in srgb, currentColor 60%, transparent);
-}
-
-.pnote figcaption:has(.pnote-by) > time {
-  opacity: 0.6;
-}
-
-/* An author who signed with their account: an ember chip with an arrow, so it reads as clickable. */
+/* An author who signed with their account: written like "Anonymous", but underlined. */
 .pnote-by {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: -2px;
-  padding: 1px 6px 1px 5px;
-  border-radius: 999px;
-  background: rgb(169 68 26 / 0.1);
-  box-shadow: inset 0 0 0 1px rgb(169 68 26 / 0.22);
-  color: var(--color-ember);
   font: inherit;
-  font-weight: 600;
   letter-spacing: inherit;
   text-transform: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
   cursor: pointer;
-  transition:
-    background-color 0.18s,
-    color 0.18s,
-    translate 0.18s;
-}
-
-.pnote-by svg {
-  transition: translate 0.18s;
-}
-
-.pnote-by:hover,
-.pnote-by:focus-visible,
-.pnote-by[aria-expanded="true"] {
-  background: var(--color-ember);
-  color: var(--color-on-ember, #f7f1e6);
-  translate: 0 -1px;
-}
-
-.pnote-by:hover svg,
-.pnote-by[aria-expanded="true"] svg {
-  translate: 1px -1px;
-}
-
-/* On a dark note, a cream chip instead. */
-.wall-note-ink .pnote-by {
-  background: rgb(247 241 230 / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(247 241 230 / 0.3);
-  color: #f2c9a8;
-}
-
-.wall-note-ink .pnote-by:hover,
-.wall-note-ink .pnote-by:focus-visible,
-.wall-note-ink .pnote-by[aria-expanded="true"] {
-  background: var(--color-cream);
-  color: var(--color-ink);
 }
 
 .pnote-author {

@@ -71,12 +71,9 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
         {author ? (
           <span>
             —{" "}
-            {/* Signed with an account: a chip with an arrow, so it reads as a link to them. */}
+            {/* Signed with an account: underlined, and a tap shows who they are. */}
             <button type="button" className="pnote-by" aria-expanded={open} aria-label={`${by}: view wall or add friend`} onClick={() => setOpen((o) => !o)}>
               {by}
-              <svg viewBox="0 0 10 10" width="7" height="7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-                <path d="M3 7l4-4M3.5 3H7v3.5" />
-              </svg>
             </button>
           </span>
         ) : (
