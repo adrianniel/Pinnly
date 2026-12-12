@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { BackHome } from "./BackHome";
 import { StringBoard } from "./StringBoard";
 
 /*
@@ -41,6 +42,7 @@ export function HowItWorks() {
         <h2 id="how-title" tabIndex={-1} data-spot="how-title" data-say="This is how it works!" className="tape-label font-display text-4xl font-bold tracking-tight">
           How it works
         </h2>
+        <BackHome />
 
         <StringBoard className="steps-board" tilts={STEPS.map((s) => s.tilt)} pinY={15}>
           <ol className="relative grid grid-cols-3 gap-10">

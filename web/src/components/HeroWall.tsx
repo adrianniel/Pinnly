@@ -13,6 +13,7 @@ import { NOTES, PHOTO_LINES } from "./heroNotes";
 import { ANNOYED, FURIOUS, GRABBED, INTRODUCTIONS, RELEASED, STRUGGLE, pick } from "./pakoLines";
 import { AboutRegion, PricingRegion } from "./WallRegions";
 import { JoinRegion } from "./JoinRegion";
+import { WALL_HOME } from "./BackHome";
 
 /*
  * The whole site is one wall. Home is the middle: Pako's photo with friends'
@@ -1144,9 +1145,13 @@ export function HeroWall() {
       const hash = window.location.hash.slice(1);
       goRef.current(isSection(hash) ? hash : "home", false);
     };
+    // A section's Back button: home, as if the logo were clicked.
+    const back = () => goRef.current("home");
     window.addEventListener("hashchange", follow);
+    window.addEventListener(WALL_HOME, back);
     return () => {
       window.removeEventListener("hashchange", follow);
+      window.removeEventListener(WALL_HOME, back);
     };
   }, []);
 

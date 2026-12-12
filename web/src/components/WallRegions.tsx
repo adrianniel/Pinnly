@@ -4,6 +4,7 @@
  * works. Pako has a word about each.
  */
 
+import { BackHome } from "./BackHome";
 import { StringBoard } from "./StringBoard";
 
 type Plan = {
@@ -75,6 +76,7 @@ export function PricingRegion() {
       <h2 id="pricing-title" tabIndex={-1} data-spot="pricing-title" data-say="Pricing! The easy part." className="tape-label font-display text-4xl font-bold tracking-tight">
         Pricing
       </h2>
+      <BackHome />
       <StringBoard className="w-full" tilts={PLANS.map((p) => p.tilt)} pinY={16.5}>
       <ul className="relative grid w-full grid-cols-3 items-start gap-10">
         {PLANS.map((plan, i) => (
@@ -149,6 +151,7 @@ export function AboutRegion() {
       <h2 id="about-title" tabIndex={-1} data-spot="about-title" data-say="A little about us." className="tape-label font-display text-4xl font-bold tracking-tight">
         About
       </h2>
+      <BackHome />
       <StringBoard className="w-full" tilts={ABOUT.map((c) => c.tilt)} pinY={16.5}>
       <ul className="relative grid w-full grid-cols-3 items-start gap-10">
         {ABOUT.map((card, i) => (
