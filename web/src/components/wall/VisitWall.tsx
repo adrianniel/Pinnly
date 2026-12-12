@@ -298,8 +298,6 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             squares: squares(wall.extensions),
             name: wall.name,
             username: wall.username,
-            plus: wall.plan === "plus",
-            noteCount: only ? (topicCounts[only] ?? 0) : notes.length,
             topic: only,
           })
         }

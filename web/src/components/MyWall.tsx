@@ -635,8 +635,6 @@ export function MyWall() {
             squares: [{ gx: 0, gy: 0 }],
             name: wall.name,
             username: wall.username,
-            plus,
-            noteCount: only ? (topicCounts[only] ?? 0) : notes.length,
             topic: only,
           })
         }

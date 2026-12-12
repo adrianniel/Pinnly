@@ -4,8 +4,8 @@ import { download } from "./storyImage";
  * A snapshot of a whole wall, to share how it's going: 1080 × 1350, laid out
  * like a page of the site. The Pinnly wordmark (Pako's P, beak and tail) and a
  * date stamp on top; whose wall it is on a taped strip; the wall itself on a
- * sheet of paper taped to the board, every note where it's pinned; three
- * sticky notes with the counts; and the link, as an ember pill.
+ * sheet of paper taped to the board, every note where it's pinned; and an
+ * invitation to make your own wall, as an ember pill.
  * The wall is drawn from what's on screen: each note measured where it sits,
  * at its own size, colours and words.
  */
@@ -15,7 +15,7 @@ const H = 1350;
 const WALL = 1200;
 
 /** The sheet the wall is drawn on. */
-const SHEET = { x: 64, y: 290, w: W - 128, h: 740 };
+const SHEET = { x: 64, y: 290, w: W - 128, h: 830 };
 
 type Info = {
   /** The wall's canvas, its origin the middle of the photo. */
@@ -24,9 +24,7 @@ type Info = {
   squares: { gx: number; gy: number }[];
   name: string;
   username: string;
-  plus: boolean;
-  noteCount: number;
-  /** A topic being looked at, if any; noteCount is then its notes. */
+  /** A topic being looked at, if any. */
   topic?: string | null;
 };
 
@@ -101,7 +99,7 @@ function logo(g: CanvasRenderingContext2D, x: number, y: number, size: number, f
   return width;
 }
 
-export async function snapshotWall({ canvas, zoom, squares, name, username, plus, noteCount, topic }: Info) {
+export async function snapshotWall({ canvas, zoom, squares, name, username, topic }: Info) {
   await document.fonts.ready;
   const origin = canvas.getBoundingClientRect();
   /** Where an element's middle is, in wall px. */
@@ -120,7 +118,6 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
   const onEmber = v("--color-on-ember", "#f7f1e6");
   const display = css(document.querySelector(".mywall-handle") ?? document.body).fontFamily;
   const mono = css(document.querySelector(".mywall-edge-tag") ?? document.body).fontFamily;
-  const sans = css(document.body).fontFamily;
 
   const c = document.createElement("canvas");
   c.width = W;
@@ -219,7 +216,7 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
   g.fillStyle = soft;
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
-  g.fillText(`@${username.toUpperCase()}${plus ? " · WALL+" : " · FREE WALL"}${topic ? ` · ${topic.toUpperCase()}` : ""}`, W / 2, 272);
+  g.fillText(`@${username.toUpperCase()}${topic ? ` · ${topic.toUpperCase()}` : ""}`, W / 2, 272);
   g.letterSpacing = "0px";
 
   // The sheet, taped to the board, with the wall on it.
@@ -330,10 +327,7 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
   }
 
   // Every note showing, where it is.
-  let anon = 0;
-  let shown = 0;
   for (const note of canvas.querySelectorAll<HTMLElement>(".pnote:not(.is-ghost):not(.is-away)")) {
-    shown++;
     const m = mid(note);
     const w = note.offsetWidth;
     const h = note.offsetHeight;
@@ -361,7 +355,6 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
       y += lh;
     }
     const by = note.querySelector("figcaption > span")?.textContent ?? "";
-    if (/anonymous/i.test(by)) anon++;
     g.globalAlpha = 0.6;
     g.font = `500 9.5px ${mono}`;
     g.textBaseline = "bottom";
@@ -376,79 +369,32 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, plus
   tape(SHEET.x + 26, SHEET.y + 6, 110, 34, -34);
   tape(SHEET.x + SHEET.w - 26, SHEET.y + 10, 110, 34, 32);
 
-  // The counts, on sticky notes.
-  const stickers: { big: string; small: string; paper: string; tilt: number }[] = [
-    { big: String(noteCount), small: noteCount === 1 ? "note pinned" : "notes pinned", paper: "#f5e2a0", tilt: -3 },
-    { big: String(anon), small: "anonymous", paper: "#fbf8f1", tilt: 2.2 },
-    topic ? { big: topic, small: "topic", paper: "#dcc29c", tilt: -1.6 } : { big: String(Math.max(0, shown - anon)), small: "with a name", paper: "#dcc29c", tilt: -1.6 },
-  ];
-  const sw = 232;
-  const sh = 138;
-  const gapX = 34;
-  const sx = 64;
-  stickers.forEach((st, i) => {
-    const cx = sx + sw / 2 + i * (sw + gapX);
-    const cy = 1132;
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(rad(st.tilt));
-    shadow(16, 7, 0.3);
-    g.fillStyle = st.paper;
-    g.fillRect(-sw / 2, -sh / 2, sw, sh);
-    flat();
-    g.fillStyle = ink;
-    g.textAlign = "center";
-    g.textBaseline = "alphabetic";
-    const big = st.big.length > 6 ? 34 : 56;
-    g.font = `800 ${big}px ${display}`;
-    g.letterSpacing = "-1px";
-    g.fillText(st.big, 0, 22);
-    g.letterSpacing = "2px";
-    g.font = `500 14px ${mono}`;
-    g.fillStyle = soft;
-    g.fillText(st.small.toUpperCase(), 0, 50);
-    g.restore();
-    pin(cx + Math.sin(rad(st.tilt)) * (sh / 2 - 14), cy - Math.cos(rad(st.tilt)) * (sh / 2 - 14), 9);
-  });
-  g.letterSpacing = "0px";
-
-  // Beside them: a little wordmark, like the site's footer.
-  const rx = sx + 3 * (sw + gapX) + 12;
-  g.save();
-  g.translate(rx + (W - 64 - rx) / 2, 1120);
-  g.rotate(rad(4));
-  g.fillStyle = soft;
-  g.font = `600 15px ${sans}`;
+  // The invitation: make your own wall.
   g.textAlign = "center";
-  g.fillText("made on", 0, -14);
-  logo(g, 0, 26, 36, display, ink, creamDeep, "center");
-  g.restore();
-
-  // The link, as an ember pill.
-  const link = `pinnly.app/w/${username}`;
-  const cta = "Pin a note  →  ";
-  const ctaFont = `700 26px ${display}`;
-  const linkFont = `600 24px ${mono}`;
-  g.font = ctaFont;
-  const ctaW = g.measureText(cta).width;
-  g.font = linkFont;
-  const linkW = g.measureText(link).width;
-  const pw = ctaW + linkW + 72;
+  g.textBaseline = "alphabetic";
+  g.fillStyle = ink;
+  g.font = `700 44px ${display}`;
+  g.letterSpacing = "-1px";
+  g.fillText("Want a wall like this?", W / 2, 1196);
+  g.letterSpacing = "0px";
+  const cta = "Make yours on Pinnly";
+  g.font = `700 30px ${display}`;
+  const pw = g.measureText(cta).width + 96;
   const py = 1262;
   shadow(18, 8, 0.35);
   g.fillStyle = ember;
   g.beginPath();
-  g.roundRect(W / 2 - pw / 2, py - 32, pw, 64, 32);
+  g.roundRect(W / 2 - pw / 2, py - 36, pw, 72, 36);
   g.fill();
   flat();
-  g.textBaseline = "middle";
-  g.textAlign = "left";
   g.fillStyle = onEmber;
-  const lx = W / 2 - pw / 2 + 36;
-  g.font = ctaFont;
-  g.fillText(cta, lx, py + 1);
-  g.font = linkFont;
-  g.fillText(link, lx + ctaW, py + 1);
+  g.textBaseline = "middle";
+  g.fillText(cta, W / 2, py + 1);
+  g.font = `500 17px ${mono}`;
+  g.letterSpacing = "1px";
+  g.fillStyle = soft;
+  g.fillText(`pinnly.app  ·  pin me a note at /w/${username}`, W / 2, 1323);
+  g.letterSpacing = "0px";
 
   const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/png"));
   if (blob) download(blob, `pinnly-${username}-wall.png`);
