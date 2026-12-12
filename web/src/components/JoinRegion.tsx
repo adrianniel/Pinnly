@@ -1,30 +1,44 @@
 "use client";
 
-import { useId, useState } from "react";
-import type { FormEvent } from "react";
-
-type Mode = "create" | "login";
+import { useEffect, useId, useState } from "react";
+import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
  * Where "Get started" leads: one note pinned flat to the wall, still (it does
- * not sway like the other cards, since you write on it). Two tabs on top:
- * make a wall, or log in to yours. Accounts aren't open yet, so sending it
- * only says so.
+ * not sway like the other cards, since you write on it). Everything happens
+ * on this one note, step by step:
+ *
+ *   Create account: Google, or email + password  →  (email only) the 6-digit
+ *   code we send  →  set up your wall: name, username, photo.
+ *   Log in: Google, or email/username + password; or reset a forgotten
+ *   password with a code.
+ *
+ * Accounts aren't open yet: nothing is sent anywhere, and the last step of
+ * each path only says so.
  */
+
+type Step = "start" | "verify" | "setup" | "forgot" | "reset";
+type Mode = "create" | "login";
+
+const USERNAME = /^[a-z0-9._]{3,20}$/;
+
 export function JoinRegion() {
   const [mode, setMode] = useState<Mode>("create");
-  const [sent, setSent] = useState(false);
+  const [step, setStep] = useState<Step>("start");
+  const [email, setEmail] = useState("");
+  const [google, setGoogle] = useState(false);
+  const [done, setDone] = useState(false);
   const id = useId();
 
+  const go = (s: Step) => {
+    setStep(s);
+    setDone(false);
+  };
   const pick = (m: Mode) => {
     setMode(m);
-    setSent(false);
+    go("start");
   };
-
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setSent(true);
-  };
+  const stop = (e: FormEvent<HTMLFormElement>) => e.preventDefault();
 
   return (
     <div className="region-stack">
@@ -39,40 +53,47 @@ export function JoinRegion() {
       </h2>
 
       <div className="join-card" data-spot="join-card" data-say="It only takes a minute.">
-        <div className="join-tabs" role="tablist" aria-label="Create an account or log in">
-          {(["create", "login"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              id={`${id}-${m}-tab`}
-              aria-selected={mode === m}
-              aria-controls={`${id}-panel`}
-              className="join-tab"
-              onClick={() => pick(m)}
-            >
-              {m === "create" ? "Create account" : "Log in"}
-            </button>
-          ))}
-        </div>
+        {step === "start" && (
+          <div className="join-tabs" role="tablist" aria-label="Create an account or log in">
+            {(["create", "login"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                id={`${id}-${m}-tab`}
+                aria-selected={mode === m}
+                aria-controls={`${id}-panel`}
+                className="join-tab"
+                onClick={() => pick(m)}
+              >
+                {m === "create" ? "Create account" : "Log in"}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {/* Keyed by tab, so a switch starts the other form fresh. */}
-        <form
-          key={mode}
-          id={`${id}-panel`}
-          role="tabpanel"
-          aria-labelledby={`${id}-${mode}-tab`}
-          className="join-form"
-          onSubmit={submit}
-        >
-          {mode === "create" ? (
-            <>
-              <Field label="Your name" name="name" autoComplete="name" placeholder="Juan dela Cruz" />
-              <Field label="Your wall's handle" name="handle" autoComplete="username" placeholder="juan" prefix="@" />
-              <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@email.com" />
-              <Field label="Password" name="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} />
+        {/* Keyed by where you are, so each step starts fresh. */}
+        <div key={`${mode}-${step}`} id={`${id}-panel`} role={step === "start" ? "tabpanel" : undefined} aria-labelledby={step === "start" ? `${id}-${mode}-tab` : undefined}>
+          {step === "start" && mode === "create" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                setGoogle(false);
+                go("verify");
+              }}
+            >
+              <GoogleButton
+                onClick={() => {
+                  setGoogle(true);
+                  go("setup");
+                }}
+              />
+              <Or />
+              <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <PasswordField label="Password" name="password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} />
               <button type="submit" className="join-submit">
-                Create my wall
+                Continue
               </button>
               <p className="join-switch">
                 Already have a wall?{" "}
@@ -80,11 +101,64 @@ export function JoinRegion() {
                   Log in
                 </button>
               </p>
-            </>
-          ) : (
-            <>
-              <Field label="Email or handle" name="login" autoComplete="username" placeholder="you@email.com" />
-              <Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="Your password" />
+            </form>
+          )}
+
+          {step === "verify" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                go("setup");
+              }}
+            >
+              <StepHead n={2} title="Check your email">
+                We sent a 6-digit code to <b>{email}</b>.
+              </StepHead>
+              <CodeField />
+              <button type="submit" className="join-submit">
+                Verify
+              </button>
+              <Resend onChange={() => go("start")} />
+            </form>
+          )}
+
+          {step === "setup" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                setDone(true);
+              }}
+            >
+              <StepHead n={3} title="Set up your wall">
+                {google ? "Signed in with Google. Your name and photo come from it; change them if you like." : "Email verified. Now, whose wall is this?"}
+              </StepHead>
+              <Field label="Name" name="name" autoComplete="name" placeholder="Juan dela Cruz" />
+              <UsernameField />
+              <PhotoField />
+              <button type="submit" className="join-submit">
+                Create my wall
+              </button>
+              {done && <Soon />}
+            </form>
+          )}
+
+          {step === "start" && mode === "login" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                setDone(true);
+              }}
+            >
+              <GoogleButton onClick={() => setDone(true)} />
+              <Or />
+              <Field label="Email or username" name="login" autoComplete="username" placeholder="you@email.com" />
+              <PasswordField label="Password" name="password" autoComplete="current-password" placeholder="Your password" />
+              <button type="button" className="join-link self-end" onClick={() => go("forgot")}>
+                Forgot password?
+              </button>
               <button type="submit" className="join-submit">
                 Log in
               </button>
@@ -94,34 +168,230 @@ export function JoinRegion() {
                   Create an account
                 </button>
               </p>
-            </>
+              {done && <Soon />}
+            </form>
           )}
-          {sent && (
-            <p className="join-note" role="status">
-              Accounts open soon. Pako is still putting up the walls!
-            </p>
+
+          {step === "forgot" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                go("reset");
+              }}
+            >
+              <StepHead title="Forgot your password?">We&apos;ll send a code to your email to set a new one.</StepHead>
+              <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <button type="submit" className="join-submit">
+                Send code
+              </button>
+              <button type="button" className="join-link" onClick={() => go("start")}>
+                ← Back to log in
+              </button>
+            </form>
           )}
-        </form>
+
+          {step === "reset" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                setDone(true);
+              }}
+            >
+              <StepHead title="Set a new password">
+                Enter the code we sent to <b>{email}</b>.
+              </StepHead>
+              <CodeField />
+              <PasswordField label="New password" name="new-password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} />
+              <button type="submit" className="join-submit">
+                Save password
+              </button>
+              <Resend onChange={() => go("forgot")} />
+              {done && <Soon />}
+            </form>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function Soon() {
+  return (
+    <p className="join-note" role="status">
+      Accounts open soon. Pako is still putting up the walls!
+    </p>
+  );
+}
+
+function StepHead({ n, title, children }: { n?: number; title: string; children: ReactNode }) {
+  return (
+    <div>
+      {n && <p className="join-label">Step {n} of 3</p>}
+      <h3 className="mt-1 font-display text-xl font-bold tracking-tight">{title}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-ink-soft">{children}</p>
+    </div>
+  );
+}
+
+function Or() {
+  return (
+    <p className="join-or" aria-hidden>
+      <span>or</span>
+    </p>
+  );
+}
+
+function GoogleButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="join-google" onClick={onClick}>
+      <svg viewBox="0 0 48 48" aria-hidden>
+        <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+        <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+        <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+        <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+      </svg>
+      Continue with Google
+    </button>
   );
 }
 
 function Field({
   label,
   prefix,
+  end,
+  hint,
   ...input
 }: {
   label: string;
   prefix?: string;
-} & React.InputHTMLAttributes<HTMLInputElement>) {
+  end?: ReactNode;
+  hint?: ReactNode;
+} & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="join-field">
-      <span className="join-label">{label}</span>
-      <span className="join-input">
-        {prefix && <span aria-hidden>{prefix}</span>}
-        <input required type="text" {...input} />
-      </span>
-    </label>
+    <div className="join-field">
+      <label className="join-field">
+        <span className="join-label">{label}</span>
+        <span className="join-input">
+          {prefix && <span aria-hidden>{prefix}</span>}
+          <input required type="text" {...input} />
+          {end}
+        </span>
+      </label>
+      {hint}
+    </div>
+  );
+}
+
+/** A password you can show, to check what you typed. */
+function PasswordField(props: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <Field
+      {...props}
+      type={shown ? "text" : "password"}
+      end={
+        <button
+          type="button"
+          className="join-show"
+          aria-pressed={shown}
+          aria-label={shown ? "Hide password" : "Show password"}
+          onClick={() => setShown((s) => !s)}
+        >
+          {shown ? "Hide" : "Show"}
+        </button>
+      }
+    />
+  );
+}
+
+function CodeField() {
+  const [code, setCode] = useState("");
+  return (
+    <Field
+      label="6-digit code"
+      name="code"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      pattern="[0-9]{6}"
+      maxLength={6}
+      placeholder="••••••"
+      className="join-code"
+      value={code}
+      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+    />
+  );
+}
+
+/** Send the code again (after a minute), or go back to fix the email. */
+function Resend({ onChange }: { onChange: () => void }) {
+  const [left, setLeft] = useState(60);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [left]);
+  return (
+    <p className="join-switch">
+      <button type="button" disabled={left > 0} onClick={() => setLeft(60)}>
+        {left > 0 ? `Resend code in ${left}s` : "Resend code"}
+      </button>
+      {" · "}
+      <button type="button" onClick={onChange}>
+        Change email
+      </button>
+    </p>
+  );
+}
+
+function UsernameField() {
+  const [name, setName] = useState("");
+  const ok = USERNAME.test(name);
+  return (
+    <Field
+      label="Username"
+      name="username"
+      autoComplete="username"
+      placeholder="juan"
+      prefix="@"
+      minLength={3}
+      maxLength={20}
+      pattern="[a-z0-9._]{3,20}"
+      value={name}
+      onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ""))}
+      hint={
+        <p className={`join-hint ${name && !ok ? "is-bad" : ""}`}>
+          {name && ok ? `Your wall will be @${name}` : "3–20 letters, numbers, . or _"}
+        </p>
+      }
+    />
+  );
+}
+
+/** Optional: a photo for the middle of your wall. */
+function PhotoField() {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (src) URL.revokeObjectURL(src);
+  }, [src]);
+  const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (f) setSrc(URL.createObjectURL(f));
+  };
+  return (
+    <div className="join-field">
+      <span className="join-label">Profile photo (optional)</span>
+      <div className="join-photo">
+        <span className="join-photo-frame">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {src ? <img src={src} alt="Your photo" /> : <span aria-hidden>?</span>}
+        </span>
+        <label className="join-link cursor-pointer">
+          {src ? "Change photo" : "Add a photo"}
+          <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
+        </label>
+      </div>
+    </div>
   );
 }
