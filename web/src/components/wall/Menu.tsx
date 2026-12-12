@@ -8,8 +8,10 @@ import type { NewWall, PhotoSource } from "../newWall";
 import type { Account } from "./account";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
+import { MenuIcon, type MenuIconName } from "./MenuIcon";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
-import { PINNED_BY_ME } from "./sample";
+import { REWARDS, RewardsPanel } from "./Rewards";
+import { FRIENDS, PINNED_BY_ME } from "./sample";
 import { TRAVEL } from "./travel";
 import { signOut } from "../newWall";
 
@@ -38,7 +40,7 @@ export type MenuProps = {
   onClose: () => void;
 };
 
-type View = "home" | "profile" | "topics" | "pinned" | "friends" | "plan" | "settings";
+type View = "home" | "profile" | "topics" | "pinned" | "friends" | "rewards" | "plan" | "settings";
 
 export function Menu(props: MenuProps) {
   const { me, photo, account, onEdit, onTopic, onClose, noteCount, requests = 0 } = props;
@@ -72,6 +74,7 @@ export function Menu(props: MenuProps) {
     topics: "Topics",
     pinned: "My pinned notes",
     friends: "Friends",
+    rewards: "Rewards",
     plan: "Plan & add-ons",
     settings: "Settings",
   };
@@ -106,7 +109,7 @@ export function Menu(props: MenuProps) {
             <Group label="Your wall">
               {onEdit ? (
                 <Item
-                  icon="✋"
+                  icon="edit"
                   title="Edit my wall"
                   sub="Move notes around, or delete one"
                   onClick={() => {
@@ -115,11 +118,11 @@ export function Menu(props: MenuProps) {
                   }}
                 />
               ) : (
-                <Item icon="✋" title="Edit my wall" sub="Move notes around, or delete one" href="/wall?edit=1" />
+                <Item icon="edit" title="Edit my wall" sub="Move notes around, or delete one" href="/wall?edit=1" />
               )}
-              <Item icon="🏷️" title="Topics" sub={plus ? "Sort your notes, see one topic at a time" : "Sort your notes by topic"} locked={!plus} onClick={() => setView("topics")} />
+              <Item icon="topics" title="Topics" sub={plus ? "Sort your notes, see one topic at a time" : "Sort your notes by topic"} locked={!plus} onClick={() => setView("topics")} />
               <Item
-                icon="✨"
+                icon="plan"
                 title="Plan & add-ons"
                 sub={plus ? "Wall+ · extensions, Reveal" : `Free · ${noteCount} note${noteCount === 1 ? "" : "s"} pinned`}
                 onClick={() => setView("plan")}
@@ -127,13 +130,14 @@ export function Menu(props: MenuProps) {
             </Group>
 
             <Group label="People">
-              <Item icon="🫂" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
-              <Item icon="📌" title="My pinned notes" sub="Notes you left on other walls" count={PINNED_BY_ME.length} onClick={() => setView("pinned")} />
+              <Item icon="friends" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
+              <Item icon="rewards" title="Rewards" sub={rewardSub(FRIENDS.length)} onClick={() => setView("rewards")} />
+              <Item icon="pinned" title="My pinned notes" sub="Notes you left on other walls" count={PINNED_BY_ME.length} onClick={() => setView("pinned")} />
             </Group>
 
             <Group label="Account">
-              <Item icon="👤" title="Profile" sub="Photo, bio, who can see your wall" onClick={() => setView("profile")} />
-              <Item icon="⚙️" title="Settings" sub="Username, password, close or delete" onClick={() => setView("settings")} />
+              <Item icon="profile" title="Profile" sub="Photo, bio, who can see your wall" onClick={() => setView("profile")} />
+              <Item icon="settings" title="Settings" sub="Username, password, close or delete" onClick={() => setView("settings")} />
             </Group>
 
             <LogOut username={me.username} />
@@ -161,6 +165,14 @@ export function Menu(props: MenuProps) {
                 }}
               />
             )}
+            {view === "rewards" && (
+              <RewardsPanel
+                onFind={() => {
+                  close();
+                  window.setTimeout(() => window.dispatchEvent(new Event("find-wall")), 240);
+                }}
+              />
+            )}
             {view === "plan" && <PlanPanel {...props} />}
             {view === "settings" && <SettingsPanel {...props} />}
           </div>
@@ -168,6 +180,13 @@ export function Menu(props: MenuProps) {
       </aside>
     </div>
   );
+}
+
+/** The next reward, and how far off it is. */
+function rewardSub(friends: number) {
+  const next = REWARDS.find((r) => friends < r.at);
+  if (!next) return "Both rewards unlocked";
+  return `${friends} of ${next.at} friends for ${next.short}`;
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -220,7 +239,7 @@ function Item({
   count,
   locked,
 }: {
-  icon: string;
+  icon: MenuIconName;
   title: string;
   sub: string;
   onClick?: () => void;
@@ -233,7 +252,7 @@ function Item({
   const body: ReactNode = (
     <>
       <span className="menu-icon" aria-hidden>
-        {icon}
+        <MenuIcon name={icon} />
       </span>
       <span className="menu-text">
         <b>{title}</b>
