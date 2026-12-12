@@ -20,14 +20,39 @@ import { FRIENDS, PEOPLE, WALLS, type Person } from "./sample";
 
 export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean } & Omit<MenuProps, "me" | "onClose">) {
   const [open, setOpen] = useState(false);
+  /** Using the search: on a phone it takes the whole bar. */
+  const [focused, setFocused] = useState(false);
+  /** What's typed: while there is some, the results stay up, and so does the wide search. */
+  const [query, setQuery] = useState("");
+  const searching = focused || query !== "";
   return (
-    <header className={`topbar ${hidden ? "is-hidden" : ""}`}>
+    <header className={`topbar ${hidden ? "is-hidden" : ""} ${searching ? "is-searching" : ""}`}>
       <Link href="/wall" className="topbar-logo" aria-label="Your wall">
         <Logo className="text-2xl sm:text-3xl" />
       </Link>
-      <div className="topbar-mid">
+      <div
+        className="topbar-mid"
+        onFocus={(e) => e.target.closest(".find") && setFocused(true)}
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocused(false)}
+      >
         <HomeButton />
-        <FindWall me={me} />
+        <FindWall me={me} onQuery={setQuery} />
+        {/* On a phone, out of the search (the bar comes back). */}
+        <button
+          type="button"
+          className="find-cancel"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            // Escape is the kit's own way to empty the field and close it.
+            const input = e.currentTarget.parentElement?.querySelector<HTMLInputElement>(".find input");
+            input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            input?.blur();
+            setQuery("");
+            setFocused(false);
+          }}
+        >
+          Cancel
+        </button>
       </div>
       <button type="button" className="topbar-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}>
         <span />
@@ -54,7 +79,7 @@ function HomeButton() {
       title="Your wall"
       aria-label="Your wall"
       data-glass-host=""
-      className="relative grid size-12 shrink-0 place-items-center rounded-full border border-black/10 bg-white/70 text-neutral-900 shadow-sm backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900 [&_svg]:relative [&_svg]:size-5"
+      className="topbar-home relative grid size-12 shrink-0 place-items-center rounded-full border border-black/10 bg-white/70 text-neutral-900 shadow-sm backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900 [&_svg]:relative [&_svg]:size-5"
       onClick={(e) => {
         e.preventDefault();
         if (path === "/wall") window.dispatchEvent(new Event("wall-home"));
@@ -102,7 +127,7 @@ const DROPLETS_SHOWN_MS = 5000;
 const DROPLETS_AFTER_MS = 500;
 
 /** Search walls by username or name: the kit's liquid glass search, with friends and everyone as its layers. */
-function FindWall({ me }: { me: NewWall }) {
+function FindWall({ me, onQuery }: { me: NewWall; onQuery?: (query: string) => void }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -193,6 +218,7 @@ function FindWall({ me }: { me: NewWall }) {
         limit={6}
         layersAfter={DROPLETS_AFTER_MS}
         className="w-full"
+        onQueryChange={onQuery}
         empty="No wall by that name yet."
         onAction={(item) => {
           const href = item.value === me.username ? "/wall" : `/w/${item.value}`;

@@ -3740,3 +3740,58 @@ fieldset.menu-card legend {
 .region-stack > .back-home {
   margin-top: calc(14px - 2.5rem);
 }
+
+/* The search's Cancel: only on a phone, while searching. */
+.find-cancel {
+  display: none;
+}
+
+/* On a phone the search takes the whole bar while it's used: the logo, home
+   and menu step aside, and so do the zoom controls and the wall's info, so
+   the results have the screen. */
+@media (max-width: 639px) {
+  .topbar.is-searching {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar.is-searching .topbar-logo,
+  .topbar.is-searching .topbar-burger,
+  .topbar.is-searching .topbar-home {
+    display: none;
+  }
+
+  .topbar.is-searching .find {
+    animation: find-wide 0.3s var(--ease-out-expo);
+  }
+
+  .topbar.is-searching .find-cancel {
+    display: block;
+    flex: none;
+    height: 48px;
+    padding: 0 4px 0 2px;
+    color: var(--color-ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+    animation: find-cancel-in 0.3s var(--ease-out-expo);
+  }
+
+  body:has(.topbar.is-searching) .zoom-controls,
+  body:has(.topbar.is-searching) .wall-info {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@keyframes find-wide {
+  from {
+    opacity: 0.6;
+    translate: 24px 0;
+  }
+}
+
+@keyframes find-cancel-in {
+  from {
+    opacity: 0;
+    translate: 10px 0;
+  }
+}
