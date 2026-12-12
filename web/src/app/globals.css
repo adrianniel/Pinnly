@@ -2152,7 +2152,9 @@
 
 .mywall-pin {
   opacity: 0;
-  transition: opacity 0.5s ease-out calc(0.9s + var(--i) * 0.1s);
+  transition:
+    opacity 0.5s ease-out calc(0.9s + var(--i) * 0.1s),
+    filter 0.35s ease;
 }
 
 .is-shown .mywall-pin {
@@ -2502,32 +2504,99 @@
 .menu-list {
   display: flex;
   flex-direction: column;
-  margin-top: 14px;
+  background: #fbf8f1;
+  box-shadow: 0 10px 22px -18px rgb(22 19 15 / 0.5);
+}
+
+/* The menu's first page: groups of items, each a card under a small label. */
+.menu-group {
+  margin-top: 20px;
+}
+
+.menu-group-label {
+  margin: 0 0 7px 2px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* A page of the menu slides in; the first page from the left, the others from the right. */
+.menu-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  animation: menu-page-in 0.32s var(--ease-out-expo);
+}
+
+.menu-page.is-home {
+  animation-name: menu-home-in;
+}
+
+@keyframes menu-page-in {
+  from {
+    opacity: 0;
+    translate: 22px 0;
+  }
+}
+
+@keyframes menu-home-in {
+  from {
+    opacity: 0;
+    translate: -22px 0;
+  }
+}
+
+.menu-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 6px;
-  border-bottom: 1px solid rgb(22 19 15 / 0.08);
+  padding: 11px 12px;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.18s;
+}
+
+.menu-item + .menu-item {
+  border-top: 1px solid rgb(22 19 15 / 0.07);
 }
 
 .menu-item:hover {
-  background: rgb(251 248 241 / 0.7);
+  background: rgb(233 224 204 / 0.45);
 }
 
 .menu-icon {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: #fbf8f1;
-  font-size: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--color-cream);
+  font-size: 17px;
+}
+
+.menu-arrow {
+  transition: translate 0.18s;
+}
+
+.menu-item:hover .menu-arrow {
+  translate: 3px 0;
 }
 
 .menu-text {
@@ -2571,12 +2640,64 @@
   font-size: 1.3rem;
 }
 
+/* Log out: last, apart from the rest, and asked once. */
+.menu-out-wrap {
+  margin-top: auto;
+  padding-top: 28px;
+}
+
 .menu-out {
-  align-self: flex-start;
-  margin-top: 20px;
-  color: var(--color-ink-soft);
-  font-size: 0.9rem;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 1.5px solid rgb(143 43 18 / 0.28);
+  border-radius: 999px;
+  color: #8f2b12;
+  font-family: var(--font-display);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+
+.menu-out:hover {
+  border-color: #8f2b12;
+  background: rgb(143 43 18 / 0.07);
+}
+
+.menu-out-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1.5px dashed rgb(143 43 18 / 0.35);
+  animation: menu-page-in 0.25s var(--ease-out-expo);
+}
+
+.menu-out-ask p {
+  font-size: 0.92rem;
+}
+
+.menu-out-yes {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #8f2b12;
+  color: var(--color-on-ember);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.menu-out-no {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .menu-body {
@@ -2659,8 +2780,77 @@ fieldset.menu-card legend {
 }
 
 .menu-toggle {
+  align-items: center;
   padding: 14px 16px;
   background: #fbf8f1;
+}
+
+/* A switch: the box becomes a track whose knob slides across. */
+.menu-toggle input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  order: 2;
+  flex: none;
+  width: 40px;
+  height: 23px;
+  margin: 0 0 0 auto;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  box-shadow: inset 0 1px 2px rgb(22 19 15 / 0.18);
+  cursor: pointer;
+  transition: background 0.28s ease;
+}
+
+.menu-toggle input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(22 19 15 / 0.35);
+  transition: translate 0.32s var(--ease-out-expo);
+}
+
+.menu-toggle input[type="checkbox"]:checked {
+  background: var(--color-ember);
+}
+
+.menu-toggle input[type="checkbox"]:checked::before {
+  translate: 17px 0;
+}
+
+.menu-toggle input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+/* A choice: a ring that fills from the middle. */
+.menu-choice input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid rgb(22 19 15 / 0.35);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.25s var(--ease-out-expo);
+}
+
+.menu-choice input[type="radio"]:checked {
+  border-color: var(--color-ember);
+  box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 9px var(--color-ember);
+}
+
+.menu-choice input[type="radio"]:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
 }
 
 .menu-toggle.is-design {
@@ -3919,5 +4109,169 @@ fieldset.menu-card legend {
   .join-card.is-leaving,
   .welcome-back {
     animation: none;
+  }
+}
+
+/* Topics (Wall+): each a row you tap to see only its notes. */
+.topic-list {
+  display: flex;
+  flex-direction: column;
+  background: #fbf8f1;
+  box-shadow: 0 10px 22px -18px rgb(22 19 15 / 0.5);
+}
+
+.topic-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 0;
+}
+
+.topic-row + .topic-row {
+  border-top: 1px solid rgb(22 19 15 / 0.07);
+}
+
+.topic-view {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 0 12px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-view b {
+  font-family: var(--font-display);
+}
+
+.topic-view small {
+  color: var(--color-ink-soft);
+  font-size: 0.78rem;
+}
+
+.topic-view:hover:not(:disabled) b {
+  color: var(--color-ember);
+}
+
+.topic-view:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.topic-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-ember);
+}
+
+.topic-remove {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--color-ink-soft);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.topic-remove:hover {
+  background: var(--color-cream-deep);
+}
+
+.topic-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A Wall+ page on a free wall: all of it there, faded, with a note pinned over it. */
+.locked {
+  position: relative;
+}
+
+.locked-body {
+  opacity: 0.45;
+  filter: saturate(0.6);
+  pointer-events: none;
+  user-select: none;
+}
+
+.locked-note {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 4px 18px;
+  padding: 22px 16px 16px;
+  background: #f6e7a1;
+  box-shadow: 0 14px 24px -14px rgb(22 19 15 / 0.55);
+  rotate: -1deg;
+}
+
+.locked-pin {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  box-shadow: 0 2px 3px rgb(22 19 15 / 0.4);
+  translate: -50% 0;
+}
+
+.locked-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+/* Seeing one topic: the other notes step back. */
+.mywall-pin.is-dimmed {
+  filter: opacity(0.16);
+  pointer-events: none;
+}
+
+.editbar.is-topic p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A note's topic, picked by its owner (Wall+). */
+.pnote-topic select {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(247 241 230 / 0.12);
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pnote-topic option {
+  color: var(--color-ink);
+}
+
+.pnote-btn.is-locked {
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-page,
+  .menu-out-ask {
+    animation: none;
+  }
+
+  .menu-toggle input[type="checkbox"],
+  .menu-toggle input[type="checkbox"]::before {
+    transition: none;
   }
 }

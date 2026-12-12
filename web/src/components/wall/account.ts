@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { loadPhoto, NEW_WALL, type NewWall } from "../newWall";
-import type { Plan } from "./sample";
+import { DEFAULT_TOPICS, type Plan } from "./sample";
 
 /*
  * The signed-in account, kept in this browser until accounts are real: the
@@ -18,10 +18,12 @@ export type Account = {
   /** Closed: people can still look, but no one can pin. */
   closed: boolean;
   deletesUsed: number;
+  /** The wall's topics (Wall+): the built-in ones, then any added. */
+  topics: string[];
 };
 
 const KEY = "pinnly:account";
-const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0 };
+const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: DEFAULT_TOPICS };
 const EVENT = "pinnly-account";
 
 const read = (): Account => {

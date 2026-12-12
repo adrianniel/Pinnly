@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { NewWall, PhotoSource } from "../newWall";
 import type { Account } from "./account";
 import { Avatar } from "./Avatar";
-import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel } from "./MenuPanels";
+import { LockIcon } from "./LockIcon";
+import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
 import { PINNED_BY_ME } from "./sample";
 import { TRAVEL } from "./travel";
 import { signOut } from "../newWall";
@@ -29,13 +31,19 @@ export type MenuProps = {
   /** Edit mode, on your own wall; elsewhere the item goes there. */
   onEdit?: () => void;
   onUpgrade: () => void;
+  /** Notes on your wall under each topic. */
+  topicCounts?: Record<string, number>;
+  /** See only one topic's notes, on your own wall; elsewhere it goes there. */
+  onTopic?: (topic: string) => void;
   onClose: () => void;
 };
 
-type View = "home" | "profile" | "pinned" | "friends" | "plan" | "settings";
+type View = "home" | "profile" | "topics" | "pinned" | "friends" | "plan" | "settings";
 
 export function Menu(props: MenuProps) {
-  const { me, photo, account, onEdit, onClose, noteCount, requests = 0 } = props;
+  const { me, photo, account, onEdit, onTopic, onClose, noteCount, requests = 0 } = props;
+  const plus = account.plan === "plus";
+  const router = useRouter();
   const [view, setView] = useState<View>("home");
   const [leaving, setLeaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -61,6 +69,7 @@ export function Menu(props: MenuProps) {
   const titles: Record<View, string> = {
     home: "Menu",
     profile: "Profile",
+    topics: "Topics",
     pinned: "My pinned notes",
     friends: "Friends",
     plan: "Plan & add-ons",
@@ -84,17 +93,17 @@ export function Menu(props: MenuProps) {
         </div>
 
         {view === "home" && (
-          <>
+          <div className="menu-page is-home">
             <button type="button" className="menu-me" onClick={() => setView("profile")}>
               <Avatar person={{ name: me.name, username: me.username, tint: "#e9e0cc" }} photo={photo} size={52} />
               <span>
                 <b>{me.name}</b>
                 <small>@{me.username}</small>
               </span>
-              <em className={`plan-chip is-${account.plan}`}>{account.plan === "plus" ? "Wall+" : "Free"}</em>
+              <em className={`plan-chip is-${account.plan}`}>{plus ? "Wall+" : "Free"}</em>
             </button>
-            <nav className="menu-list">
-              <Item icon="👤" title="Profile" sub="Photo, bio, who can see your wall" onClick={() => setView("profile")} />
+
+            <Group label="Your wall">
               {onEdit ? (
                 <Item
                   icon="✋"
@@ -108,40 +117,119 @@ export function Menu(props: MenuProps) {
               ) : (
                 <Item icon="✋" title="Edit my wall" sub="Move notes around, or delete one" href="/wall?edit=1" />
               )}
-              <Item icon="📌" title="My pinned notes" sub="Notes you left on other walls" count={PINNED_BY_ME.length} onClick={() => setView("pinned")} />
-              <Item icon="🫂" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
+              <Item icon="🏷️" title="Topics" sub={plus ? "Sort your notes, see one topic at a time" : "Sort your notes by topic"} locked={!plus} onClick={() => setView("topics")} />
               <Item
                 icon="✨"
                 title="Plan & add-ons"
-                sub={account.plan === "plus" ? "Wall+ · extensions, Reveal" : `Free · ${noteCount} of 30 notes`}
+                sub={plus ? "Wall+ · extensions, Reveal" : `Free · ${noteCount} of 30 notes`}
                 onClick={() => setView("plan")}
               />
+            </Group>
+
+            <Group label="People">
+              <Item icon="🫂" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
+              <Item icon="📌" title="My pinned notes" sub="Notes you left on other walls" count={PINNED_BY_ME.length} onClick={() => setView("pinned")} />
+            </Group>
+
+            <Group label="Account">
+              <Item icon="👤" title="Profile" sub="Photo, bio, who can see your wall" onClick={() => setView("profile")} />
               <Item icon="⚙️" title="Settings" sub="Username, password, close or delete" onClick={() => setView("settings")} />
-            </nav>
-            <Link href="/" className="menu-out" onClick={signOut}>
-              Log out
-            </Link>
-          </>
+            </Group>
+
+            <LogOut username={me.username} />
+          </div>
         )}
 
-        {view === "profile" && <ProfilePanel {...props} onPlans={() => setView("plan")} />}
-        {view === "pinned" && <PinnedPanel />}
-        {view === "friends" && (
-          <FriendsPanel
-            onFind={() => {
-              close();
-              window.setTimeout(() => window.dispatchEvent(new Event("find-wall")), 240);
-            }}
-          />
+        {view !== "home" && (
+          <div className="menu-page">
+            {view === "profile" && <ProfilePanel {...props} onPlans={() => setView("plan")} />}
+            {view === "topics" && (
+              <TopicsPanel
+                {...props}
+                onView={(topic) => {
+                  close();
+                  window.setTimeout(() => (onTopic ? onTopic(topic) : router.push(`/wall?topic=${encodeURIComponent(topic)}`)), 240);
+                }}
+              />
+            )}
+            {view === "pinned" && <PinnedPanel />}
+            {view === "friends" && (
+              <FriendsPanel
+                onFind={() => {
+                  close();
+                  window.setTimeout(() => window.dispatchEvent(new Event("find-wall")), 240);
+                }}
+              />
+            )}
+            {view === "plan" && <PlanPanel {...props} />}
+            {view === "settings" && <SettingsPanel {...props} />}
+          </div>
         )}
-        {view === "plan" && <PlanPanel {...props} />}
-        {view === "settings" && <SettingsPanel {...props} />}
       </aside>
     </div>
   );
 }
 
-function Item({ icon, title, sub, onClick, href, badge, count }: { icon: string; title: string; sub: string; onClick?: () => void; href?: string; badge?: number; count?: number }) {
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="menu-group">
+      <p className="menu-group-label">{label}</p>
+      <nav className="menu-list">{children}</nav>
+    </section>
+  );
+}
+
+/** Log out, asked once: it signs this device out of the wall. */
+function LogOut({ username }: { username: string }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div className={`menu-out-wrap ${sure ? "is-sure" : ""}`}>
+      {sure ? (
+        <div className="menu-out-ask" role="group" aria-label="Log out?">
+          <p>
+            Log out of <b>@{username}</b> on this device?
+          </p>
+          <div className="flex items-center gap-2">
+            <Link href="/" className="menu-out-yes" onClick={signOut}>
+              Log out
+            </Link>
+            <button type="button" className="menu-out-no" onClick={() => setSure(false)}>
+              Stay
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="menu-out" onClick={() => setSure(true)}>
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 2.5H3.5v11H6M10.5 5l3 3-3 3M13.5 8H6" />
+          </svg>
+          Log out
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Item({
+  icon,
+  title,
+  sub,
+  onClick,
+  href,
+  badge,
+  count,
+  locked,
+}: {
+  icon: string;
+  title: string;
+  sub: string;
+  onClick?: () => void;
+  href?: string;
+  badge?: number;
+  count?: number;
+  /** A Wall+ page: still opens, to show what it has. */
+  locked?: boolean;
+}) {
   const body: ReactNode = (
     <>
       <span className="menu-icon" aria-hidden>
@@ -151,7 +239,15 @@ function Item({ icon, title, sub, onClick, href, badge, count }: { icon: string;
         <b>{title}</b>
         <small>{sub}</small>
       </span>
-      {badge ? <em className="menu-badge">{badge}</em> : count ? <em className="menu-count">{count}</em> : null}
+      {locked ? (
+        <em className="menu-lock">
+          <LockIcon /> Wall+
+        </em>
+      ) : badge ? (
+        <em className="menu-badge">{badge}</em>
+      ) : count ? (
+        <em className="menu-count">{count}</em>
+      ) : null}
       <span className="menu-arrow" aria-hidden>
         ›
       </span>

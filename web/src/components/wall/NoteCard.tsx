@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Avatar } from "./Avatar";
+import { LockIcon } from "./LockIcon";
 import { useFriendship } from "./friends";
 import { pinnedOn, REACTIONS, who, type Friendship, type Plan, type WallNote } from "./sample";
 import { TravelLink } from "./TravelLink";
@@ -27,6 +28,9 @@ type Props = {
   owner: string;
   /** Who's looking, if signed in: their own name isn't a link. */
   me?: string | null;
+  /** The owner's topics, to file the note under one (Wall+). */
+  topics?: string[];
+  onTopic?: (note: WallNote, topic: string | null) => void;
   editing?: boolean;
   /** A visitor's view of a note past the border: it waits for the owner to extend. */
   waiting?: boolean;
@@ -41,7 +45,7 @@ type Props = {
   onReport?: (note: WallNote) => void;
 };
 
-export function NoteCard({ note, viewer, plan, owner, me, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
+export function NoteCard({ note, viewer, plan, owner, me, topics, onTopic, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
   const plus = plan === "plus";
   const anon = !note.from;
   const by = note.mine ? "You" : anon ? "Anonymous" : (note.name ?? `@${note.from}`);
@@ -141,6 +145,26 @@ export function NoteCard({ note, viewer, plan, owner, me, editing, waiting, seal
               <button type="button" className="pnote-btn is-reveal" onClick={() => onReveal?.(note)}>
                 Who pinned this? <b>₱99</b>
               </button>
+            </div>
+          )}
+
+          {viewer === "owner" && topics && (
+            <div className="pnote-row">
+              {plus ? (
+                <label className="pnote-topic">
+                  <span className="sr-only">Topic</span>
+                  <select value={note.topic ?? ""} onChange={(e) => onTopic?.(note, e.target.value || null)}>
+                    <option value="">No topic</option>
+                    {topics.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <button type="button" className="pnote-btn is-locked" onClick={onUpgrade}>
+                  <LockIcon /> {note.topic ?? "Topic"} · Wall+
+                </button>
+              )}
             </div>
           )}
 

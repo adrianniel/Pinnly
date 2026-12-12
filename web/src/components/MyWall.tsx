@@ -84,6 +84,8 @@ export function MyWall() {
   const [account, setAccount] = useAccount();
   const [notes, setNotes] = useState<WallNote[]>(MY_NOTES);
   const [editing, setEditing] = useState(false);
+  /** Seeing one topic's notes only (Wall+); the rest fade back. */
+  const [topic, setTopic] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   /** A note that couldn't go where it was dropped: it shakes on its way back. */
   const [bumped, setBumped] = useState<string | null>(null);
@@ -119,11 +121,13 @@ export function MyWall() {
     }
   }, []);
 
-  // "Edit my wall" from another page lands here with ?edit=1.
+  // "Edit my wall" from another page lands here with ?edit=1; a topic with ?topic=.
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("edit")) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("edit") && !q.has("topic")) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address exists only after mount
-    setEditing(true);
+    if (q.has("edit")) setEditing(true);
+    setTopic(q.get("topic"));
     window.history.replaceState(null, "", "/wall");
   }, []);
 
@@ -440,6 +444,10 @@ export function MyWall() {
 
   const shown = phase !== "preparing";
   const plus = account.plan === "plus";
+  /** The topic being seen: Wall+ only. */
+  const only = plus && !editing ? topic : null;
+  const topicCounts: Record<string, number> = {};
+  for (const n of notes) if (n.topic) topicCounts[n.topic] = (topicCounts[n.topic] ?? 0) + 1;
   const closeSheet = () => setSheet(null);
 
   return (
@@ -457,6 +465,8 @@ export function MyWall() {
         account={account}
         setAccount={setAccount}
         noteCount={notes.length}
+        topicCounts={topicCounts}
+        onTopic={setTopic}
         requests={REQUESTS_IN.length}
         onEdit={() => setEditing(true)}
         onUpgrade={() => setSheet({ kind: "upgrade" })}
@@ -480,7 +490,17 @@ export function MyWall() {
           </button>
         </div>
       )}
-      {!editing && shown && account.closed && (
+      {only && shown && (
+        <div className="editbar is-quiet is-topic" role="status">
+          <p>
+            <span className="topic-dot" aria-hidden /> Showing <b>{only}</b> · {topicCounts[only] ?? 0} note{topicCounts[only] === 1 ? "" : "s"}
+          </p>
+          <button type="button" className="join-link" onClick={() => setTopic(null)}>
+            Show all
+          </button>
+        </div>
+      )}
+      {!editing && !only && shown && account.closed && (
         <div className="editbar is-quiet" role="status">
           <p>
             <b>Your wall is closed.</b> People can still look, but no one can pin.
@@ -544,13 +564,15 @@ export function MyWall() {
           ))}
 
           {notes.map((n, i) => (
-            <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""}`} style={{ "--i": i } as CSSProperties}>
+            <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""} ${only && n.topic !== only ? "is-dimmed" : ""}`} style={{ "--i": i } as CSSProperties}>
               <NoteCard
                 note={n}
                 viewer="owner"
                 plan={account.plan}
                 owner={wall.username}
                 me={wall.username}
+                topics={account.topics}
+                onTopic={(note, t) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, topic: t ?? undefined } : x)))}
                 editing={editing}
                 onGrab={grab}
                 onReact={(note, emoji) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, reaction: emoji ?? undefined } : x)))}

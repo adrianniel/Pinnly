@@ -5,7 +5,9 @@ import { loadPhotoSource, type PhotoSource } from "../newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
-import { agoText, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+import { agoText, DEFAULT_TOPICS, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+import { LockIcon } from "./LockIcon";
+import type { ReactNode } from "react";
 import { TravelLink } from "./TravelLink";
 
 /* The menu's pages. Nothing saves to a server yet: they show how it will work. */
@@ -95,6 +97,96 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
         {saved ? "Saved!" : "Save profile"}
       </button>
     </form>
+  );
+}
+
+/** Topics: the built-in five, any you add, and a way to see one at a time (Wall+). */
+export function TopicsPanel({ account, setAccount, topicCounts = {}, onUpgrade, onView }: PanelProps & { onView: (topic: string) => void }) {
+  const plus = account.plan === "plus";
+  const [name, setName] = useState("");
+  const clean = name.trim().replace(/\s+/g, " ");
+  const taken = account.topics.some((t) => t.toLowerCase() === clean.toLowerCase());
+  const full = account.topics.length >= 12;
+  const body = (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-ink-soft">People pick a topic when they pin a note for you. Tap one to see only its notes on your wall.</p>
+      <ul className="topic-list">
+        {account.topics.map((t) => {
+          const built = DEFAULT_TOPICS.includes(t);
+          const n = topicCounts[t] ?? 0;
+          return (
+            <li key={t} className="topic-row">
+              <button type="button" className="topic-view" onClick={() => onView(t)} disabled={!n}>
+                <span className="topic-dot" aria-hidden />
+                <b>{t}</b>
+                <small>
+                  {n} note{n === 1 ? "" : "s"}
+                </small>
+              </button>
+              {built ? (
+                <span className="tag">Built in</span>
+              ) : (
+                <button type="button" className="topic-remove" aria-label={`Remove ${t}`} onClick={() => setAccount({ topics: account.topics.filter((x) => x !== t) })}>
+                  ×
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        className="topic-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!clean || taken || full) return;
+          setAccount({ topics: [...account.topics, clean] });
+          setName("");
+        }}
+      >
+        <span className="join-input flex-1">
+          <input value={name} maxLength={20} placeholder="A new topic, like Birthday" aria-label="New topic" onChange={(e) => setName(e.target.value)} />
+        </span>
+        <button type="submit" className="pill" disabled={!clean || taken || full}>
+          Add
+        </button>
+      </form>
+      <p className={`join-hint ${taken ? "is-bad" : ""}`}>{taken ? "You have that topic already." : full ? "That's 12, the most a wall can have." : "Up to 12 topics, 20 letters each."}</p>
+    </div>
+  );
+  return (
+    <div className="menu-body">
+      {plus ? (
+        body
+      ) : (
+        <Locked title="Topics come with Wall+" onUpgrade={onUpgrade}>
+          {body}
+        </Locked>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A Wall+ page on a free wall: all of it shows, as it would be, but it can't be
+ * used; a note over it says how to unlock it.
+ */
+export function Locked({ title, children, onUpgrade }: { title: string; children: ReactNode; onUpgrade: () => void }) {
+  return (
+    <div className="locked">
+      <div className="locked-note">
+        <span className="locked-pin" aria-hidden />
+        <p className="locked-title">
+          <LockIcon /> {title}
+        </p>
+        <p className="text-sm text-ink-soft">See it all here first. Unlock it with Wall+, ₱59 one-time.</p>
+        <button type="button" className="join-submit mt-2 self-start" onClick={onUpgrade}>
+          Unlock with Wall+
+        </button>
+      </div>
+      <div className="locked-body" inert>
+        {children}
+      </div>
+    </div>
   );
 }
 
