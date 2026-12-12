@@ -4275,3 +4275,217 @@ fieldset.menu-card legend {
     transition: none;
   }
 }
+
+/* Zoomed out, past the wall's squares the board darkens, so its shape is clear. */
+.outside-dim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  fill: rgb(22 19 15);
+  pointer-events: none;
+  transition: opacity 0.25s linear;
+}
+
+/* A topic picked: its notes glide in round the photo; the rest step away. */
+.mywall:not(.is-editing) .pnote {
+  transition:
+    box-shadow 0.3s,
+    left 0.65s var(--ease-out-expo),
+    top 0.65s var(--ease-out-expo),
+    opacity 0.35s ease,
+    scale 0.35s ease;
+}
+
+.pnote.is-away {
+  opacity: 0;
+  scale: 0.92;
+  pointer-events: none;
+}
+
+.topic-label {
+  position: absolute;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 220px;
+  padding: 22px 22px 12px;
+  background: #f6e7a1;
+  box-shadow: 0 12px 22px -14px rgb(22 19 15 / 0.55);
+  text-align: center;
+  translate: -50% -50%;
+  rotate: -1deg;
+  animation: topic-label-in 0.5s var(--ease-out-expo);
+}
+
+.topic-label b {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+
+.topic-label small {
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.topic-label .join-link {
+  margin-top: 4px;
+}
+
+.topic-label-pin {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  box-shadow: 0 2px 3px rgb(22 19 15 / 0.4);
+  translate: -50% 0;
+}
+
+@keyframes topic-label-in {
+  from {
+    opacity: 0;
+    translate: -50% -80%;
+  }
+}
+
+/* Under the menu button: see one topic (Wall+), and save a snapshot. */
+.wall-buttons {
+  position: fixed;
+  top: 70px;
+  right: 18px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.3s;
+}
+
+.wall-buttons.is-hidden,
+body:has(.topbar.is-searching) .wall-buttons {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wall-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fbf8f1;
+  box-shadow: 0 6px 16px -8px rgb(22 19 15 / 0.45);
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+
+.wall-button:hover {
+  background: var(--color-cream-deep);
+}
+
+.wall-button.is-on {
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.wall-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.wall-button-lock {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-cream);
+}
+
+.topic-pop {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 10px);
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  padding: 10px 6px 6px;
+  background: #fbf8f1;
+  box-shadow: 0 16px 30px -14px rgb(22 19 15 / 0.55);
+  animation: topic-pop-in 0.22s var(--ease-out-expo);
+}
+
+.topic-pop .join-label {
+  padding: 0 10px 6px;
+}
+
+.topic-pop button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-pop button:hover:not(:disabled) {
+  background: var(--color-cream-deep);
+}
+
+.topic-pop button[aria-checked="true"] {
+  color: var(--color-ember);
+}
+
+.topic-pop button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.topic-pop small {
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+}
+
+@keyframes topic-pop-in {
+  from {
+    opacity: 0;
+    translate: 8px 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .wall-buttons {
+    top: 64px;
+    right: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mywall:not(.is-editing) .pnote {
+    transition: box-shadow 0.3s;
+  }
+
+  .topic-label,
+  .topic-pop {
+    animation: none;
+  }
+}

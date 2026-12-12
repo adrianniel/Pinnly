@@ -137,11 +137,11 @@ export const WALLS: Record<string, OwnedWall> = {
     since: 142,
     friendship: "friends",
     notes: notes("a", [
-      { message: "You light up every room you walk into. Never forget that.", from: "mikav", color: "butter", x: -420, y: -60, tilt: -2.5, reaction: "❤️", ago: 2 },
-      { message: "Thank you for staying up with me the night before my defense.", from: "trish", color: "paper", x: 400, y: -380, tilt: 2, ago: 5 },
-      { message: "Happy birthday! Thanks for always saving me a seat.", from: "juan", color: "butter", x: 980, y: 120, tilt: -1.5, mine: true, ago: 1 },
-      { message: "Your drawings deserve a gallery. I mean it.", from: null, hint: "your seatmate in Art Appreciation", color: "kraft", x: 1500, y: -300, tilt: 1.5, reaction: "🥹", ago: 3 },
-      { message: "Still the funniest person in our group chat.", from: "jepoy", color: "ink", x: 20, y: 450, tilt: 2, ago: 8 },
+      { message: "You light up every room you walk into. Never forget that.", from: "mikav", topic: "Personality", color: "butter", x: -420, y: -60, tilt: -2.5, reaction: "❤️", ago: 2 },
+      { message: "Thank you for staying up with me the night before my defense.", from: "trish", topic: "Thank you", color: "paper", x: 400, y: -380, tilt: 2, ago: 5 },
+      { message: "Happy birthday! Thanks for always saving me a seat.", from: "juan", topic: "Memories", color: "butter", x: 980, y: 120, tilt: -1.5, mine: true, ago: 1 },
+      { message: "Your drawings deserve a gallery. I mean it.", from: null, hint: "your seatmate in Art Appreciation", topic: "Personality", color: "kraft", x: 1500, y: -300, tilt: 1.5, reaction: "🥹", ago: 3 },
+      { message: "Still the funniest person in our group chat.", from: "jepoy", topic: "Personality", color: "ink", x: 20, y: 450, tilt: 2, ago: 8 },
     ]),
   },
   jepoy: {

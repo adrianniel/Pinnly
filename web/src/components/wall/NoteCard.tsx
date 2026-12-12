@@ -28,6 +28,8 @@ type Props = {
   owner: string;
   /** Who's looking, if signed in: their own name isn't a link. */
   me?: string | null;
+  /** Stepped away while another topic's notes are gathered. */
+  away?: boolean;
   /** The owner's topics, to file the note under one (Wall+). */
   topics?: string[];
   onTopic?: (note: WallNote, topic: string | null) => void;
@@ -45,7 +47,7 @@ type Props = {
   onReport?: (note: WallNote) => void;
 };
 
-export function NoteCard({ note, viewer, plan, owner, me, topics, onTopic, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
+export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
   const plus = plan === "plus";
   const anon = !note.from;
   const by = note.mine ? "You" : anon ? "Anonymous" : (note.name ?? `@${note.from}`);
@@ -55,9 +57,10 @@ export function NoteCard({ note, viewer, plan, owner, me, topics, onTopic, editi
 
   return (
     <figure
-      className={`pnote wall-note wall-note-${note.color} ${editing ? "is-editing no-drag" : ""} ${waiting ? "is-waiting" : ""} ${sealed ? "is-sealed" : ""}`}
+      className={`pnote wall-note wall-note-${note.color} ${editing ? "is-editing no-drag" : ""} ${waiting ? "is-waiting" : ""} ${sealed ? "is-sealed" : ""} ${away ? "is-away" : ""}`}
       style={{ left: note.x, top: note.y, "--tilt": `${note.tilt}deg` } as CSSProperties}
-      tabIndex={sealed ? -1 : 0}
+      tabIndex={sealed || away ? -1 : 0}
+      aria-hidden={away || undefined}
       data-tap
       data-note={note.id}
       aria-label={sealed ? "A note waiting for the owner to extend their wall" : `Note from ${by}`}

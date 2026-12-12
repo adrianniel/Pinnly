@@ -13,6 +13,8 @@ import { MY_NOTES, MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wal
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
+import { snapshotWall } from "./wall/snapshot";
+import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -238,6 +240,14 @@ export function MyWall() {
     glide({ x: camRef.current.x + (r.left + r.width / 2 - W / 2) / z, y: camRef.current.y + (r.top + r.height / 2 - H / 2) / z }, then);
   };
 
+  // A topic picked: its notes gather round the photo; the view comes to see them.
+  const gatheredTopic = account.plan === "plus" && !editing ? topic : null;
+  useEffect(() => {
+    if (gatheredTopic) glide({ x: 0, y: -20 }, undefined, 650, gatherZoom());
+    // Only when the topic changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gatheredTopic]);
+
   // The home button in the top bar, pressed on your own wall: back to the middle.
   useEffect(() => {
     const back = () => home();
@@ -448,6 +458,8 @@ export function MyWall() {
   const only = plus && !editing ? topic : null;
   const topicCounts: Record<string, number> = {};
   for (const n of notes) if (n.topic) topicCounts[n.topic] = (topicCounts[n.topic] ?? 0) + 1;
+  /** Where the topic's notes gather, for now; the notes themselves stay put. */
+  const gathered = gather(notes, only);
   const closeSheet = () => setSheet(null);
 
   return (
@@ -490,16 +502,6 @@ export function MyWall() {
           </button>
         </div>
       )}
-      {only && shown && (
-        <div className="editbar is-quiet is-topic" role="status">
-          <p>
-            <span className="topic-dot" aria-hidden /> Showing <b>{only}</b> · {topicCounts[only] ?? 0} note{topicCounts[only] === 1 ? "" : "s"}
-          </p>
-          <button type="button" className="join-link" onClick={() => setTopic(null)}>
-            Show all
-          </button>
-        </div>
-      )}
       {!editing && !only && shown && account.closed && (
         <div className="editbar is-quiet" role="status">
           <p>
@@ -513,6 +515,7 @@ export function MyWall() {
 
       <div ref={frameRef} className="mywall-frame">
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
+          <OutsideDim squares={[{ gx: 0, gy: 0 }]} zoom={zoom} />
           {/* The free wall's edge. Past it, dimmed, is the rest of the board. */}
           <div className="mywall-edge" aria-hidden>
             <span className="mywall-edge-tag">
@@ -563,10 +566,13 @@ export function MyWall() {
             </section>
           ))}
 
+          {only && <TopicLabel topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
+
           {notes.map((n, i) => (
-            <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""} ${only && n.topic !== only ? "is-dimmed" : ""}`} style={{ "--i": i } as CSSProperties}>
+            <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""}`} style={{ "--i": i } as CSSProperties}>
               <NoteCard
-                note={n}
+                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id) } : n}
+                away={!!only && !gathered.has(n.id)}
                 viewer="owner"
                 plan={account.plan}
                 owner={wall.username}
@@ -613,6 +619,27 @@ export function MyWall() {
         </main>
       </div>
 
+      <WallButtons
+        hidden={!shown || editing}
+        topics={account.topics}
+        counts={topicCounts}
+        topic={only}
+        locked={!plus}
+        onUpgrade={() => setSheet({ kind: "upgrade" })}
+        onTopic={setTopic}
+        onSnapshot={() =>
+          snapshotWall({
+            canvas: canvasRef.current as HTMLElement,
+            zoom: zoomRef.current,
+            squares: [{ gx: 0, gy: 0 }],
+            name: wall.name,
+            username: wall.username,
+            plus,
+            noteCount: only ? (topicCounts[only] ?? 0) : notes.length,
+            topic: only,
+          })
+        }
+      />
       <ZoomControls zoom={zoom} hidden={!shown} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} onUpgrade={() => setSheet({ kind: "upgrade" })} />}

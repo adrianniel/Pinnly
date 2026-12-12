@@ -14,6 +14,8 @@ import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
 import { useCamera, type Point } from "./useCamera";
 import { useFriendship } from "./friends";
+import { snapshotWall } from "./snapshot";
+import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
 
 /*
@@ -72,6 +74,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const [placing, setPlacing] = useState(false);
   const [spot, setSpot] = useState<Spot>("inside");
   const [pinned, setPinned] = useState(false);
+  /** A topic whose notes are gathered round the photo, for now (Wall+ walls). */
+  const [topic, setTopic] = useState<string | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
 
   const box = wallBox(wall.extensions);
@@ -116,6 +120,13 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     },
     onMove: (c) => placingRef.current && setSpot(check(c)),
   });
+
+  // A topic picked: its notes gather round the photo; the view comes to see them.
+  useEffect(() => {
+    if (topic) glide({ x: 0, y: -20 }, undefined, 650, gatherZoom());
+    // Only when the topic changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic]);
 
   // From "My pinned notes": ?note=… goes to that note and opens it.
   useEffect(() => {
@@ -186,13 +197,20 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   }
 
   const isOutside = (n: WallNote) => !insideWall(wall.extensions, n.x, n.y);
+  const hasTopics = wall.plan === "plus";
+  const only = hasTopics && !placing ? topic : null;
+  const topicCounts: Record<string, number> = {};
+  for (const n of notes) if (n.topic) topicCounts[n.topic] = (topicCounts[n.topic] ?? 0) + 1;
+  const gathered = gather(notes, only);
 
   return (
     <>
       {info}
       <div ref={frameRef} className={`mywall-frame ${placing ? "is-placing" : ""}`}>
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
+          <OutsideDim squares={squares(wall.extensions)} zoom={zoom} />
           <Border wall={wall} />
+          {only && <TopicLabel topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
           {placing && (
             <div
               className="visit-outside"
@@ -208,7 +226,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             return (
               <NoteCard
                 key={n.id}
-                note={n}
+                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id) } : n}
+                away={!!only && !gathered.has(n.id)}
                 viewer="visitor"
                 plan={wall.plan}
                 owner={wall.username}
@@ -266,6 +285,25 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         </>
       )}
 
+      <WallButtons
+        hidden={placing}
+        topics={hasTopics ? DEFAULT_TOPICS : undefined}
+        counts={topicCounts}
+        topic={only}
+        onTopic={setTopic}
+        onSnapshot={() =>
+          snapshotWall({
+            canvas: canvasRef.current as HTMLElement,
+            zoom: zoomRef.current,
+            squares: squares(wall.extensions),
+            name: wall.name,
+            username: wall.username,
+            plus: wall.plan === "plus",
+            noteCount: only ? (topicCounts[only] ?? 0) : notes.length,
+            topic: only,
+          })
+        }
+      />
       <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 
       {!placing && (
