@@ -6,6 +6,7 @@ import { findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type New
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { ARRIVE } from "./wall/travel";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
+import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
@@ -231,6 +232,17 @@ export function JoinRegion() {
               onSubmit={(e) => {
                 stop(e);
                 const login = String(new FormData(e.currentTarget).get("login") ?? "");
+                // The team account: same form, but it goes on to the admin side's code step.
+                if (isAdminLogin(login)) {
+                  if (leaving) return;
+                  startAdminLogin();
+                  setLeaving(true);
+                  pakoSay("Oh, it's the boss! One more step.");
+                  router.prefetch("/admin");
+                  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  window.setTimeout(() => router.push("/admin"), still ? 0 : 820);
+                  return;
+                }
                 const account = findAccount(login);
                 if (!account) return setMissing(login.trim());
                 if (leaving) return;
@@ -573,7 +585,8 @@ function Resend({ onChange }: { onChange: () => void }) {
 
 function UsernameField() {
   const [name, setName] = useState("");
-  const ok = USERNAME.test(name);
+  const reserved = isReserved(name);
+  const ok = USERNAME.test(name) && !reserved;
   return (
     <Field
       label="Username"
@@ -585,10 +598,14 @@ function UsernameField() {
       maxLength={20}
       pattern="[a-z0-9._]{3,20}"
       value={name}
-      onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ""))}
+      onChange={(e) => {
+        const next = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, "");
+        setName(next);
+        e.target.setCustomValidity(isReserved(next) ? "That username is kept for the Pinnly team." : "");
+      }}
       hint={
         <p className={`join-hint ${name && !ok ? "is-bad" : ""}`}>
-          {name && ok ? `Your wall will be @${name}` : "3–20 letters, numbers, . or _"}
+          {reserved ? "That one's kept for the Pinnly team. Try another." : name && ok ? `Your wall will be @${name}` : "3–20 letters, numbers, . or _"}
         </p>
       }
     />

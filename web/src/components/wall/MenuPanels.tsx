@@ -1,5 +1,6 @@
 "use client";
 
+import { isReserved } from "../admin/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadPhotoSource, type PhotoSource } from "../newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
@@ -391,7 +392,7 @@ export function SettingsPanel({ me, account, setAccount }: PanelProps) {
   const [gone, setGone] = useState(false);
 
   const clean = username.trim().replace(/^@/, "").toLowerCase();
-  const taken = clean !== me.username && PEOPLE.some((p) => p.username === clean);
+  const taken = clean !== me.username && (PEOPLE.some((p) => p.username === clean) || isReserved(clean));
   const bad = !/^[a-z0-9._]{3,20}$/.test(clean);
 
   return (
