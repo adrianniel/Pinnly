@@ -42,6 +42,9 @@ export function signIn(a: NewWall) {
   sessionStorage.setItem(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
 }
 
+/** Set by Log in for the wall to greet you back (and skip its first-time tour). */
+export const WELCOME_BACK = "pinnly:welcome-back";
+
 /** Signed out: this tab forgets the wall. */
 export function signOut() {
   sessionStorage.removeItem(NEW_WALL);

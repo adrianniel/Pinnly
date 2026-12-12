@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { findAccount, rememberAccount, savePhoto, signIn, type NewWall } from "./newWall";
+import { findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
+import { ARRIVE } from "./wall/travel";
 import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
@@ -45,6 +46,8 @@ export function JoinRegion() {
   const [done, setDone] = useState(false);
   /** Log in found no wall for this. */
   const [missing, setMissing] = useState("");
+  /** Logged in: the card unpins and flies off, then the wall glides in. */
+  const [leaving, setLeaving] = useState(false);
   const [wall, setWall] = useState<NewWall | null>(null);
   /** The photo as framed in the setup step, if one was picked. */
   const frameRef = useRef<Frame | null>(null);
@@ -91,7 +94,7 @@ export function JoinRegion() {
           }}
         />
       ) : (
-      <div className="join-card" data-spot="join-card" data-say="It only takes a minute.">
+      <div className={`join-card ${leaving ? "is-leaving" : ""}`} data-spot="join-card" data-say="It only takes a minute.">
         {step === "start" && (
           <div className="join-tabs" role="tablist" aria-label="Create an account or log in">
             {(["create", "login"] as const).map((m) => (
@@ -199,8 +202,22 @@ export function JoinRegion() {
                 const login = String(new FormData(e.currentTarget).get("login") ?? "");
                 const account = findAccount(login);
                 if (!account) return setMissing(login.trim());
+                if (leaving) return;
                 signIn(account);
-                router.push("/wall");
+                // Straight to the wall (no first-time tour), and it greets you back.
+                sessionStorage.setItem("pinnly:wall-seen", "1");
+                sessionStorage.setItem(WELCOME_BACK, "1");
+                setLeaving(true);
+                pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
+                const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                window.setTimeout(
+                  () => {
+                    // The wall comes up from below, as the card went up.
+                    sessionStorage.setItem(ARRIVE, JSON.stringify({ x: 0, y: window.innerHeight * 0.9, at: Date.now() }));
+                    router.push("/wall");
+                  },
+                  still ? 0 : 900,
+                );
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />
@@ -210,8 +227,8 @@ export function JoinRegion() {
               <button type="button" className="join-link self-end" onClick={() => go("forgot")}>
                 Forgot password?
               </button>
-              <button type="submit" className="join-submit">
-                Log in
+              <button type="submit" className="join-submit" disabled={leaving}>
+                {leaving ? "Opening your wall…" : "Log in"}
               </button>
               <p className="join-switch">
                 New here?{" "}

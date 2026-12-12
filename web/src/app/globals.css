@@ -3795,3 +3795,91 @@ fieldset.menu-card legend {
     translate: 10px 0;
   }
 }
+
+/* Logged in: the card is unpinned and flies up off the wall. */
+.join-card.is-leaving {
+  animation: join-leave 0.85s var(--ease-out-expo) forwards;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  pointer-events: none;
+}
+
+@keyframes join-leave {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  25% {
+    translate: 0 8px;
+    rotate: -2deg;
+  }
+  100% {
+    translate: 0 -120vh;
+    rotate: 6deg;
+    opacity: 0.4;
+  }
+}
+
+/* And on the wall: a note to say welcome back, pinned in from the top. */
+.welcome-back {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 26px 12px;
+  background: #fbf8f1;
+  box-shadow: 0 14px 28px -14px rgb(22 19 15 / 0.55);
+  font-size: 0.85rem;
+  color: var(--color-ink-soft);
+  translate: -50% 0;
+  rotate: -1.5deg;
+  pointer-events: none;
+  animation:
+    welcome-in 0.7s 0.75s cubic-bezier(0.2, 1.4, 0.4, 1) backwards,
+    welcome-out 0.5s 3s ease-in forwards;
+}
+
+.welcome-back b {
+  white-space: nowrap;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.welcome-back-pin {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+}
+
+@keyframes welcome-in {
+  from {
+    opacity: 0;
+    translate: -50% -40px;
+    rotate: 6deg;
+    scale: 0.9;
+  }
+}
+
+@keyframes welcome-out {
+  to {
+    opacity: 0;
+    translate: -50% -16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .join-card.is-leaving,
+  .welcome-back {
+    animation: none;
+  }
+}

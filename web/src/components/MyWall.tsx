@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { loadPhoto, NEW_WALL, type NewWall } from "./newWall";
+import { loadPhoto, NEW_WALL, WELCOME_BACK, type NewWall } from "./newWall";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 import { useAccount } from "./wall/account";
@@ -71,6 +71,13 @@ type Point = { x: number; y: number };
 export function MyWall() {
   const [wall, setWall] = useState<NewWall | null | undefined>(undefined);
   const [phase, setPhase] = useState<Phase>("preparing");
+  /** Logged in just now: "Welcome back" for a moment, with their first name. */
+  const [welcome, setWelcome] = useState("");
+  useEffect(() => {
+    if (!welcome) return;
+    const t = window.setTimeout(() => setWelcome(""), 3400);
+    return () => clearTimeout(t);
+  }, [welcome]);
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -105,6 +112,11 @@ export function MyWall() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
     if (parsed && sessionStorage.getItem(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
+    // Just logged in: a note to greet you, once.
+    if (parsed && sessionStorage.getItem(WELCOME_BACK)) {
+      sessionStorage.removeItem(WELCOME_BACK);
+      setWelcome(parsed.name.split(" ")[0] || parsed.username);
+    }
   }, []);
 
   // "Edit my wall" from another page lands here with ?edit=1.
@@ -443,6 +455,13 @@ export function MyWall() {
         onEdit={() => setEditing(true)}
         onUpgrade={() => setSheet({ kind: "upgrade" })}
       />
+      {welcome && (
+        <div className="welcome-back" role="status">
+          <span className="welcome-back-pin" aria-hidden />
+          <b>Welcome back, {welcome}!</b>
+          <span>Your wall missed you.</span>
+        </div>
+      )}
 
       {editing && (
         <div className="editbar" role="status">
