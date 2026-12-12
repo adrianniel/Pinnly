@@ -2086,18 +2086,71 @@
 }
 
 /* An author who signed with their account: their name opens who they are. */
+/* An author who signed with their account: an ember chip with an arrow, so it reads as clickable.
+   The caption is faded; with a chip in it, only the dash and the date are, so the chip shows in full. */
+.pnote figcaption:has(.pnote-by) {
+  opacity: 1;
+}
+
+.pnote figcaption:has(.pnote-by) > span {
+  color: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+.pnote figcaption:has(.pnote-by) > time {
+  opacity: 0.6;
+}
+
+/* An author who signed with their account: an ember chip with an arrow, so it reads as clickable. */
 .pnote-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: -2px;
+  padding: 1px 6px 1px 5px;
+  border-radius: 999px;
+  background: rgb(169 68 26 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(169 68 26 / 0.22);
+  color: var(--color-ember);
   font: inherit;
+  font-weight: 600;
   letter-spacing: inherit;
   text-transform: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
   cursor: pointer;
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    translate 0.18s;
+}
+
+.pnote-by svg {
+  transition: translate 0.18s;
 }
 
 .pnote-by:hover,
+.pnote-by:focus-visible,
 .pnote-by[aria-expanded="true"] {
-  text-decoration-style: solid;
+  background: var(--color-ember);
+  color: var(--color-on-ember, #f7f1e6);
+  translate: 0 -1px;
+}
+
+.pnote-by:hover svg,
+.pnote-by[aria-expanded="true"] svg {
+  translate: 1px -1px;
+}
+
+/* On a dark note, a cream chip instead. */
+.wall-note-ink .pnote-by {
+  background: rgb(247 241 230 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(247 241 230 / 0.3);
+  color: #f2c9a8;
+}
+
+.wall-note-ink .pnote-by:hover,
+.wall-note-ink .pnote-by:focus-visible,
+.wall-note-ink .pnote-by[aria-expanded="true"] {
+  background: var(--color-cream);
+  color: var(--color-ink);
 }
 
 .pnote-author {
@@ -2648,11 +2701,19 @@
   height: 36px;
   border-radius: 10px;
   background: var(--color-cream);
-  font-size: 17px;
+  color: var(--color-ink);
+  transition:
+    background-color 0.18s,
+    color 0.18s;
 }
 
 .menu-arrow {
   transition: translate 0.18s;
+}
+
+.menu-item:hover .menu-icon {
+  background: var(--color-ember);
+  color: var(--color-on-ember);
 }
 
 .menu-item:hover .menu-arrow {
@@ -4292,6 +4353,124 @@ fieldset.menu-card legend {
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 700;
+}
+
+/* Rewards: friends brought to Pinnly, on a track to 40, and the rewards as pinned notes. */
+.rewards-count {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.rewards-count b {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.rewards-count span {
+  color: var(--color-ink-soft);
+  font-size: 0.9rem;
+}
+
+.rewards-track {
+  position: relative;
+  height: 8px;
+  margin: 16px 6px 24px;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  box-shadow: inset 0 1px 2px rgb(22 19 15 / 0.15);
+}
+
+.rewards-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--color-ember);
+  transition: width 0.35s ease-out;
+}
+
+.rewards-stop {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% -50%;
+}
+
+.rewards-stop i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fbf8f1;
+  border-radius: 50%;
+  background: var(--color-cream-deep);
+  box-shadow: 0 2px 4px rgb(22 19 15 / 0.3);
+  transition: background-color 0.3s;
+}
+
+.rewards-stop.is-reached i {
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+}
+
+.rewards-stop small {
+  position: absolute;
+  top: 20px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-ink-soft);
+}
+
+.rewards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 4px;
+}
+
+.reward {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 22px 16px 16px;
+  box-shadow: 0 14px 24px -14px rgb(22 19 15 / 0.55);
+}
+
+.reward-title {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.reward-state {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.reward-state.is-done {
+  color: var(--color-ember);
+  font-weight: 600;
+}
+
+.reward:not(.is-reached) .reward-title {
+  opacity: 0.75;
+}
+
+.rewards-preview {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.rewards-preview input[type="range"] {
+  width: 100%;
+  margin: 0;
 }
 
 /* Seeing one topic: the other notes step back. */
