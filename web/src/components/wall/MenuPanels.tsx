@@ -144,7 +144,7 @@ export function TopicsPanel({ account, setAccount, topicCounts = {}, onUpgrade, 
         }}
       >
         <span className="join-input flex-1">
-          <input value={name} maxLength={20} placeholder="A new topic, like Birthday" aria-label="New topic" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={20} placeholder="A new topic, like Inside jokes" aria-label="New topic" onChange={(e) => setName(e.target.value)} />
         </span>
         <button type="submit" className="pill" disabled={!clean || taken || full}>
           Add
