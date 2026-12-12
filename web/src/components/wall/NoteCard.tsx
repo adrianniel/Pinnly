@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { pinnedOn, REACTIONS, type Plan, type WallNote } from "./sample";
+import { Avatar } from "./Avatar";
+import { useFriendship } from "./friends";
+import { pinnedOn, REACTIONS, who, type Friendship, type Plan, type WallNote } from "./sample";
+import { TravelLink } from "./TravelLink";
 
 /*
  * A note pinned on a wall. Its actions (react, share, who pinned it) stay out
@@ -10,6 +14,9 @@ import { pinnedOn, REACTIONS, type Plan, type WallNote } from "./sample";
  * The owner sees: reactions (Wall+), share as a story, and for anonymous
  * notes the sender's hint (Wall+) and Reveal (₱99 a note).
  * A visitor sees: the owner's reaction, share, and report.
+ *
+ * Signed with their account (not anonymous, not another name), the author's
+ * name is a link: tap it for their wall, and to add them as a friend.
  */
 
 type Props = {
@@ -18,6 +25,8 @@ type Props = {
   /** The wall owner's plan: Free locks reactions and hints. */
   plan: Plan;
   owner: string;
+  /** Who's looking, if signed in: their own name isn't a link. */
+  me?: string | null;
   editing?: boolean;
   /** A visitor's view of a note past the border: it waits for the owner to extend. */
   waiting?: boolean;
@@ -32,10 +41,13 @@ type Props = {
   onReport?: (note: WallNote) => void;
 };
 
-export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
+export function NoteCard({ note, viewer, plan, owner, me, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
   const plus = plan === "plus";
   const anon = !note.from;
-  const by = note.mine ? "You" : anon ? "Anonymous" : `@${note.from}`;
+  const by = note.mine ? "You" : anon ? "Anonymous" : (note.name ?? `@${note.from}`);
+  /** Signed with their account: their name opens who they are. */
+  const author = !note.mine && !note.name && note.from && note.from !== me && !sealed ? note.from : null;
+  const [open, setOpen] = useState(false);
 
   return (
     <figure
@@ -49,7 +61,16 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
     >
       <blockquote>{sealed ? "Someone pinned a note here." : note.message}</blockquote>
       <figcaption>
-        <span>— {sealed ? "Hidden" : by}</span>
+        {author ? (
+          <span>
+            —{" "}
+            <button type="button" className="pnote-by" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+              {by}
+            </button>
+          </span>
+        ) : (
+          <span>— {sealed ? "Hidden" : by}</span>
+        )}
         <time className="pnote-date">{pinnedOn(note.ago)}</time>
       </figcaption>
 
@@ -76,6 +97,8 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
 
       {!editing && !sealed && (
         <div className="pnote-actions" role="toolbar" aria-label="Note actions">
+          {author && open && <Author username={author} signedIn={!!me} />}
+
           {viewer === "owner" && (
             <div className={`pnote-reacts ${plus ? "" : "is-locked"}`}>
               {REACTIONS.map((r) => (
@@ -134,6 +157,50 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
         </div>
       )}
     </figure>
+  );
+}
+
+/** Who pinned it, from their name: their wall, and a friend request. */
+function Author({ username, signedIn }: { username: string; signedIn: boolean }) {
+  const person = who(username) ?? { name: `@${username}`, username, tint: "#e9e0cc" };
+  const [friendship, setFriendship] = useFriendship(username);
+  return (
+    <div className="pnote-author">
+      <div className="flex items-center gap-2">
+        <Avatar person={person} size={30} />
+        <p className="min-w-0 leading-tight">
+          <b className="block truncate">{person.name}</b>
+          <small className="opacity-70">@{username}</small>
+        </p>
+      </div>
+      <div className="pnote-row">
+        <TravelLink href={`/w/${username}`} className="pnote-btn">
+          View wall →
+        </TravelLink>
+        {signedIn && <AddFriend state={friendship} onChange={setFriendship} />}
+      </div>
+    </div>
+  );
+}
+
+function AddFriend({ state, onChange }: { state: Friendship; onChange: (s: Friendship) => void }) {
+  if (state === "friends") return <span className="pnote-btn is-quiet">✓ Friends</span>;
+  if (state === "sent")
+    return (
+      <button type="button" className="pnote-btn is-quiet" onClick={() => onChange("none")}>
+        Requested · cancel
+      </button>
+    );
+  if (state === "incoming")
+    return (
+      <button type="button" className="pnote-btn is-reveal" onClick={() => onChange("friends")}>
+        Accept request
+      </button>
+    );
+  return (
+    <button type="button" className="pnote-btn is-reveal" onClick={() => onChange("sent")}>
+      + Add friend
+    </button>
   );
 }
 

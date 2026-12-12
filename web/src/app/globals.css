@@ -2081,6 +2081,37 @@
   opacity: 0.7;
 }
 
+/* An author who signed with their account: their name opens who they are. */
+.pnote-by {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.pnote-by:hover,
+.pnote-by[aria-expanded="true"] {
+  text-decoration-style: solid;
+}
+
+.pnote-author {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgb(247 241 230 / 0.16);
+  animation: author-in 0.18s ease-out;
+}
+
+@keyframes author-in {
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+}
+
 /* Edit mode: notes move, and each has a delete. */
 .pnote.is-editing {
   outline: 1.5px dashed rgb(169 68 26 / 0.55);

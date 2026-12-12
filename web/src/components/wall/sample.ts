@@ -30,6 +30,8 @@ export type WallNote = {
   message: string;
   /** Who pinned it, or null when anonymous. */
   from: string | null;
+  /** The name they signed it with instead of their account's: shown, but not linked to it. */
+  name?: string;
   /** An anonymous sender's clue (Wall+ owners see it). */
   hint?: string;
   color: NoteColor;
@@ -151,7 +153,7 @@ export const WALLS: Record<string, OwnedWall> = {
     since: 96,
     friendship: "friends",
     notes: notes("j", [
-      { message: "Bro, you're the most patient person I know.", from: "kenuy", color: "paper", x: -400, y: -120, tilt: -2, ago: 3 },
+      { message: "Bro, you're the most patient person I know.", from: "kenuy", name: "Ken from the band", color: "paper", x: -400, y: -120, tilt: -2, ago: 3 },
       { message: "Thanks for walking me home that rainy night.", from: null, color: "butter", x: 380, y: 300, tilt: 2.5, ago: 6 },
       { message: "Ikaw ang pinaka-chill sa barkada. Never change.", from: "mikav", color: "kraft", x: 60, y: -440, tilt: 1, ago: 10 },
       { message: "You make every group project feel easy. Salamat!", from: "juan", color: "paper", x: 790, y: -80, tilt: -1.5, mine: true, ago: 3 },

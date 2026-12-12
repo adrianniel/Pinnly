@@ -550,6 +550,7 @@ export function MyWall() {
                 viewer="owner"
                 plan={account.plan}
                 owner={wall.username}
+                me={wall.username}
                 editing={editing}
                 onGrab={grab}
                 onReact={(note, emoji) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, reaction: emoji ?? undefined } : x)))}
