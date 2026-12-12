@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
+import { NEW_WALL, type NewWall } from "./newWall";
 import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
@@ -41,7 +43,9 @@ export function JoinRegion() {
   const [email, setEmail] = useState("");
   const [google, setGoogle] = useState(false);
   const [done, setDone] = useState(false);
+  const [wall, setWall] = useState<NewWall | null>(null);
   const id = useId();
+  const router = useRouter();
 
   const go = (s: Step) => {
     setStep(s);
@@ -143,8 +147,15 @@ export function JoinRegion() {
           {step === "setup" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
+                const form = new FormData(e.currentTarget);
+                const file = form.get("photo");
+                setWall({
+                  name: String(form.get("name") ?? "").trim(),
+                  username: String(form.get("username") ?? ""),
+                  photo: file instanceof File && file.size ? await shrink(file) : null,
+                });
                 go("terms");
               }}
             >
@@ -165,8 +176,9 @@ export function JoinRegion() {
               className="join-form"
               onSubmit={(e) => {
                 stop(e);
-                setDone(true);
-                pakoSay("Almost there! Walls open soon.");
+                // No accounts yet: the new wall lives in this tab until there are.
+                if (wall) sessionStorage.setItem(NEW_WALL, JSON.stringify(wall));
+                router.push("/wall");
               }}
             >
               <StepHead n={4} title="Terms & privacy" />
@@ -430,7 +442,7 @@ function PhotoField() {
         </span>
         <label className="join-link cursor-pointer">
           {src ? "Change photo" : "Add a photo"}
-          <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
+          <input type="file" name="photo" accept="image/*" className="sr-only" onChange={pickPhoto} />
         </label>
       </div>
     </div>
@@ -499,4 +511,26 @@ function Terms() {
       </ul>
     </div>
   );
+}
+
+/** A photo, made small enough to keep in the tab: at most 320px, as a JPEG. */
+function shrink(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 320 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
