@@ -283,10 +283,15 @@ export function useCamera({ enabled, box, onMove }: Options) {
     /** A straight run across the dots, eased, ignoring the edges: the trip between walls. */
     const run = (from: Point, to: Point, ease: (k: number) => number, then?: () => void) => {
       cancelAnimationFrame(glideRef.current);
-      let t0 = -1;
+      // Time counted frame by frame, at most two frames' worth at a time: if the
+      // page is busy for a moment (a new wall going up), the move carries on from
+      // where it was instead of jumping to its end.
+      let last = -1;
+      let t = 0;
       const step = (now: number) => {
-        if (t0 < 0) t0 = now;
-        const k = Math.min(1, (now - t0) / TRAVEL_MS);
+        if (last >= 0) t += Math.min(34, now - last);
+        last = now;
+        const k = Math.min(1, t / TRAVEL_MS);
         const e = ease(k);
         aim({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }, true, false);
         if (k < 1) glideRef.current = requestAnimationFrame(step);

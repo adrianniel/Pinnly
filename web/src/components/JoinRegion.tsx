@@ -217,14 +217,16 @@ export function JoinRegion() {
                 sessionStorage.setItem(WELCOME_BACK, "1");
                 setLeaving(true);
                 pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
+                // Fetched while the card flies, so the wall is ready the moment it's gone.
+                router.prefetch("/wall");
                 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
                 window.setTimeout(
                   () => {
-                    // The wall comes up from below, as the card went up.
+                    // The wall comes up from below, as the card went up: one move, no stop between.
                     sessionStorage.setItem(ARRIVE, JSON.stringify({ x: 0, y: window.innerHeight * 0.9, at: Date.now() }));
                     router.push("/wall");
                   },
-                  still ? 0 : 900,
+                  still ? 0 : 820,
                 );
               }}
             >

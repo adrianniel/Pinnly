@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { loadPhoto, markPhoto, NEW_WALL, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
 import { Pako } from "./Pako";
@@ -104,8 +104,9 @@ export function MyWall() {
   const genRef = useRef(0);
   const timers = useRef<number[]>([]);
 
-  // The wall from sign-up. Read once the page is in the browser.
-  useEffect(() => {
+  // The wall from sign-up. Read once the page is in the browser, before it's first
+  // drawn (a layout effect), so arriving from log-in never shows an empty page.
+  useLayoutEffect(() => {
     const raw = sessionStorage.getItem(NEW_WALL);
     let parsed: NewWall | null = null;
     try {
