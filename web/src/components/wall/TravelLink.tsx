@@ -15,7 +15,7 @@ export function TravelLink({ href, onClick, ...rest }: ComponentProps<typeof Lin
         onClick?.(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
-        travelTo(href, router.push);
+        travelTo(href, router.push, router.prefetch);
       }}
       {...rest}
     />

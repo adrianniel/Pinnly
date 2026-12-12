@@ -83,7 +83,7 @@ function HomeButton() {
       onClick={(e) => {
         e.preventDefault();
         if (path === "/wall") window.dispatchEvent(new Event("wall-home"));
-        else travelTo("/wall", router.push);
+        else travelTo("/wall", router.push, router.prefetch);
       }}
     >
       <GlassLayer material="clear" tint={SEARCH_GLASS.tint} blur={SEARCH_GLASS.blur} swell={false} restHeight={48} optics={SEARCH_GLASS.optics} />
@@ -223,7 +223,7 @@ function FindWall({ me, onQuery }: { me: NewWall; onQuery?: (query: string) => v
         onAction={(item) => {
           const href = item.value === me.username ? "/wall" : `/w/${item.value}`;
           if (href === window.location.pathname) window.dispatchEvent(new Event("wall-home"));
-          else travelTo(href, router.push);
+          else travelTo(href, router.push, router.prefetch);
         }}
       />
     </div>

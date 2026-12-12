@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ARRIVE, TRAVEL, TRAVEL_MS } from "./travel";
 
 /*
@@ -158,9 +158,13 @@ export function useCamera({ enabled, box, onMove }: Options) {
     glide({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }, undefined, 500, z);
   };
 
-  useEffect(() => {
+  // A layout effect: on arriving from another wall, the view is put where the
+  // glide in starts before it is first drawn, so it never flashes at rest.
+  useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!enabled || !frame) return;
+    // Pages are kept (hidden) once left, so coming back to one, it's no longer leaving.
+    frame.classList.remove("is-travelling");
     aim(camRef.current);
     let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
     let coast = 0;
@@ -299,8 +303,11 @@ export function useCamera({ enabled, box, onMove }: Options) {
         const { x, y, at } = JSON.parse(came) as Point & { at: number };
         const z = zoomRef.current;
         const end = { ...camRef.current };
-        if (!still && Date.now() - at < 4000) run({ x: end.x - x / z, y: end.y - y / z }, end, (k) => 1 - (1 - k) ** 3, () => sessionStorage.removeItem(ARRIVE));
-        else sessionStorage.removeItem(ARRIVE);
+        if (!still && Date.now() - at < 4000) {
+          const from = { x: end.x - x / z, y: end.y - y / z };
+          aim(from, true, false);
+          run(from, end, (k) => 1 - (1 - k) ** 3, () => sessionStorage.removeItem(ARRIVE));
+        } else sessionStorage.removeItem(ARRIVE);
       } catch {
         sessionStorage.removeItem(ARRIVE);
       }
@@ -323,6 +330,18 @@ export function useCamera({ enabled, box, onMove }: Options) {
       run(from, { x: from.x + d.x / z, y: from.y + d.y / z }, (k) => k ** 3, () => {
         sessionStorage.setItem(ARRIVE, JSON.stringify({ ...d, at: Date.now() }));
         go();
+        // Until the next wall is up, keep going at the speed reached (k³ ends at 3× the
+        // average), so there's no stop between the two halves.
+        const v = { x: (3 * d.x) / z / TRAVEL_MS, y: (3 * d.y) / z / TRAVEL_MS };
+        let last = performance.now();
+        const drift = (now: number) => {
+          const dt = now - last;
+          last = now;
+          const c = camRef.current;
+          aim({ x: c.x + v.x * dt, y: c.y + v.y * dt }, true, false);
+          glideRef.current = requestAnimationFrame(drift);
+        };
+        glideRef.current = requestAnimationFrame(drift);
       });
     };
     window.addEventListener(TRAVEL, travel);
