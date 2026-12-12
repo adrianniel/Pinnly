@@ -2855,6 +2855,35 @@ fieldset.menu-card legend {
   background-color: var(--color-ink);
 }
 
+/* No photo yet: their initial, big, where the photo would be. */
+.story-initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #e3b866, #b8562a);
+  color: rgb(255 255 255 / 0.85);
+  font-family: var(--font-display);
+  font-size: 7rem;
+  font-weight: 700;
+}
+
+/* Trying the photo background on a Free wall. */
+.story-preview {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .story-note {
   position: relative;
   width: 160px;

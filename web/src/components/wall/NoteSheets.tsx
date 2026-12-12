@@ -14,7 +14,24 @@ import { FREE_DELETES, type Plan, type Side, type WallNote } from "./sample";
 const linkTo = (username: string) => (typeof window === "undefined" ? "" : `${window.location.origin}/w/${username}`);
 
 /** A note as a story image: the note, the wall's link, and Pinnly, so whoever sees it can pin one too. */
-export function ShareSheet({ note, owner, plan, photo, onClose, ownWall = true }: { note: WallNote; owner: string; plan: Plan; photo?: string | null; onClose: () => void; ownWall?: boolean }) {
+export function ShareSheet({
+  note,
+  owner,
+  plan,
+  photo,
+  onClose,
+  onUpgrade,
+  ownWall = true,
+}: {
+  note: WallNote;
+  owner: string;
+  plan: Plan;
+  photo?: string | null;
+  onClose: () => void;
+  /** Free walls can preview the story on their photo; sharing it is Wall+. */
+  onUpgrade?: () => void;
+  ownWall?: boolean;
+}) {
   const [onPhoto, setOnPhoto] = useState(false);
   const [done, setDone] = useState("");
   const link = linkTo(owner);
@@ -35,11 +52,19 @@ export function ShareSheet({ note, owner, plan, photo, onClose, ownWall = true }
     }
   };
   const plus = plan === "plus";
+  /** Trying the photo background on a Free wall: shown, not shareable yet. */
+  const tryingPlus = onPhoto && !plus;
   return (
     <Sheet title="Share this note" onClose={onClose} wide>
       <p className="join-label">Share as a story</p>
       <div className="share-layout mt-3">
         <div className={`story ${onPhoto ? "is-photo" : ""}`} style={onPhoto && photo ? { backgroundImage: `url(${photo})` } : undefined}>
+          {onPhoto && !photo && (
+            <span className="story-initial" aria-hidden>
+              {owner.charAt(0).toUpperCase()}
+            </span>
+          )}
+          {tryingPlus && <span className="story-preview">Wall+ preview</span>}
           <figure className={`story-note wall-note-${note.color}`}>
             <blockquote>{note.message}</blockquote>
             <figcaption>— {note.from ? `@${note.from}` : "Anonymous"}</figcaption>
@@ -57,16 +82,27 @@ export function ShareSheet({ note, owner, plan, photo, onClose, ownWall = true }
             <label>
               <input type="radio" name="bg" checked={!onPhoto} onChange={() => setOnPhoto(false)} /> Pinnly wall
             </label>
-            <label className={plus ? "" : "is-locked"}>
-              <input type="radio" name="bg" checked={onPhoto} disabled={!plus} onChange={() => setOnPhoto(true)} /> My photo
+            <label>
+              <input type="radio" name="bg" checked={onPhoto} onChange={() => setOnPhoto(true)} /> My photo
               {!plus && <span className="lock-chip">Wall+</span>}
             </label>
+            {tryingPlus && <p className="text-sm text-ink-soft">This is how it looks on your photo. Sharing it comes with Wall+.</p>}
           </fieldset>
           )}
-          <button type="button" className="join-submit" onClick={share}>
-            Share
-          </button>
-          <button type="button" className="join-link self-start" onClick={() => setDone("Saving images comes with the app. Soon!")}>
+          {tryingPlus ? (
+            <button type="button" className="join-submit" onClick={onUpgrade}>
+              Get Wall+ to share this
+            </button>
+          ) : (
+            <button type="button" className="join-submit" onClick={share}>
+              Share
+            </button>
+          )}
+          <button
+            type="button"
+            className="join-link self-start"
+            onClick={() => (tryingPlus ? onUpgrade?.() : setDone("Saving images comes with the app. Soon!"))}
+          >
             Save image
           </button>
           <button type="button" className="join-link self-start" onClick={copy}>
