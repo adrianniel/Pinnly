@@ -1595,66 +1595,63 @@
   text-transform: uppercase;
 }
 
-/* The invites to extend the wall: off screen, until you push past an edge,
-   then the note for that side slides in from it. */
+/* The invites to extend the wall, on the far side of the border (40px out),
+   level with where you are along it. Hidden until you push past that edge,
+   then the note for that side peeks out. */
 .mywall-invite {
   position: absolute;
-  z-index: 12;
-  width: min(280px, calc(100vw - 32px));
+  width: 290px;
   padding: 2rem 1.3rem 1.2rem;
   background: #fbf8f1;
   box-shadow:
     0 1px 1px rgb(22 19 15 / 0.08),
     0 16px 30px -16px rgb(22 19 15 / 0.5);
   cursor: auto;
+  opacity: 0;
   visibility: hidden;
   transition:
-    transform 0.5s cubic-bezier(0.2, 1.3, 0.4, 1),
-    visibility 0s linear 0.5s;
+    opacity 0.3s ease-out,
+    scale 0.45s cubic-bezier(0.2, 1.4, 0.4, 1),
+    visibility 0s linear 0.3s;
+  scale: 0.9;
 }
 
 .mywall-invite.is-on {
+  opacity: 1;
   visibility: visible;
+  scale: 1;
   transition:
-    transform 0.5s cubic-bezier(0.2, 1.3, 0.4, 1),
+    opacity 0.3s ease-out,
+    scale 0.45s cubic-bezier(0.2, 1.4, 0.4, 1),
     visibility 0s;
 }
 
 .mywall-invite.is-left {
-  left: 16px;
-  top: 50%;
-  transform: translate(calc(-100% - 40px), -50%) rotate(-1.5deg);
+  left: -640px;
+  top: var(--at);
+  transform: translate(-100%, -50%) rotate(-1.5deg);
+  transform-origin: right center;
 }
 
 .mywall-invite.is-right {
-  right: 16px;
-  top: 50%;
-  transform: translate(calc(100% + 40px), -50%) rotate(1.4deg);
+  left: 640px;
+  top: var(--at);
+  transform: translate(0, -50%) rotate(1.4deg);
+  transform-origin: left center;
 }
 
 .mywall-invite.is-top {
-  top: 76px;
-  left: 50%;
-  transform: translate(-50%, calc(-100% - 120px)) rotate(-1.2deg);
+  top: -640px;
+  left: var(--at);
+  transform: translate(-50%, -100%) rotate(-1.2deg);
+  transform-origin: center bottom;
 }
 
 .mywall-invite.is-bottom {
-  bottom: 16px;
-  left: 50%;
-  transform: translate(-50%, calc(100% + 40px)) rotate(1deg);
-}
-
-.mywall-invite.is-left.is-on {
-  transform: translate(0, -50%) rotate(-1.5deg);
-}
-
-.mywall-invite.is-right.is-on {
-  transform: translate(0, -50%) rotate(1.4deg);
-}
-
-.mywall-invite.is-top.is-on,
-.mywall-invite.is-bottom.is-on {
-  transform: translate(-50%, 0) rotate(var(--tilt, 0deg));
+  top: 640px;
+  left: var(--at);
+  transform: translate(-50%, 0) rotate(1deg);
+  transform-origin: center top;
 }
 
 .mywall-invite-close {

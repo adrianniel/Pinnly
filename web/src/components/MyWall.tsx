@@ -16,8 +16,9 @@ import { PakoWings } from "./PakoWings";
  * The wall drags around like the landing page's (and the portfolio pinboard),
  * and the dots go on for ever; but a free wall is 1,200 × 1,200 px inside a
  * border, and the view stops just past it. Push on past an edge and the wall
- * stretches like elastic, then springs back when you let go; and a note slides
- * in from that side, inviting you to extend the wall that way.
+ * stretches like elastic; a note peeks out on the far side of that border,
+ * inviting you to extend the wall that way, and when you let go the view
+ * settles on it. After a while it goes, and the view springs back to the border.
  *
  * Accounts aren't open yet, so the wall comes from this tab (see newWall).
  */
@@ -39,7 +40,11 @@ const STRETCH = 160;
 /** How far you have to stretch past an edge for its invite to slide in. */
 const NUDGE = 24;
 /** How long an invite stays once you stop pushing. */
-const PEEK_MS = 5000;
+const PEEK_MS = 6000;
+/** The invite sits this far outside the border. */
+const GAP = 40;
+/** How much further the view goes on a side while its invite shows: the gap, the note, a margin. */
+const INVITE_REACH = { x: GAP + 290 + 50, y: GAP + 330 + 50 };
 
 type Side = "top" | "right" | "bottom" | "left";
 const SIDES: Side[] = ["top", "right", "bottom", "left"];
@@ -63,8 +68,12 @@ export function MyWall() {
   /** Which invite was tapped, to say payments aren't open yet. */
   const [soon, setSoon] = useState<Side | null>(null);
   /** The side whose invite to extend is showing: the one you last pushed past. */
-  const [peek, setPeek] = useState<Side | null>(null);
+  const [peek, setPeek] = useState<{ side: Side; at: number } | null>(null);
   const peekRef = useRef<Side | null>(null);
+  /** The side the view reaches out to, while its invite shows (once you let go). */
+  const reachRef = useRef<Side | null>(null);
+  /** Where along its side the showing invite sits, in wall px. */
+  const atRef = useRef(0);
   const peekEnd = useRef(0);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -120,8 +129,16 @@ export function MyWall() {
     const w = (frame?.clientWidth ?? 0) / 2;
     const h = (frame?.clientHeight ?? 0) / 2;
     const edge = WALL / 2 + REACH;
-    const span = (half: number): [number, number] => (half >= edge ? [0, 0] : [-edge + half, edge - half]);
-    return { x: span(w), y: span(h) };
+    const r = reachRef.current;
+    const span = (half: number, lo: number, hi: number): [number, number] => {
+      const a = -lo + half;
+      const b = hi - half;
+      return a > b ? [(a + b) / 2, (a + b) / 2] : [a, b];
+    };
+    return {
+      x: span(w, edge + (r === "left" ? INVITE_REACH.x : 0), edge + (r === "right" ? INVITE_REACH.x : 0)),
+      y: span(h, edge + (r === "top" ? INVITE_REACH.y : 0), edge + (r === "bottom" ? INVITE_REACH.y : 0)),
+    };
   };
   const clampCam = (c: Point): Point => {
     const b = bounds();
@@ -167,17 +184,24 @@ export function MyWall() {
     }
   };
 
+  /** The invite goes, and the view springs back inside the border. */
   const hidePeek = () => {
     clearTimeout(peekEnd.current);
     peekRef.current = null;
+    reachRef.current = null;
     setPeek(null);
+    if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 500);
   };
 
-  /** Slide in an invite, and keep it a while after the last push. */
+  /** An invite peeks out past the side you pushed, level with where you are on that side. */
   const showPeek = (side: Side) => {
     if (peekRef.current !== side) {
       peekRef.current = side;
-      setPeek(side);
+      if (reachRef.current && reachRef.current !== side) reachRef.current = null;
+      const along = side === "left" || side === "right" ? camRef.current.y : camRef.current.x;
+      const room = WALL / 2 - 170;
+      atRef.current = Math.max(-room, Math.min(room, along));
+      setPeek({ side, at: atRef.current });
     }
     clearTimeout(peekEnd.current);
     peekEnd.current = window.setTimeout(hidePeek, PEEK_MS);
@@ -189,8 +213,9 @@ export function MyWall() {
     const from = { ...camRef.current };
     const end = clampCam(to);
     if (Math.hypot(end.x - from.x, end.y - from.y) < 2) return then?.();
-    const t0 = performance.now();
+    let t0 = -1;
     const step = (now: number) => {
+      if (t0 < 0) t0 = now;
       const k = Math.min(1, (now - t0) / ms);
       const e = 1 - (1 - k) ** 3;
       aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }, true);
@@ -238,6 +263,23 @@ export function MyWall() {
     let coast = 0;
     /** Past the edge, spring back to it. */
     const settle = () => {
+      const side = peekRef.current;
+      // An invite just peeked out: the view reaches out past the border to show it all.
+      if (side && reachRef.current !== side) {
+        reachRef.current = side;
+        // Centre on the invite, as near as the view goes (a small screen centres it, a wide one stops at the reach).
+        const out = WALL / 2 + GAP;
+        const at = atRef.current;
+        const to =
+          side === "left"
+            ? { x: -(out + 145), y: at }
+            : side === "right"
+              ? { x: out + 145, y: at }
+              : side === "top"
+                ? { x: at, y: -(out + 165) }
+                : { x: at, y: out + 165 };
+        return glide(to, undefined, 480);
+      }
       if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
     };
     const down = (e: PointerEvent) => {
@@ -473,6 +515,43 @@ export function MyWall() {
             <span className="mywall-edge-tag">Free wall · 1,200 × 1,200 px</span>
           </div>
 
+          {/* The invites to extend the wall, on the far side of the border: one peeks out past the side you push. */}
+          {SIDES.map((side) => (
+            <section
+              key={side}
+              className={`mywall-invite is-${side} ${peek?.side === side ? "is-on" : ""}`}
+              style={{ "--at": `${peek?.side === side ? peek.at : 0}px` } as CSSProperties}
+              aria-labelledby={`invite-${side}`}
+              aria-hidden={peek?.side !== side}
+              inert={peek?.side !== side}
+              onPointerEnter={() => clearTimeout(peekEnd.current)}
+              onPointerLeave={() => soon !== side && peek?.side === side && showPeek(side)}
+            >
+              <p className="join-label">Need more room?</p>
+              <h2 id={`invite-${side}`} className="mt-1 font-display text-xl font-bold tracking-tight">
+                Extend your wall
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                Wall+ adds another 1,200 × 1,200 px on this side, room for about 30 more notes.
+              </p>
+              <p className="mt-2 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
+                <span className="text-sm text-ink-soft">one-time</span>
+              </p>
+              <button type="button" className="join-submit mt-3 w-full" onClick={() => extend(side)}>
+                Extend this way
+              </button>
+              {soon === side && (
+                <p className="join-note mt-3" role="status">
+                  Payments open soon. Pako is still building the extra walls!
+                </p>
+              )}
+              <button type="button" className="mywall-invite-close" aria-label="Close" onClick={hidePeek}>
+                ×
+              </button>
+            </section>
+          ))}
+
           {SLOTS.map((s, i) => (
             <div
               key={i}
@@ -510,42 +589,6 @@ export function MyWall() {
           <div ref={bubbleRef} className="pako-bubble" aria-hidden />
         </main>
       </div>
-
-      {/* The invites to extend the wall: one slides in from the side you push past. */}
-      {SIDES.map((side) => (
-        <section
-          key={side}
-          className={`mywall-invite is-${side} ${peek === side ? "is-on" : ""}`}
-          aria-labelledby={`invite-${side}`}
-          aria-hidden={peek !== side}
-          inert={peek !== side}
-          onPointerEnter={() => clearTimeout(peekEnd.current)}
-          onPointerLeave={() => soon !== side && showPeek(side)}
-        >
-          <p className="join-label">Need more room?</p>
-          <h2 id={`invite-${side}`} className="mt-1 font-display text-xl font-bold tracking-tight">
-            Extend your wall
-          </h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-            Wall+ adds another 1,200 × 1,200 px on this side, room for about 30 more notes.
-          </p>
-          <p className="mt-2 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
-            <span className="text-sm text-ink-soft">one-time</span>
-          </p>
-          <button type="button" className="join-submit mt-3 w-full" onClick={() => extend(side)}>
-            Extend this way
-          </button>
-          {soon === side && (
-            <p className="join-note mt-3" role="status">
-              Payments open soon. Pako is still building the extra walls!
-            </p>
-          )}
-          <button type="button" className="mywall-invite-close" aria-label="Close" onClick={hidePeek}>
-            ×
-          </button>
-        </section>
-      ))}
 
       {phase === "ask" && (
         <div className="mywall-ask join-card" role="dialog" aria-label="Tour">
