@@ -8,7 +8,7 @@ import { useAccount, useMe, usePhoto } from "./account";
 import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
-import { MY_NOTES, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
+import { DEFAULT_TOPICS, MY_NOTES, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
@@ -29,7 +29,7 @@ import { ZoomControls } from "./ZoomControls";
 /** Past the space outside the border, the view goes this much further. */
 const MARGIN = 60;
 
-type Spot = "inside" | "outside" | "border" | "far" | "overlap";
+type Spot = "inside" | "outside" | "border" | "overlap";
 
 export function VisitWall({ username }: { username: string }) {
   const router = useRouter();
@@ -71,7 +71,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [placing, setPlacing] = useState(false);
   const [spot, setSpot] = useState<Spot>("inside");
-  const [pinned, setPinned] = useState<"inside" | "outside" | null>(null);
+  const [pinned, setPinned] = useState(false);
   const ghostRef = useRef<HTMLDivElement>(null);
 
   const box = wallBox(wall.extensions);
@@ -99,9 +99,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     });
     if (hit) return "overlap";
     if (ins === 4) return "inside";
-    if (ins > 0) return "border";
-    const far = c.x - w < box.left - OUTSIDE || c.x + w > box.right + OUTSIDE || c.y - h < box.top - OUTSIDE || c.y + h > box.bottom + OUTSIDE;
-    return far ? "far" : "outside";
+    return ins > 0 ? "border" : "outside";
   };
 
   const placingRef = useRef(false);
@@ -111,13 +109,10 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
   const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, zoomBy, home, fit } = useCamera({
     enabled: !locked,
-    // Placing, the note sits in the middle of the screen: the middle may go anywhere a note can.
+    // Placing, the note sits in the middle of the screen, and goes only inside the wall.
     box: () => {
-      const out = OUTSIDE + MARGIN;
-      if (!placingRef.current) return { left: box.left - out, right: box.right + out, top: box.top - out, bottom: box.bottom + out };
-      const w = window.innerWidth / 2 / zoomRef.current;
-      const h = window.innerHeight / 2 / zoomRef.current;
-      return { left: box.left - OUTSIDE - w, right: box.right + OUTSIDE + w, top: box.top - OUTSIDE - h, bottom: box.bottom + OUTSIDE + h };
+      const out = placingRef.current ? MARGIN : OUTSIDE + MARGIN;
+      return { left: box.left - out, right: box.right + out, top: box.top - out, bottom: box.bottom + out };
     },
     onMove: (c) => placingRef.current && setSpot(check(c)),
   });
@@ -134,7 +129,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
   const startPlacing = () => {
     setSheet(null);
-    setPinned(null);
+    setPinned(false);
     setPlacing(true);
     placingRef.current = true;
     window.setTimeout(() => setSpot(check(camRef.current)), 30);
@@ -143,13 +138,14 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const pin = () => {
     const c = camRef.current;
     const s = check(c);
-    if (s !== "inside" && s !== "outside") return setSpot(s);
+    if (s !== "inside") return setSpot(s);
     const note: WallNote = {
       id: `mine-${Date.now()}`,
       message: draft.message.trim(),
       from: draft.sign === "anonymous" ? null : me,
       name: draft.sign === "name" ? draft.name.trim() : undefined,
       hint: draft.sign === "anonymous" && draft.hint.trim() ? draft.hint.trim() : undefined,
+      topic: draft.topic || undefined,
       color: draft.color,
       x: Math.round(c.x),
       y: Math.round(c.y),
@@ -160,7 +156,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     setNotes((list) => [...list, note]);
     setPlacing(false);
     placingRef.current = false;
-    setPinned(s);
+    setPinned(true);
     setDraft(BLANK);
     // The view stays where you pinned it, if it can.
     glide(c, undefined, 300);
@@ -203,7 +199,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
               style={{ left: box.left - OUTSIDE, top: box.top - OUTSIDE, width: box.right - box.left + OUTSIDE * 2, height: box.bottom - box.top + OUTSIDE * 2 }}
               aria-hidden
             >
-              <span>Past the border: pinned, but @{wall.username} reads it once they extend</span>
+              <span>Outside @{wall.username}&apos;s wall: notes can&apos;t go here</span>
             </div>
           )}
 
@@ -262,7 +258,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
               }}>
                 Back
               </button>
-              <button type="button" className="join-submit" disabled={spot !== "inside" && spot !== "outside"} onClick={pin}>
+              <button type="button" className="join-submit" disabled={spot !== "inside"} onClick={pin}>
                 Pin it here
               </button>
             </div>
@@ -276,9 +272,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         <div className="visit-cta no-drag">
           {pinned && (
             <p className="join-note visit-pinned" role="status">
-              {pinned === "inside"
-                ? `Pinned! @${wall.username} will see it on their wall.`
-                : `Pinned past the border! It waits there, and @${wall.username} gets a nudge to extend their wall and read it.`}
+              Pinned! @{wall.username} will see it on their wall.
             </p>
           )}
           {wall.closed ? (
@@ -307,9 +301,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
 const SPOT_TEXT: Record<Spot, (u: string) => string> = {
   inside: (u) => `On @${u}'s wall. Move the wall to choose a spot.`,
-  outside: (u) => `Past @${u}'s border: it pins, and they read it once they extend this way.`,
-  border: () => "It's on the border. Move it in, or out past it.",
-  far: () => "Too far out. Move it closer to the border.",
+  outside: (u) => `Outside @${u}'s wall. Notes only go inside it.`,
+  border: (u) => `It's on the border. Move it inside @${u}'s wall.`,
   overlap: () => "Something's already there. Notes can't overlap.",
 };
 
@@ -501,8 +494,8 @@ function FriendButton({ state, onChange }: { state: Friendship; onChange: (s: Fr
 
 /** How a note is signed: your account (your name links to your wall), another name, or no name. */
 type Sign = "account" | "name" | "anonymous";
-type Draft = { message: string; color: NoteColor; sign: Sign; name: string; hint: string };
-const BLANK: Draft = { message: "", color: "butter", sign: "account", name: "", hint: "" };
+type Draft = { message: string; color: NoteColor; sign: Sign; name: string; hint: string; topic: string };
+const BLANK: Draft = { message: "", color: "butter", sign: "account", name: "", hint: "", topic: "" };
 const COLORS: NoteColor[] = ["butter", "paper", "kraft", "ink"];
 
 /** Writing the note: words, paper, anonymous or not. Then you choose where it goes. */
@@ -576,11 +569,11 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
           {wall.plan === "plus" && (
             <label className="join-field">
               <span className="join-label">Topic</span>
-              <select className="compose-topic">
-                <option>Just because</option>
-                <option>Thank you</option>
-                <option>Memories</option>
-                <option>Happy birthday</option>
+              <select className="compose-topic" value={draft.topic} onChange={(e) => set({ topic: e.target.value })}>
+                <option value="">No topic</option>
+                {DEFAULT_TOPICS.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
               </select>
             </label>
           )}

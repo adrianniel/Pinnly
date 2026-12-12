@@ -10,7 +10,7 @@ export type Plan = "free" | "plus";
 
 /** A free wall is one square this size, in wall px; each Wall+ extension adds another beside it. */
 export const WALL = 1200;
-/** How far past the border a visitor may still pin a note: it waits there until the owner extends that way. */
+/** The space shown past the border: no note can be pinned there. */
 export const OUTSIDE = 320;
 /** Free walls may delete this many notes; Wall+ has no limit. */
 export const FREE_DELETES = 5;
@@ -32,6 +32,8 @@ export type WallNote = {
   from: string | null;
   /** The name they signed it with instead of their account's: shown, but not linked to it. */
   name?: string;
+  /** What it's about, from the wall's topics (Wall+). */
+  topic?: string;
   /** An anonymous sender's clue (Wall+ owners see it). */
   hint?: string;
   color: NoteColor;
@@ -46,6 +48,9 @@ export type WallNote = {
   /** Days ago. */
   ago: number;
 };
+
+/** Every wall starts with these topics; Wall+ owners can add their own. */
+export const DEFAULT_TOPICS = ["Personality", "Messages", "Confessions", "Memories", "Thank you"];
 
 export type Friendship = "friends" | "none" | "sent" | "incoming";
 
@@ -85,22 +90,18 @@ export const REQUESTS_OUT: Person[] = ["kenuy"].map((u) => who(u) as Person);
 
 /** Notes friends pinned on your own wall. */
 export const MY_NOTES: WallNote[] = [
-  { id: "n1", message: "Best groupmate ever. You carry the team and still make everyone laugh.", from: "jepoy", color: "paper", x: -420, y: -40, tilt: -3, ago: 2 },
-  { id: "n2", message: "You always know what to say when I'm down. Thank you for being you.", from: "andeng", color: "butter", x: 430, y: 10, tilt: 2.5, reaction: "🫶", ago: 1 },
-  { id: "n3", message: "I never said it out loud, but you're the reason I didn't quit.", from: null, hint: "we sat together in Math 11", color: "kraft", x: -60, y: -450, tilt: 1.5, ago: 4 },
-  { id: "n4", message: "Your laugh fixes bad days. Don't ever change.", from: "mikav", color: "ink", x: 30, y: 440, tilt: -2, ago: 6 },
-  { id: "n5", message: "Thank you for the notes you lent me before finals. Lifesaver!", from: null, color: "paper", x: 400, y: -380, tilt: -1.5, ago: 9 },
+  { id: "n1", message: "Best groupmate ever. You carry the team and still make everyone laugh.", from: "jepoy", topic: "Personality", color: "paper", x: -420, y: -40, tilt: -3, ago: 2 },
+  { id: "n2", message: "You always know what to say when I'm down. Thank you for being you.", from: "andeng", topic: "Thank you", color: "butter", x: 430, y: 10, tilt: 2.5, reaction: "🫶", ago: 1 },
+  { id: "n3", message: "I never said it out loud, but you're the reason I didn't quit.", from: null, hint: "we sat together in Math 11", topic: "Confessions", color: "kraft", x: -60, y: -450, tilt: 1.5, ago: 4 },
+  { id: "n4", message: "Your laugh fixes bad days. Don't ever change.", from: "mikav", topic: "Personality", color: "ink", x: 30, y: 440, tilt: -2, ago: 6 },
+  { id: "n5", message: "Thank you for the notes you lent me before finals. Lifesaver!", from: null, topic: "Memories", color: "paper", x: 400, y: -380, tilt: -1.5, ago: 9 },
 ];
 
 /**
- * Pinned past your border, where the person put them: you see them there,
- * blurred, and read them once you extend that way.
+ * Notes past your border, waiting for you to extend that way. None: a note
+ * can only be pinned inside the wall, so this stays empty.
  */
-export const MY_WAITING: (WallNote & { side: Side })[] = [
-  { id: "w1", side: "right", message: "You were the first person who talked to me on day one.", from: "pao_reyes", color: "butter", x: 735, y: -170, tilt: 2, ago: 1 },
-  { id: "w2", side: "right", message: "Thank you for covering for me at work. I owe you!", from: null, color: "kraft", x: 780, y: 250, tilt: -2.5, ago: 3 },
-  { id: "w3", side: "bottom", message: "Proud of you, always.", from: "trish", color: "paper", x: -300, y: 745, tilt: 1.5, ago: 5 },
-];
+export const MY_WAITING: (WallNote & { side: Side })[] = [];
 
 export type PinnedByMe = {
   id: string;
@@ -117,7 +118,7 @@ export type PinnedByMe = {
 /** Notes you pinned on other people's walls. */
 export const PINNED_BY_ME: PinnedByMe[] = [
   { id: "a3", wall: "andeng", message: "Happy birthday! Thanks for always saving me a seat.", anonymous: false, color: "butter", ago: 1 },
-  { id: "j4", wall: "jepoy", message: "You make every group project feel easy. Salamat!", anonymous: false, color: "paper", ago: 3, waiting: true },
+  { id: "j4", wall: "jepoy", message: "You make every group project feel easy. Salamat!", anonymous: false, color: "paper", ago: 3 },
   { id: "t2", wall: "trish", message: "I admire how brave you are. You inspire me more than you know.", anonymous: true, color: "kraft", ago: 6 },
   { id: "m2", wall: "mikav", message: "Kape again soon? I miss our long talks.", anonymous: false, color: "ink", ago: 12 },
 ];
@@ -156,8 +157,8 @@ export const WALLS: Record<string, OwnedWall> = {
       { message: "Bro, you're the most patient person I know.", from: "kenuy", name: "Ken from the band", color: "paper", x: -400, y: -120, tilt: -2, ago: 3 },
       { message: "Thanks for walking me home that rainy night.", from: null, color: "butter", x: 380, y: 300, tilt: 2.5, ago: 6 },
       { message: "Ikaw ang pinaka-chill sa barkada. Never change.", from: "mikav", color: "kraft", x: 60, y: -440, tilt: 1, ago: 10 },
-      { message: "You make every group project feel easy. Salamat!", from: "juan", color: "paper", x: 790, y: -80, tilt: -1.5, mine: true, ago: 3 },
-      { message: "Someone finally said it: you're a great listener.", from: "trish", color: "ink", x: -120, y: 760, tilt: 2, ago: 4 },
+      { message: "You make every group project feel easy. Salamat!", from: "juan", color: "paper", x: 420, y: -330, tilt: -1.5, mine: true, ago: 3 },
+      { message: "Someone finally said it: you're a great listener.", from: "trish", color: "ink", x: -380, y: 330, tilt: 2, ago: 4 },
     ]),
   },
   mikav: {
