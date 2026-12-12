@@ -2982,11 +2982,6 @@ fieldset.menu-card legend {
   outline-offset: 2px;
 }
 
-.menu-toggle.is-design {
-  border: 1.5px dashed rgb(22 19 15 / 0.25);
-  background: transparent;
-}
-
 .mini-note {
   padding: 14px 16px 12px;
   background: var(--paper, #fbf8f1);
@@ -4591,14 +4586,40 @@ fieldset.menu-card legend {
   opacity: 0.75;
 }
 
-.rewards-preview {
-  flex-direction: column;
-  align-items: stretch;
+/* Invite friends: the message as a slip of paper, ready to copy. */
+.invite-message {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1.5px dashed rgb(22 19 15 / 0.18);
+  background: var(--color-cream);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
-.rewards-preview input[type="range"] {
-  width: 100%;
-  margin: 0;
+.invite .invite-copy {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.invite .invite-share {
+  background: var(--color-cream-deep);
+  color: var(--color-ink);
+}
+
+.invite .join-link {
+  align-self: center;
+}
+
+/* On the landing page: who invited you, under "Get your wall". */
+.join-invited {
+  margin: -4px 0 10px;
+  padding: 4px 12px;
+  background: #f6e7a1;
+  font-size: 0.9rem;
+  box-shadow: 0 6px 14px -10px rgb(22 19 15 / 0.45);
+  rotate: -1deg;
 }
 
 /* Feedback & suggestions: what kind, as paper slips; a thank-you note once sent. */

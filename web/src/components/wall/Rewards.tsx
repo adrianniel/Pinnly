@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { inviteLink, inviteMessage } from "./invite";
 import { FRIENDS } from "./sample";
 
 /*
@@ -42,9 +43,8 @@ export const REWARDS: Reward[] = [
 
 const GOAL = REWARDS[REWARDS.length - 1].at;
 
-export function RewardsPanel({ onFind }: { onFind: () => void }) {
-  /** For the design: how many friends to show, to see each state. */
-  const [friends, setFriends] = useState(FRIENDS.length);
+export function RewardsPanel({ username, onFind }: { username: string; onFind: () => void }) {
+  const friends = FRIENDS.length;
   const [claimed, setClaimed] = useState<number[]>([]);
   const next = REWARDS.find((r) => friends < r.at);
 
@@ -94,18 +94,51 @@ export function RewardsPanel({ onFind }: { onFind: () => void }) {
         })}
       </ul>
 
-      <button type="button" className="join-submit" onClick={onFind}>
-        Find friends
+      <Invite username={username} />
+
+      <button type="button" className="join-link self-start" onClick={onFind}>
+        Or find friends already on Pinnly →
       </button>
       <p className="text-xs text-ink-soft">Each reward is yours once, the first time you reach it. A friend counts once they accept your request, or you accept theirs.</p>
+    </div>
+  );
+}
 
-      <label className="menu-toggle is-design rewards-preview">
-        <span>
-          <b>Preview: {friends} friends</b>
-          <small>For the design only: slide to see each reward unlock.</small>
-        </span>
-        <input type="range" min={0} max={GOAL + 5} value={friends} onChange={(e) => setFriends(Number(e.target.value))} aria-label="Friends to preview" />
-      </label>
+/** Invite friends: a short message with your link, ready to paste in any chat. */
+function Invite({ username }: { username: string }) {
+  const [copied, setCopied] = useState<"" | "message" | "link">("");
+  const message = inviteMessage(username);
+  const copy = async (what: "message" | "link") => {
+    await navigator.clipboard.writeText(what === "message" ? message : inviteLink(username)).catch(() => undefined);
+    setCopied(what);
+    window.setTimeout(() => setCopied(""), 1800);
+  };
+  const share = async () => {
+    try {
+      await navigator.share({ text: message });
+    } catch {
+      // Closed, or no share sheet here: copying still works.
+    }
+  };
+  return (
+    <div className="menu-card invite">
+      <p className="join-label">Invite friends</p>
+      <p className="mt-1 font-display text-lg font-bold">Bring your friends to Pinnly</p>
+      <p className="text-sm text-ink-soft">Copy this and send it in any chat. Their link opens straight on making a wall.</p>
+      <p className="invite-message">{message}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="join-submit invite-copy" onClick={() => copy("message")}>
+          {copied === "message" ? "✓ Copied" : "Copy message"}
+        </button>
+        {typeof navigator !== "undefined" && "share" in navigator && (
+          <button type="button" className="pnote-btn invite-share" onClick={share}>
+            Share…
+          </button>
+        )}
+        <button type="button" className="join-link" onClick={() => copy("link")}>
+          {copied === "link" ? "✓ Link copied" : "Copy link only"}
+        </button>
+      </div>
     </div>
   );
 }

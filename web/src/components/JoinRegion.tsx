@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { ARRIVE } from "./wall/travel";
+import { cleanInviter, INVITED_BY } from "./wall/invite";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
@@ -54,6 +55,23 @@ export function JoinRegion() {
   const frameRef = useRef<Frame | null>(null);
   const id = useId();
   const router = useRouter();
+  /** Came from a friend's invite link: who sent it. */
+  const [invitedBy, setInvitedBy] = useState("");
+
+  // An invite link (/?invite=username): remember who sent it, tidy the address,
+  // and once the site is in view, glide straight to "Create account".
+  useEffect(() => {
+    const by = cleanInviter(new URLSearchParams(window.location.search).get("invite"));
+    if (by) {
+      sessionStorage.setItem(INVITED_BY, by);
+      window.history.replaceState(null, "", "/");
+      const open = () => window.setTimeout(() => (window.location.hash = "join"), 600);
+      if (document.documentElement.dataset.revealed !== undefined) open();
+      else window.addEventListener("pinnly:revealed", open, { once: true });
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address and sessionStorage exist only after mount
+    setInvitedBy(by || sessionStorage.getItem(INVITED_BY) || "");
+  }, []);
 
   const go = (s: Step) => {
     setStep(s);
@@ -80,6 +98,11 @@ export function JoinRegion() {
       >
         Get your wall
       </h2>
+      {invitedBy && (
+        <p className="join-invited">
+          <b>@{invitedBy}</b> invited you to Pinnly
+        </p>
+      )}
 
       {step === "terms" ? (
         <TermsStep

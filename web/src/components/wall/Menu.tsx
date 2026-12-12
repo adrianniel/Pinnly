@@ -175,6 +175,7 @@ export function Menu(props: MenuProps) {
             )}
             {view === "rewards" && (
               <RewardsPanel
+                username={me.username}
                 onFind={() => {
                   close();
                   window.setTimeout(() => window.dispatchEvent(new Event("find-wall")), 240);
