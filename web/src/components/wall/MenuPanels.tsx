@@ -178,7 +178,7 @@ export function Locked({ title, children, onUpgrade }: { title: string; children
         <p className="locked-title">
           <LockIcon /> {title}
         </p>
-        <p className="text-sm text-ink-soft">See it all here first. Unlock it with Wall+, ₱59 one-time.</p>
+        <p className="text-sm text-ink-soft">See it all here first. Unlock it with Wall+, ₱49 one-time.</p>
         <button type="button" className="join-submit mt-2 self-start" onClick={onUpgrade}>
           Unlock with Wall+
         </button>
@@ -338,7 +338,7 @@ export function PlanPanel({ account, setAccount, noteCount, onUpgrade }: PanelPr
       </div>
 
       <div className="menu-card is-plus">
-        <p className="join-label">Wall+ · ₱59 one-time, per extension</p>
+        <p className="join-label">Wall+ · ₱49 one-time, per extension</p>
         <p className="mt-1 font-display text-lg font-bold">Extend your wall</p>
         <ul className="sheet-list">
           <li>Another 1,200 × 1,200 px, on the side you pick</li>

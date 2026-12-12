@@ -408,14 +408,14 @@ export function ReportSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Wall+: pick the side to extend, ₱59 each, one-time. */
+/** Wall+: pick the side to extend, ₱49 each, one-time. */
 export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Side, number>>; onClose: () => void }) {
   const [side, setSide] = useState<Side>("right");
   const [soon, setSoon] = useState(false);
   const sides: Side[] = ["top", "right", "bottom", "left"];
   return (
     <Sheet title="Wall+" onClose={onClose}>
-      <p className="join-label">Wall+ · ₱59 one-time</p>
+      <p className="join-label">Wall+ · ₱49 one-time</p>
       <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Extend your wall</h2>
       <p className="mt-1 text-sm text-ink-soft">Another 1,200 × 1,200 px on the side you pick, room for many more notes. Every extension also unlocks:</p>
       <ul className="sheet-list">
@@ -435,7 +435,7 @@ export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Sid
         ))}
       </div>
       <button type="button" className="join-submit mt-4 w-full" onClick={() => setSoon(true)}>
-        Extend {side} · ₱59
+        Extend {side} · ₱49
       </button>
       {soon && (
         <p className="join-note mt-3" role="status">

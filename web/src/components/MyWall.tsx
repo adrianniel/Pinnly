@@ -554,7 +554,7 @@ export function MyWall() {
                 Wall+ adds another 1,200 × 1,200 px on this side, room for many more notes: as many as fit without overlapping.
               </p>
               <p className="mt-2 flex items-baseline gap-2">
-                <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
+                <span className="font-display text-2xl font-bold tracking-tight">₱49</span>
                 <span className="text-sm text-ink-soft">one-time</span>
               </p>
               <button type="button" className="join-submit mt-3 w-full" onClick={extend}>

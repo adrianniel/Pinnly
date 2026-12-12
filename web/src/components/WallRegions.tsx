@@ -39,7 +39,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Wall+",
-    price: "₱59",
+    price: "₱49",
     per: "one-time, per wall extension",
     size: "Each one adds another 1,200 × 1,200 px on the side you choose: room for many more notes. One doubles your wall.",
     lead: "Everything in Free, plus:",

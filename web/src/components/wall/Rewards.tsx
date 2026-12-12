@@ -26,7 +26,7 @@ export const REWARDS: Reward[] = [
     at: 20,
     title: "1 free extension",
     short: "a free extension",
-    what: "Another 1,200 × 1,200 px of wall, on the side you pick. Worth ₱59.",
+    what: "Another 1,200 × 1,200 px of wall, on the side you pick. Worth ₱49.",
     paper: "#f6e7a1",
     tilt: -1.2,
   },
