@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Logo } from "../Logo";
 import { Sheet } from "./Sheet";
+import { download, fitsStory, photoStyle, storyImage, type StoryPhoto } from "./storyImage";
 import { FREE_DELETES, type Plan, type Side, type WallNote } from "./sample";
 
 /*
@@ -13,7 +14,11 @@ import { FREE_DELETES, type Plan, type Side, type WallNote } from "./sample";
 
 const linkTo = (username: string) => (typeof window === "undefined" ? "" : `${window.location.origin}/w/${username}`);
 
-/** A note as a story image: the note, the wall's link, and Pinnly, so whoever sees it can pin one too. */
+/**
+ * A note as a story image: the note, the wall's link, and Pinnly, so whoever
+ * sees it can pin one too. Save image downloads it as a 1080 × 1920 PNG; on
+ * your own wall it can sit on a photo, cropped to 9:16 where you drag it.
+ */
 export function ShareSheet({
   note,
   owner,
@@ -34,7 +39,84 @@ export function ShareSheet({
 }) {
   const [onPhoto, setOnPhoto] = useState(false);
   const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  /** The photo behind the story, and where it's cropped. Your wall photo to start with. */
+  const [pic, setPic] = useState<StoryPhoto | null>(null);
+  const storyRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const picked = useRef<string | null>(null);
   const link = linkTo(owner);
+  const plus = plan === "plus";
+  /** Trying the photo background on a Free wall: shown, not shareable yet. */
+  const tryingPlus = onPhoto && !plus;
+  const usePic = onPhoto && pic ? pic : null;
+
+  const takePhoto = (url: string) =>
+    new Promise<void>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        setPic({ url, w: img.naturalWidth, h: img.naturalHeight, fx: 0.5, fy: 0.5, zoom: 1 });
+        resolve();
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+
+  // Your wall photo, to start with.
+  useEffect(() => {
+    if (photo) takePhoto(photo).catch(() => undefined);
+  }, [photo]);
+  // A photo picked from the device is let go when the sheet closes.
+  useEffect(() => () => void (picked.current && URL.revokeObjectURL(picked.current)), []);
+
+  const choose = async (file: File | undefined) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (picked.current) URL.revokeObjectURL(picked.current);
+    picked.current = URL.createObjectURL(file);
+    setOnPhoto(true);
+    setDone("");
+    await takePhoto(picked.current).catch(() => setDone("That photo couldn't be opened. Try another."));
+  };
+
+  /** Drag the photo in the preview to choose what shows. */
+  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const story = storyRef.current;
+    if (!usePic || !story || e.button !== 0) return;
+    const p = usePic;
+    const boxW = story.clientWidth;
+    const boxH = story.clientHeight;
+    const s = Math.max(boxW / p.w, boxH / p.h) * p.zoom;
+    const spareX = p.w * s - boxW;
+    const spareY = p.h * s - boxH;
+    const from = { x: e.clientX, y: e.clientY, fx: p.fx, fy: p.fy };
+    story.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const clamp = (v: number) => Math.min(1, Math.max(0, v));
+      setPic((q) =>
+        q && {
+          ...q,
+          fx: spareX > 0 ? clamp(from.fx - (ev.clientX - from.x) / spareX) : 0.5,
+          fy: spareY > 0 ? clamp(from.fy - (ev.clientY - from.y) / spareY) : 0.5,
+        },
+      );
+    };
+    const up = () => {
+      story.removeEventListener("pointermove", move);
+      story.removeEventListener("pointerup", up);
+      story.removeEventListener("pointercancel", up);
+    };
+    story.addEventListener("pointermove", move);
+    story.addEventListener("pointerup", up);
+    story.addEventListener("pointercancel", up);
+  };
+
+  const image = async () => {
+    const story = storyRef.current;
+    if (!story) throw new Error("No story");
+    return storyImage(story, usePic);
+  };
+  const fileName = `pinnly-${owner}-note.png`;
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -43,28 +125,54 @@ export function ShareSheet({
       setDone("Couldn't copy. The link is " + link);
     }
   };
+  /** The story image and the link where the device can share files; the link alone where it can't. */
   const share = async () => {
+    setBusy(true);
     try {
-      if (navigator.share) await navigator.share({ title: "A note on my Pinnly wall", url: link });
+      const file = new File([await image()], fileName, { type: "image/png" });
+      const text = `Pin a note on ${ownWall ? "my" : `@${owner}'s`} wall: ${link}`;
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text });
+      else if (navigator.share) await navigator.share({ title: "A note on Pinnly", text, url: link });
       else await copy();
     } catch {
       /* closed */
+    } finally {
+      setBusy(false);
     }
   };
-  const plus = plan === "plus";
-  /** Trying the photo background on a Free wall: shown, not shareable yet. */
-  const tryingPlus = onPhoto && !plus;
+  const save = async () => {
+    setBusy(true);
+    try {
+      download(await image(), fileName);
+      setDone("Saved! Look in your downloads.");
+    } catch {
+      setDone("Couldn't make the image. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fits = usePic ? fitsStory(usePic.w, usePic.h) : true;
   return (
     <Sheet title="Share this note" onClose={onClose} wide>
       <p className="join-label">Share as a story</p>
       <div className="share-layout mt-3">
-        <div className={`story ${onPhoto ? "is-photo" : ""}`} style={onPhoto && photo ? { backgroundImage: `url(${photo})` } : undefined}>
-          {onPhoto && !photo && (
+        <div
+          ref={storyRef}
+          className={`story ${onPhoto ? "is-photo" : ""} ${usePic && !fits ? "is-croppable" : ""}`}
+          style={usePic ? photoStyle(usePic, 220, (220 * 16) / 9) : undefined}
+          onPointerDown={usePic && !fits ? drag : undefined}
+        >
+          {onPhoto && !usePic && (
             <span className="story-initial" aria-hidden>
               {owner.charAt(0).toUpperCase()}
             </span>
           )}
-          {tryingPlus && <span className="story-preview">Wall+ preview</span>}
+          {tryingPlus && (
+            <span className="story-preview" data-export="skip">
+              Wall+ preview
+            </span>
+          )}
           <figure className={`story-note wall-note-${note.color}`}>
             <blockquote>{note.message}</blockquote>
             <figcaption>— {note.from ? `@${note.from}` : "Anonymous"}</figcaption>
@@ -77,33 +185,60 @@ export function ShareSheet({
         </div>
         <div className="flex flex-col gap-3">
           {ownWall && (
-          <fieldset className="share-style">
-            <legend className="join-label">Background</legend>
-            <label>
-              <input type="radio" name="bg" checked={!onPhoto} onChange={() => setOnPhoto(false)} /> Pinnly wall
-            </label>
-            <label>
-              <input type="radio" name="bg" checked={onPhoto} onChange={() => setOnPhoto(true)} /> My photo
-              {!plus && <span className="lock-chip">Wall+</span>}
-            </label>
-            {tryingPlus && <p className="text-sm text-ink-soft">This is how it looks on your photo. Sharing it comes with Wall+.</p>}
-          </fieldset>
+            <fieldset className="share-style">
+              <legend className="join-label">Background</legend>
+              <label>
+                <input type="radio" name="bg" checked={!onPhoto} onChange={() => setOnPhoto(false)} /> Pinnly wall
+              </label>
+              <label>
+                <input type="radio" name="bg" checked={onPhoto} onChange={() => setOnPhoto(true)} /> A photo
+                {!plus && <span className="lock-chip">Wall+</span>}
+              </label>
+              {onPhoto && (
+                <div className="share-photo">
+                  <button type="button" className="pill" onClick={() => fileRef.current?.click()}>
+                    {usePic ? "Choose another photo" : "Choose a photo"}
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => choose(e.target.files?.[0])} />
+                  {!usePic ? (
+                    <p className="share-photo-note">Best with a 9:16 photo, like 1080 × 1920, so it fills the story.</p>
+                  ) : fits ? (
+                    <p className="share-photo-note">This photo is 9:16. It fills the story as it is.</p>
+                  ) : (
+                    <>
+                      <p className="share-photo-note is-crop">
+                        <b>This photo isn&apos;t 9:16,</b> so part of it is cut off. Drag it in the preview to choose what shows.
+                      </p>
+                      <label className="share-zoom">
+                        <span>Zoom</span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={3}
+                          step={0.01}
+                          value={usePic.zoom}
+                          onChange={(e) => setPic((q) => q && { ...q, zoom: +e.target.value })}
+                          aria-label="Zoom the photo"
+                        />
+                      </label>
+                    </>
+                  )}
+                  {tryingPlus && <p className="text-sm text-ink-soft">Sharing it on a photo comes with Wall+.</p>}
+                </div>
+              )}
+            </fieldset>
           )}
           {tryingPlus ? (
             <button type="button" className="join-submit" onClick={onUpgrade}>
               Get Wall+ to share this
             </button>
           ) : (
-            <button type="button" className="join-submit" onClick={share}>
+            <button type="button" className="join-submit" onClick={share} disabled={busy}>
               Share
             </button>
           )}
-          <button
-            type="button"
-            className="join-link self-start"
-            onClick={() => (tryingPlus ? onUpgrade?.() : setDone("Saving images comes with the app. Soon!"))}
-          >
-            Save image
+          <button type="button" className="join-link self-start" disabled={busy} onClick={() => (tryingPlus ? onUpgrade?.() : save())}>
+            {busy ? "Making the image…" : "Save image"}
           </button>
           <button type="button" className="join-link self-start" onClick={copy}>
             Copy wall link

@@ -3599,3 +3599,49 @@ fieldset.menu-card legend {
     animation: none;
   }
 }
+
+/* Picking the photo behind a story. */
+.share-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 22px;
+}
+
+.share-photo-note {
+  color: var(--color-ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.share-photo-note.is-crop {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-ember) 10%, transparent);
+  color: var(--color-ink);
+}
+
+.share-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+.share-zoom input {
+  flex: 1;
+  accent-color: var(--color-ember);
+}
+
+/* A photo that's cropped: drag it to move the crop. */
+.story.is-croppable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.story.is-croppable:active {
+  cursor: grabbing;
+}
