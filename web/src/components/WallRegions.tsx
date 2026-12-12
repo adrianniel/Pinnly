@@ -157,7 +157,20 @@ export function AboutRegion() {
         ))}
       </ul>
       </StringBoard>
-      <p data-stay className="font-mono text-xs uppercase tracking-wider text-ink-soft">© 2026 Pinnly</p>
+      <p data-stay className="text-center font-mono text-xs uppercase tracking-wider text-ink-soft">
+        © 2026 Pinnly
+        <span className="mt-1.5 block">
+          Developed &amp; designed by{" "}
+          <a
+            href="https://nieladrian.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-ember underline underline-offset-4"
+          >
+            Niel Adrian
+          </a>
+        </span>
+      </p>
     </div>
   );
 }
