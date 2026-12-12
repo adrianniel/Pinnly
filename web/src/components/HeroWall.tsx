@@ -12,6 +12,7 @@ import { PakoWings } from "./PakoWings";
 import { NOTES, PHOTO_LINES } from "./heroNotes";
 import { ANNOYED, FURIOUS, GRABBED, INTRODUCTIONS, RELEASED, STRUGGLE, pick } from "./pakoLines";
 import { AboutRegion, PricingRegion } from "./WallRegions";
+import { JoinRegion } from "./JoinRegion";
 
 /*
  * The whole site is one wall. Home is the middle: Pako's photo with friends'
@@ -66,7 +67,7 @@ const TOUR: Beat[] = [
   { spot: "photo", text: "You can have a wall too. Tap Get started!", cta: true },
 ];
 
-type Section = "home" | "how-it-works" | "pricing" | "about";
+type Section = "home" | "how-it-works" | "pricing" | "about" | "join";
 
 /** The nav's paper slips; each sits at its own slight angle. */
 /** Sections that, on a phone, show their cards one at a time to swipe
@@ -108,7 +109,7 @@ function stillFlaps(id: Section, only?: Element) {
 }
 
 /** The logo takes you home, so the slips are only for the other sections. */
-const NAV: { label: string; id: Exclude<Section, "home">; tilt: number }[] = [
+const NAV: { label: string; id: Exclude<Section, "home" | "join">; tilt: number }[] = [
   { label: "How it works", id: "how-it-works", tilt: -2 },
   { label: "Pricing", id: "pricing", tilt: 1.5 },
   { label: "About", id: "about", tilt: -1 },
@@ -127,7 +128,7 @@ const SLOTS: [number, number][] = [
 const GLIDE = 1400;
 
 const isSection = (s: string): s is Section =>
-  s === "home" || s === "how-it-works" || s === "pricing" || s === "about";
+  s === "home" || s === "how-it-works" || s === "pricing" || s === "about" || s === "join";
 
 type Point = { x: number; y: number };
 /** What hangs on the wall and swings in the air Pako makes. */
@@ -208,6 +209,7 @@ export function HeroWall() {
     "how-it-works": 0,
     pricing: 1,
     about: 2,
+    join: 3,
   });
   /** The point of the wall in the middle of the screen, in wall px. */
   const camRef = useRef({ x: 0, y: 0 });
@@ -243,7 +245,7 @@ export function HeroWall() {
     // Deal the sections out to far-off spots, differently each visit.
     const deal = () => {
       const order = SLOTS.map((_, i) => i).sort(() => Math.random() - 0.5);
-      setSlots({ "how-it-works": order[0], pricing: order[1], about: order[2] });
+      setSlots({ "how-it-works": order[0], pricing: order[1], about: order[2], join: order[3] });
     };
     deal();
     return () => {
@@ -1191,6 +1193,8 @@ export function HeroWall() {
     stillFlaps(hereRef.current);
     if (glideRef.current) return;
     if ((e.target as HTMLElement).closest(".hero-pako")) return;
+    // The sign-up note is for writing on, not for dragging the wall.
+    if ((e.target as HTMLElement).closest(".join-card")) return;
     const d = dragRef.current;
     if (d) {
       d.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1388,6 +1392,7 @@ export function HeroWall() {
       draggedRef.current = false;
       return;
     }
+    if ((e.target as HTMLElement).closest(".join-card")) return;
     const spot = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]")?.dataset.spot;
     if (spot) visitRef.current(spot);
   };
@@ -1432,6 +1437,7 @@ export function HeroWall() {
             type="button"
             className="wall-cta"
             style={{ top: narrow ? 196 : 176 }}
+            onClick={() => go("join")}
           >
             Get started
           </button>
@@ -1469,6 +1475,9 @@ export function HeroWall() {
           </section>
           <section id="about" className="wall-region" style={regionAt("about", 1000)} aria-labelledby="about-title">
             <AboutRegion />
+          </section>
+          <section id="join" className="wall-region" style={regionAt("join", narrow ? 340 : 420)} aria-labelledby="join-title">
+            <JoinRegion />
           </section>
 
           <div ref={birdRef} className="hero-pako" aria-hidden>

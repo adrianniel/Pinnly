@@ -642,6 +642,152 @@
   background: #f6e7a1; /* sticky note */
 }
 
+/* The sign-up note: pinned flat and still, since you write on it. */
+.join-card {
+  position: relative;
+  width: 100%;
+  padding: 2.1rem 1.5rem 1.3rem;
+  background: #fbf8f1;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 16px 30px -16px rgb(22 19 15 / 0.5);
+  cursor: auto;
+  /* The wall can't be selected (it drags); this you type into. */
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.join-card::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+  box-shadow: 0 2px 2px rgb(22 19 15 / 0.35);
+}
+
+.join-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid rgb(22 19 15 / 0.12);
+}
+
+.join-tab {
+  padding: 0.55rem 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-display);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.join-tab[aria-selected="true"] {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-ember);
+}
+
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.join-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.join-label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+/* Written on the paper: just a line to write on. */
+.join-input {
+  display: flex;
+  align-items: baseline;
+  gap: 0.15rem;
+  border-bottom: 1.5px dashed rgb(22 19 15 / 0.35);
+  transition: border-color 0.15s;
+}
+
+.join-input:focus-within {
+  border-bottom: 1.5px solid var(--color-ember);
+}
+
+.join-input > span {
+  color: var(--color-ink-soft);
+  font-weight: 600;
+}
+
+.join-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 1rem;
+  outline: none;
+}
+
+.join-input input::placeholder {
+  color: rgb(92 86 76 / 0.55);
+}
+
+.join-submit {
+  margin-top: 0.3rem;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 10px 18px -10px rgb(110 42 14 / 0.7);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.join-submit:hover {
+  background: var(--color-ember-hot);
+  transform: translateY(-1px);
+}
+
+.join-switch {
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
+}
+
+.join-switch button {
+  color: var(--color-ember);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+#join .region-stack {
+  gap: 1.75rem;
+}
+
+.join-note {
+  padding: 0.6rem 0.8rem;
+  background: #f6e7a1;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 /* A label taped to the wall. */
 .tape-label {
   position: relative;
