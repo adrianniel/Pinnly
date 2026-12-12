@@ -627,6 +627,22 @@
   stroke: var(--color-ink);
 }
 
+/* Reveal: the pay-per-note add-on, a sealed envelope's ember paper. */
+.price-reveal {
+  background:
+    linear-gradient(135deg, transparent 0 calc(100% - 26px), rgb(169 68 26 / 0.14) calc(100% - 26px)),
+    #f6e3d3;
+  box-shadow:
+    inset 0 0 0 1px rgb(169 68 26 / 0.22),
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 14px 26px -14px rgb(22 19 15 / 0.5);
+}
+
+.price-reveal .price-badge {
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
 /* About: three plain papers, each a little different. */
 .about-card-0 {
   background: #ead9b8; /* kraft */

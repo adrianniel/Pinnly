@@ -1,6 +1,6 @@
 /*
- * Pricing and About, each on its own far-off part of the wall. Pricing is two
- * cards pinned side by side; on a phone they swipe one at a time, like How it
+ * Pricing and About, each on its own far-off part of the wall. Pricing is three
+ * cards pinned side by side (two plans and the Reveal add-on); on a phone they swipe one at a time, like How it
  * works. Pako has a word about each.
  */
 
@@ -12,6 +12,8 @@ type Plan = {
   per: string;
   size: string;
   lead?: string;
+  /** The premium plan (ink card) or the pay-per-note add-on. */
+  kind?: "plus" | "reveal";
   perks: string[];
   tilt: number;
   pako: string;
@@ -26,6 +28,7 @@ const PLANS: Plan[] = [
     perks: [
       "Your own photo in the middle of your wall",
       "Share your wall with friends",
+      "Add friends",
       "Share any note as a story, with your wall's link and Pinnly on it",
       "Move your notes around your wall",
       "Delete up to 5 notes",
@@ -39,6 +42,7 @@ const PLANS: Plan[] = [
     per: "one-time, per wall extension",
     size: "Each one adds another 1,000 × 1,200 px, room for about 30 more notes. One doubles your wall to about 60.",
     lead: "Everything in Free, plus:",
+    kind: "plus",
     perks: [
       "Delete any note you don't want, trolls included",
       "See the hint an anonymous sender left",
@@ -49,6 +53,20 @@ const PLANS: Plan[] = [
     tilt: 1.5,
     pako: "More room, more fun.",
   },
+  {
+    name: "Reveal",
+    price: "₱99",
+    per: "per note",
+    size: "Wondering who pinned a note? Reveal one and find out, anonymous or not.",
+    kind: "reveal",
+    perks: [
+      "See the username of whoever pinned it",
+      "Visit their wall and see their photo",
+      "Add them as a friend",
+    ],
+    tilt: -1,
+    pako: "Ooh, a mystery! Want to know who?",
+  },
 ];
 
 export function PricingRegion() {
@@ -58,18 +76,18 @@ export function PricingRegion() {
         Pricing
       </h2>
       <StringBoard className="w-full" tilts={PLANS.map((p) => p.tilt)} pinY={16.5}>
-      <ul className="relative grid w-full grid-cols-2 items-start gap-10">
+      <ul className="relative grid w-full grid-cols-3 items-start gap-10">
         {PLANS.map((plan, i) => (
           <li
             key={plan.name}
-            className={`region-card price-card ${plan.lead ? "price-plus" : ""}`}
+            className={`region-card price-card ${plan.kind ? `price-${plan.kind}` : ""}`}
             data-spot={`price-${i}`}
             data-say={plan.pako}
             style={{ "--tilt": `${plan.tilt}deg` } as React.CSSProperties}
           >
             <h3 className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
               {plan.name}
-              {plan.lead && <span className="price-badge">Premium</span>}
+              {plan.kind && <span className="price-badge">{plan.kind === "plus" ? "Premium" : "Add-on"}</span>}
             </h3>
             <p className="mt-1 flex items-baseline gap-2">
               <span className="font-display text-4xl font-bold tracking-tight">{plan.price}</span>

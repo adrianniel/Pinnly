@@ -1559,7 +1559,7 @@ export function HeroWall() {
           <section id="how-it-works" className="wall-region" style={regionAt("how-it-works", 1000)} aria-labelledby="how-title">
             <HowItWorks />
           </section>
-          <section id="pricing" className="wall-region" style={regionAt("pricing", narrow ? 680 : 760)} aria-labelledby="pricing-title">
+          <section id="pricing" className="wall-region" style={regionAt("pricing", narrow ? 1000 : 1120)} aria-labelledby="pricing-title">
             <PricingRegion />
           </section>
           <section id="about" className="wall-region" style={regionAt("about", 1000)} aria-labelledby="about-title">
