@@ -5,7 +5,7 @@ import { loadPhotoSource, type PhotoSource } from "../newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
-import { agoText, DEFAULT_TOPICS, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+import { agoText, DEFAULT_TOPICS, FREE_DELETES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
 import { LockIcon } from "./LockIcon";
 import type { ReactNode } from "react";
 import { TravelLink } from "./TravelLink";
@@ -326,7 +326,13 @@ export function PlanPanel({ account, setAccount, noteCount, onUpgrade }: PanelPr
           <p className="font-display text-xl font-bold">{plus ? "Wall+" : "Free"}</p>
           <em className={`plan-chip is-${account.plan}`}>{plus ? "1 extension" : "₱0"}</em>
         </div>
-        <Meter label="Notes" used={noteCount} of={plus ? FREE_NOTES * 2 : FREE_NOTES} />
+        <p className="meter flex justify-between text-sm">
+          <span>Notes</span>
+          <span className="text-ink-soft">
+            {noteCount} pinned · no limit
+          </span>
+        </p>
+        <p className="mt-1 text-xs text-ink-soft">As many as fit on your wall, close together but never overlapping.</p>
         {plus ? <p className="mt-2 text-sm text-ink-soft">Deletes: no limit</p> : <Meter label="Deletes" used={account.deletesUsed} of={FREE_DELETES} />}
         <p className="mt-2 text-sm text-ink-soft">Wall: {plus ? "2 squares, 2,400 × 1,200 px" : "1,200 × 1,200 px"}</p>
       </div>

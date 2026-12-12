@@ -417,7 +417,7 @@ export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Sid
     <Sheet title="Wall+" onClose={onClose}>
       <p className="join-label">Wall+ · ₱59 one-time</p>
       <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Extend your wall</h2>
-      <p className="mt-1 text-sm text-ink-soft">Another 1,200 × 1,200 px on the side you pick, room for about 30 more notes. Every extension also unlocks:</p>
+      <p className="mt-1 text-sm text-ink-soft">Another 1,200 × 1,200 px on the side you pick, room for many more notes. Every extension also unlocks:</p>
       <ul className="sheet-list">
         <li>Delete as many notes as you like</li>
         <li>React to notes</li>

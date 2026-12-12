@@ -25,7 +25,7 @@ const PLANS: Plan[] = [
     name: "Free",
     price: "₱0",
     per: "free, for good",
-    size: "A 1,200 × 1,200 px wall, room for about 30 notes.",
+    size: "A 1,200 × 1,200 px wall. No note limit: pin as many as fit, close but never overlapping.",
     perks: [
       "Your own photo in the middle of your wall",
       "Share your wall with friends",
@@ -41,7 +41,7 @@ const PLANS: Plan[] = [
     name: "Wall+",
     price: "₱59",
     per: "one-time, per wall extension",
-    size: "Each one adds another 1,200 × 1,200 px on the side you choose, room for about 30 more notes. One doubles your wall to about 60.",
+    size: "Each one adds another 1,200 × 1,200 px on the side you choose: room for many more notes. One doubles your wall.",
     lead: "Everything in Free, plus:",
     kind: "plus",
     perks: [

@@ -25,7 +25,7 @@ export type MenuProps = {
   onPhoto?: (photo: Blob, source: PhotoSource) => Promise<void>;
   account: Account;
   setAccount: (change: Partial<Account>) => void;
-  /** Notes on your wall, of the 30 a free wall holds. */
+  /** Notes on your wall: no set limit, only the room they take. */
   noteCount: number;
   requests?: number;
   /** Edit mode, on your own wall; elsewhere the item goes there. */
@@ -121,7 +121,7 @@ export function Menu(props: MenuProps) {
               <Item
                 icon="✨"
                 title="Plan & add-ons"
-                sub={plus ? "Wall+ · extensions, Reveal" : `Free · ${noteCount} of 30 notes`}
+                sub={plus ? "Wall+ · extensions, Reveal" : `Free · ${noteCount} note${noteCount === 1 ? "" : "s"} pinned`}
                 onClick={() => setView("plan")}
               />
             </Group>

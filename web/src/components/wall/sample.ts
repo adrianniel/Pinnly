@@ -14,7 +14,6 @@ export const WALL = 1200;
 export const OUTSIDE = 320;
 /** Free walls may delete this many notes; Wall+ has no limit. */
 export const FREE_DELETES = 5;
-export const FREE_NOTES = 30;
 
 export const REACTIONS = ["❤️", "🥹", "😂", "👏", "🫶"] as const;
 
