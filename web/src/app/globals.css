@@ -889,6 +889,66 @@
   object-fit: cover;
 }
 
+/* The terms: a short read that scrolls inside the note. */
+.join-scroll {
+  max-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 0.9rem;
+  background: rgb(233 224 204 / 0.45);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--color-ink-soft);
+}
+
+.join-scroll h4 {
+  margin: 0.2rem 0 0.4rem;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.join-scroll h4 + ol,
+.join-scroll h4 + ul {
+  margin-bottom: 0.9rem;
+}
+
+.join-scroll ol {
+  list-style: decimal;
+  padding-left: 1.1rem;
+}
+
+.join-scroll ul {
+  list-style: disc;
+  padding-left: 1.1rem;
+}
+
+.join-scroll li + li {
+  margin-top: 0.35rem;
+}
+
+.join-scroll b {
+  color: var(--color-ink);
+}
+
+.join-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.join-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--color-ember);
+}
+
 #join .region-stack {
   gap: 1.75rem;
 }

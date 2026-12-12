@@ -690,6 +690,13 @@ export function HeroWall() {
     };
     visitRef.current = visit;
 
+    // The sign-up note asks him to say something at each step.
+    const onSay = (e: Event) => {
+      const { spot, text } = (e as CustomEvent<{ spot: string; text: string }>).detail;
+      if (!held) visit(spot, text);
+    };
+    window.addEventListener("pako-say", onSay);
+
     /*
      * The hint: Pako leaves the wall, flies along the nav over each paper
      * slip (each one flutters as he passes), and
@@ -1063,8 +1070,34 @@ export function HeroWall() {
       bird.removeEventListener("pointerup", onUp);
       bird.removeEventListener("pointercancel", onUp);
       hintBird?.classList.remove("is-on");
+      window.removeEventListener("pako-say", onSay);
     };
   }, [narrow]);
+
+  // A section that changes size (the sign-up note, step to step): ease the
+  // view to fit it again.
+  useEffect(() => {
+    let raf = 0;
+    const refit = () => {
+      cancelAnimationFrame(raf);
+      if (glideRef.current || dragRef.current) return;
+      const from = { ...camRef.current };
+      const to = spotRef.current(hereRef.current);
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / 450);
+        const e = 1 - (1 - k) ** 3;
+        aimRef.current({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+        if (k < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    };
+    window.addEventListener("wall-refit", refit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("wall-refit", refit);
+    };
+  }, []);
 
   // The address bar and the Back button move the camera too.
   const goRef = useRef(go);

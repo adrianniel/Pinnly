@@ -17,7 +17,20 @@ import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "rea
  * each path only says so.
  */
 
-type Step = "start" | "verify" | "setup" | "forgot" | "reset";
+type Step = "start" | "verify" | "setup" | "terms" | "forgot" | "reset";
+
+/** What Pako says as you reach each step; he flies to the note to say it. */
+const PAKO_LINES: Partial<Record<Step, string>> = {
+  verify: "Check your inbox. Your code is on its way!",
+  setup: "Now the fun part: make it yours.",
+  terms: "One quick read before your wall goes up. I kept it short!",
+  forgot: "Happens to everyone. I forget where I hide my seeds.",
+  reset: "Pick one you'll remember this time.",
+};
+
+/** Ask Pako (on the wall, in HeroWall) to fly to a spot and say something. */
+const pakoSay = (text: string) =>
+  window.dispatchEvent(new CustomEvent("pako-say", { detail: { spot: "join-card", text } }));
 type Mode = "create" | "login";
 
 const USERNAME = /^[a-z0-9._]{3,20}$/;
@@ -33,6 +46,10 @@ export function JoinRegion() {
   const go = (s: Step) => {
     setStep(s);
     setDone(false);
+    // Once the new step is on the note, let the wall fit the view to it.
+    requestAnimationFrame(() => window.dispatchEvent(new Event("wall-refit")));
+    const line = PAKO_LINES[s];
+    if (line) pakoSay(line);
   };
   const pick = (m: Mode) => {
     setMode(m);
@@ -128,7 +145,7 @@ export function JoinRegion() {
               className="join-form"
               onSubmit={(e) => {
                 stop(e);
-                setDone(true);
+                go("terms");
               }}
             >
               <StepHead n={3} title="Set up your wall">
@@ -138,7 +155,31 @@ export function JoinRegion() {
               <UsernameField />
               <PhotoField />
               <button type="submit" className="join-submit">
-                Create my wall
+                Next
+              </button>
+            </form>
+          )}
+
+          {step === "terms" && (
+            <form
+              className="join-form"
+              onSubmit={(e) => {
+                stop(e);
+                setDone(true);
+                pakoSay("Almost there! Walls open soon.");
+              }}
+            >
+              <StepHead n={4} title="Terms & privacy" />
+              <Terms />
+              <Check name="agree">
+                I&apos;ve read and agree to the Terms of Service and Privacy Policy.
+              </Check>
+              <Check name="age">I&apos;m 13 or older (under 18, with a parent&apos;s or guardian&apos;s okay).</Check>
+              <button type="submit" className="join-submit">
+                Agree &amp; create my wall
+              </button>
+              <button type="button" className="join-link" onClick={() => go("setup")}>
+                ← Back
               </button>
               {done && <Soon />}
             </form>
@@ -225,12 +266,12 @@ function Soon() {
   );
 }
 
-function StepHead({ n, title, children }: { n?: number; title: string; children: ReactNode }) {
+function StepHead({ n, title, children }: { n?: number; title: string; children?: ReactNode }) {
   return (
     <div>
-      {n && <p className="join-label">Step {n} of 3</p>}
+      {n && <p className="join-label">Step {n} of 4</p>}
       <h3 className="mt-1 font-display text-xl font-bold tracking-tight">{title}</h3>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">{children}</p>
+      {children && <p className="mt-1 text-sm leading-relaxed text-ink-soft">{children}</p>}
     </div>
   );
 }
@@ -392,6 +433,70 @@ function PhotoField() {
           <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} />
         </label>
       </div>
+    </div>
+  );
+}
+
+function Check({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <label className="join-check">
+      <input type="checkbox" name={name} required />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+/*
+ * The terms and privacy notice, short and plain. A first draft for Pinnly,
+ * not legal advice: have it checked before accounts open.
+ */
+function Terms() {
+  return (
+    <div className="join-scroll" tabIndex={0} aria-label="Terms of Service and Privacy Policy">
+      <h4>Terms of Service</h4>
+      <ol>
+        <li>
+          <b>Who can join.</b> You need to be 13 or older. Under 18, join with a parent&apos;s or guardian&apos;s okay.
+        </li>
+        <li>
+          <b>Be kind.</b> No bullying, threats, hate, sexual content, or sharing someone&apos;s private info. Anonymous
+          notes follow the same rules.
+        </li>
+        <li>
+          <b>Your wall, your call.</b> You can move the notes on your wall and take some down (Free: up to 5; Wall+: any).
+          We may remove notes or accounts that break these rules.
+        </li>
+        <li>
+          <b>Anonymous isn&apos;t invisible.</b> We keep who sent each note, to handle reports and when the law requires
+          it. The wall&apos;s owner only ever sees the hint a sender chooses to leave.
+        </li>
+        <li>
+          <b>Wall+.</b> A one-time ₱59 per wall extension, not a subscription.
+        </li>
+        <li>
+          <b>Changes.</b> If these terms change, we&apos;ll tell you here before they take effect.
+        </li>
+      </ol>
+      <h4>Privacy Policy</h4>
+      <ul>
+        <li>
+          <b>What we collect.</b> Your name, username, email, photo, and the notes you pin and receive. If you use
+          Google, we get your Google name, email and photo.
+        </li>
+        <li>
+          <b>Why.</b> To run your wall, sign you in, and keep Pinnly safe. We don&apos;t sell your data.
+        </li>
+        <li>
+          <b>Who sees what.</b> Your wall and its notes can be seen by anyone with its link. Your email is never shown.
+        </li>
+        <li>
+          <b>Your rights.</b> Under the Philippine Data Privacy Act of 2012, you can see, correct, or delete your data.
+          Delete your account any time, and your wall and its notes go with it.
+        </li>
+        <li>
+          <b>Cookies.</b> Only to keep you signed in.
+        </li>
+      </ul>
     </div>
   );
 }
