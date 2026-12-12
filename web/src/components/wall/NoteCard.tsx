@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
@@ -17,7 +16,8 @@ import { TravelLink } from "./TravelLink";
  * A visitor sees: the owner's reaction, share, and report.
  *
  * Signed with their account (not anonymous, not another name), the author's
- * name is a link: tap it for their wall, and to add them as a friend.
+ * name is underlined and links to their wall; hovering or tapping the note
+ * shows who they are too, with their wall and a friend request.
  */
 
 type Props = {
@@ -51,9 +51,8 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
   const plus = plan === "plus";
   const anon = !note.from;
   const by = note.mine ? "You" : anon ? "Anonymous" : (note.name ?? `@${note.from}`);
-  /** Signed with their account: their name opens who they are. */
+  /** Signed with their account: the note shows who they are. */
   const author = !note.mine && !note.name && note.from && note.from !== me && !sealed ? note.from : null;
-  const [open, setOpen] = useState(false);
 
   return (
     <figure
@@ -71,10 +70,10 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
         {author ? (
           <span>
             —{" "}
-            {/* Signed with an account: underlined, and a tap shows who they are. */}
-            <button type="button" className="pnote-by" aria-expanded={open} aria-label={`${by}: view wall or add friend`} onClick={() => setOpen((o) => !o)}>
+            {/* Signed with an account: underlined, a link to their wall. */}
+            <TravelLink href={`/w/${author}`} className="pnote-by">
               {by}
-            </button>
+            </TravelLink>
           </span>
         ) : (
           <span>— {sealed ? "Hidden" : by}</span>
@@ -105,7 +104,7 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
 
       {!editing && !sealed && (
         <div className="pnote-actions" role="toolbar" aria-label="Note actions">
-          {author && open && <Author username={author} signedIn={!!me} />}
+          {author && <Author username={author} signedIn={!!me} />}
 
           {viewer === "owner" && (
             <div className={`pnote-reacts ${plus ? "" : "is-locked"}`}>
