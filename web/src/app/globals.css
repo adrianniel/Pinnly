@@ -2638,26 +2638,84 @@
   background: rgb(233 224 204 / 0.45);
 }
 
+/* The row's icon: a line drawing, no tile. On hover, a part of it moves. */
 .menu-icon {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--color-cream);
+  width: 32px;
+  height: 32px;
   color: var(--color-ink);
-  transition:
-    background-color 0.18s,
-    color 0.18s;
+}
+
+.menu-icon .mi-move {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Each icon's own motion. */
+.menu-icon [data-icon="topics"] .mi-move {
+  transform-origin: 25% 25%;
+}
+
+.menu-icon [data-icon="rewards"] .mi-move {
+  transform-origin: 50% 100%;
+}
+
+.menu-icon [data-icon="pinned"] .mi-move {
+  transform-origin: 50% 100%;
+}
+
+.menu-item:hover [data-icon="edit"] .mi-move,
+.menu-item:focus-visible [data-icon="edit"] .mi-move {
+  transform: scale(1.14);
+}
+
+.menu-item:hover [data-icon="topics"] .mi-move,
+.menu-item:focus-visible [data-icon="topics"] .mi-move {
+  transform: rotate(-14deg);
+}
+
+.menu-item:hover [data-icon="plan"] .mi-move,
+.menu-item:focus-visible [data-icon="plan"] .mi-move {
+  transform: translateX(-2.5px);
+}
+
+.menu-item:hover [data-icon="friends"] .mi-move,
+.menu-item:focus-visible [data-icon="friends"] .mi-move {
+  transform: translateX(-1.8px);
+}
+
+.menu-item:hover [data-icon="rewards"] .mi-move,
+.menu-item:focus-visible [data-icon="rewards"] .mi-move {
+  transform: translateY(-2.5px) rotate(-6deg);
+}
+
+.menu-item:hover [data-icon="pinned"] .mi-move,
+.menu-item:focus-visible [data-icon="pinned"] .mi-move {
+  transform: translateY(2px) scaleY(0.92);
+}
+
+.menu-item:hover [data-icon="profile"] .mi-move,
+.menu-item:focus-visible [data-icon="profile"] .mi-move {
+  transform: translateY(-1.5px);
+}
+
+.menu-item:hover [data-icon="settings"] .mi-move,
+.menu-item:focus-visible [data-icon="settings"] .mi-move {
+  transform: rotate(90deg);
+  transition-duration: 0.6s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-icon .mi-move {
+    transition: none;
+  }
 }
 
 .menu-arrow {
   transition: translate 0.18s;
-}
-
-.menu-item:hover .menu-icon {
-  background: var(--color-ember);
-  color: var(--color-on-ember);
 }
 
 .menu-item:hover .menu-arrow {
