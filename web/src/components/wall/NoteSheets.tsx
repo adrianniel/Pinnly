@@ -212,7 +212,8 @@ export function ShareSheet({
               Wall+ preview
             </span>
           )}
-          {onPhoto && <span className="story-vignette" aria-hidden />}
+          {/* The bottom darkens, on the wall as on a photo, so Pinnly and the link read in cream. */}
+          <span className="story-vignette" aria-hidden />
           <figure
             ref={noteRef}
             className={`story-note wall-note-${note.color}`}
@@ -223,7 +224,6 @@ export function ShareSheet({
             <figcaption>— {note.from ? `@${note.from}` : "Anonymous"}</figcaption>
           </figure>
           <div className="story-foot">
-            {!onPhoto && <p>{ownWall ? "Pin a note on my wall" : `Pin a note on @${owner}'s wall`}</p>}
             <p className="story-link">pinnly.app/w/{owner}</p>
             <Logo className="story-logo" />
           </div>
