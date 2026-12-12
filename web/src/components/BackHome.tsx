@@ -9,7 +9,7 @@ export const WALL_HOME = "landing-home";
  */
 export function BackHome() {
   return (
-    <button type="button" className="back-home" onClick={() => window.dispatchEvent(new Event(WALL_HOME))}>
+    <button type="button" className="back-home" data-stay onClick={() => window.dispatchEvent(new Event(WALL_HOME))}>
       <span aria-hidden>←</span> Back
     </button>
   );
