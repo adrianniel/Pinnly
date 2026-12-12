@@ -415,8 +415,9 @@ export function HeroWall() {
 
     /** Where Pako stands on a spot: its top edge, a little right of the pin. */
     const perchOf = (spot: string): Point => {
-      // Under the Pinnly logo in the nav (which stays put on screen), low
-      // enough that his bubble clears the logo and he clears the nav blur.
+      // Below and right of the Pinnly logo in the nav (which stays put on
+      // screen), low enough that his bubble clears the logo and he clears
+      // the nav blur; he hovers there, pointing up at it.
       if (spot === "logo") {
         const r = document.querySelector('[aria-label="Pinnly home"]')?.getBoundingClientRect();
         const f = (frameRef.current ?? canvas).getBoundingClientRect();
@@ -424,7 +425,7 @@ export function HeroWall() {
         const cam = camRef.current;
         if (r) {
           return {
-            x: cam.x + (r.left + r.width * 0.5 - (f.left + f.width / 2)) / z,
+            x: cam.x + (r.right + 6 - (f.left + f.width / 2)) / z,
             y: cam.y + (r.bottom + 64 - (f.top + f.height / 2)) / z + PAKO * 0.775,
           };
         }
@@ -619,6 +620,23 @@ export function HeroWall() {
 
       const land = () => {
         if (g !== gen) return;
+        // At the logo he doesn't land: he hovers, beak up toward it, bobbing
+        // at it as he talks, and keeps on hovering after.
+        if (spot === "logo") {
+          say(spot, text);
+          const t0 = performance.now();
+          const bob = (now: number) => {
+            if (g !== gen) return;
+            const w = Math.sin((now - t0) / 260);
+            facing = -1;
+            place({ x: to.x - w * 2.5, y: to.y - w * 3 }, -24 + w * 4);
+            pinBubble();
+            raf = requestAnimationFrame(bob);
+          };
+          raf = requestAnimationFrame(bob);
+          later(hush, talkFor(text) + 600);
+          return;
+        }
         bird.classList.remove("is-flying");
         place(to);
         // Landing on his photo gives it a little nudge.
@@ -1345,6 +1363,8 @@ export function HeroWall() {
     const onWheel = (e: WheelEvent) => {
       // Pinch-zoom on a trackpad comes as a wheel with Ctrl held: leave it.
       if (e.ctrlKey) return;
+      // Something on the wall that scrolls by itself (the terms) keeps the wheel.
+      if ((e.target as HTMLElement).closest(".join-scroll")) return;
       e.preventDefault();
       if (dragRef.current || glideRef.current) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
