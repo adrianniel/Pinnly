@@ -62,12 +62,15 @@ export function PricingRegion() {
         {PLANS.map((plan, i) => (
           <li
             key={plan.name}
-            className="region-card price-card"
+            className={`region-card price-card ${plan.lead ? "price-plus" : ""}`}
             data-spot={`price-${i}`}
             data-say={plan.pako}
             style={{ "--tilt": `${plan.tilt}deg` } as React.CSSProperties}
           >
-            <h3 className="font-display text-xl font-bold tracking-tight">{plan.name}</h3>
+            <h3 className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
+              {plan.name}
+              {plan.lead && <span className="price-badge">Premium</span>}
+            </h3>
             <p className="mt-1 flex items-baseline gap-2">
               <span className="font-display text-4xl font-bold tracking-tight">{plan.price}</span>
               <span className="text-sm text-ink-soft">{plan.per}</span>
@@ -133,7 +136,7 @@ export function AboutRegion() {
         {ABOUT.map((card, i) => (
           <li
             key={card.title}
-            className="region-card about-card"
+            className={`region-card about-card about-card-${i}`}
             data-spot={`about-${i}`}
             data-say={card.pako}
             style={{ "--tilt": `${card.tilt}deg` } as React.CSSProperties}
