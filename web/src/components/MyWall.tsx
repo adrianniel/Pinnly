@@ -13,6 +13,7 @@ import { MY_NOTES, MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wal
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
+import { MyWallInfo } from "./wall/WallStats";
 import { snapshotWall } from "./wall/snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
 
@@ -639,6 +640,14 @@ export function MyWall() {
             topic: only,
           })
         }
+      />
+      <MyWallInfo
+        wall={wall}
+        account={account}
+        photo={photo}
+        notes={notes.length}
+        waiting={MY_WAITING.length}
+        hidden={!shown || phase !== "done" || editing}
       />
       <ZoomControls zoom={zoom} hidden={!shown} pako={phase === "done"} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 

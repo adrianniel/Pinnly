@@ -17,6 +17,7 @@ import { useFriendship } from "./friends";
 import { snapshotWall } from "./snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
+import { hereText, useWallStats } from "./WallStats";
 
 /*
  * Someone else's wall, as you visit it. Their border shows how big their
@@ -394,17 +395,13 @@ function WallInfo({
   tucked: boolean;
 }) {
   const [tucked, setTucked] = useState(false);
-  /** People on this wall right now, you included. Sample: drifts a little, as a live count would. */
-  const [here, setHere] = useState(() => 2 + (wall.username.length % 4));
+  /** People on this wall right now (you included) and its visits so far. */
+  const { here, visits } = useWallStats(wall.username);
   // Hidden or shown, as you last left it; on a phone, hidden to start with, to keep the screen clear.
   useEffect(() => {
     const kept = localStorage.getItem(INFO_TUCKED);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
     setTucked(kept ? kept === "1" : window.innerWidth < 640);
-  }, []);
-  useEffect(() => {
-    const t = window.setInterval(() => setHere((n) => Math.max(1, n + (Math.random() < 0.5 ? -1 : 1))), 7000);
-    return () => clearInterval(t);
   }, []);
   const tuck = (on: boolean) => {
     setTucked(on);
@@ -454,9 +451,13 @@ function WallInfo({
       )}
       <p className="wall-info-here" aria-live="polite">
         <i aria-hidden />
-        {here === 1 ? "Just you here now" : `${here} people here now, you included`}
+        {hereText(here)}
       </p>
       <dl className="wall-info-list">
+        <div>
+          <dt>Visits</dt>
+          <dd>{visits.toLocaleString("en-US")}</dd>
+        </div>
         <div>
           <dt>Made</dt>
           <dd>{pinnedOn(wall.since)}</dd>
