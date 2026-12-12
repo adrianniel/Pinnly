@@ -1569,9 +1569,9 @@
 /* The free wall's edge: a dashed border, and everything past it dimmed. */
 .mywall-edge {
   position: absolute;
-  left: -500px;
+  left: -600px;
   top: -600px;
-  width: 1000px;
+  width: 1200px;
   height: 1200px;
   border: 2px dashed rgb(169 68 26 / 0.45);
   border-radius: 6px;
@@ -1595,34 +1595,23 @@
   text-transform: uppercase;
 }
 
-/* Where a Wall+ extension would go: the next wall's outline, faint. */
-.mywall-more {
-  position: absolute;
-  left: -500px;
-  top: 616px;
-  width: 1000px;
-  height: 600px;
-  border: 2px dashed rgb(22 19 15 / 0.18);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  background: repeating-linear-gradient(-45deg, transparent 0 14px, rgb(22 19 15 / 0.04) 14px 16px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
-  mask-image: linear-gradient(to bottom, #000 40%, transparent);
-  pointer-events: none;
-}
-
+/* Just past each side of the free wall: a note inviting you to extend it that way. */
 .mywall-invite {
   position: absolute;
-  left: 0;
-  top: 900px;
-  width: min(340px, 86vw);
-  padding: 2.1rem 1.5rem 1.4rem;
+  width: 280px;
+  padding: 2rem 1.3rem 1.2rem;
   background: #fbf8f1;
   box-shadow:
     0 1px 1px rgb(22 19 15 / 0.08),
     0 16px 30px -16px rgb(22 19 15 / 0.5);
-  transform: translate(-50%, -50%) rotate(-1.2deg);
+  transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
   cursor: auto;
+  opacity: 0;
+  transition: opacity 0.6s ease-out 1.3s;
+}
+
+.is-shown .mywall-invite {
+  opacity: 1;
 }
 
 .mywall-invite::before {

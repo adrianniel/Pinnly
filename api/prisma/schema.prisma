@@ -11,8 +11,8 @@ datasource db {
 // who know them pin notes on it, with their name or anonymously.
 //
 // Plans (keep in step with the Pricing section on the web):
-//   Free:   a 1,000 × 1,200 px wall (about 30 notes); delete up to 5 notes.
-//   Wall+:  ₱59 one-time per extension, each adds another 1,000 × 1,200 px;
+//   Free:   a 1,200 × 1,200 px square wall (about 30 notes); delete up to 5 notes.
+//   Wall+:  ₱59 one-time per extension, each adds another 1,200 × 1,200 px on a side;
 //           unlimited delete, see anonymous hints, reactions, topics.
 //   Reveal: ₱99 per note: the wall's owner sees who pinned it.
 //   Add friends: every plan.
@@ -91,7 +91,8 @@ model Wall {
   id           String   @id @default(cuid()) @db.VarChar(30)
   ownerId      String   @unique @db.VarChar(30)
   owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  // Wall+ extensions bought. The wall is 1,000 px wide and 1,200 × (1 + extensions) px tall.
+  // Wall+ extensions bought, each another 1,200 × 1,200 px square beside the wall.
+  // Which side each goes on is still to be designed.
   extensions   Int      @default(0)
   // Notes taken down so far: Free walls may take down 5, Wall+ any number.
   deletedCount Int      @default(0)

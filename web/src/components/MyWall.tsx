@@ -13,9 +13,11 @@ import { PakoWings } from "./PakoWings";
  * time saying how far along it is), then the sheet over it lifts away and your photo
  * pins up in the middle. Then Pako offers a quick tour of it, or you skip.
  *
- * The wall drags around like the landing page's (and the portfolio pinboard):
- * a free wall is 1,000 × 1,200 px inside a border, and past its bottom edge,
- * where a Wall+ extension would go, a note invites you to extend it.
+ * The wall drags around like the landing page's (and the portfolio pinboard),
+ * and the dots go on for ever; but a free wall is 1,200 × 1,200 px inside a
+ * border. Just past each of its four sides, where a Wall+ extension would go,
+ * a note invites you to extend it that way. You can drag a little past them,
+ * the wall stretching like elastic, and it springs back when you let go.
  *
  * Accounts aren't open yet, so the wall comes from this tab (see newWall).
  */
@@ -28,20 +30,27 @@ const STEP_MS = 950;
 const PAKO = 46;
 const talkFor = (text: string) => 1500 + text.length * 48;
 
-/** A free wall, in wall px, centred on the photo. Each Wall+ extension adds another one below. */
-const WALL_W = 1000;
-const WALL_H = 1200;
-/** How far past the wall's edges you can drag, to see the border. */
-const MARGIN = 90;
-/** How far below the wall you can drag: down to the invite to extend it. */
-const BELOW = 720;
+/** A free wall, in wall px, square and centred on the photo. Each Wall+ extension adds another beside it. */
+const WALL = 1200;
+/** How far past the wall's edge the camera goes: far enough to show the invites, all of them. */
+const REACH = 400;
+/** The most the wall stretches past that, like elastic, before it springs back. */
+const STRETCH = 160;
+
+/** The invites to extend the wall, one just outside each side, in wall px. */
+const SIDES = [
+  { side: "top", x: 0, y: -(WALL / 2 + 190), tilt: -1.2 },
+  { side: "right", x: WALL / 2 + 200, y: 0, tilt: 1.4 },
+  { side: "bottom", x: 0, y: WALL / 2 + 190, tilt: 1 },
+  { side: "left", x: -(WALL / 2 + 200), y: 0, tilt: -1.5 },
+] as const;
 
 /** Empty places around the photo where friends' notes will go, in wall px. */
 const SLOTS: { x: number; y: number; tilt: number; wide?: boolean }[] = [
-  { x: -300, y: -330, tilt: -3 },
-  { x: 300, y: -300, tilt: 2.5, wide: true },
-  { x: -290, y: 330, tilt: 2, wide: true },
-  { x: 300, y: 350, tilt: -2 },
+  { x: -340, y: -330, tilt: -3 },
+  { x: 340, y: -300, tilt: 2.5, wide: true },
+  { x: -330, y: 330, tilt: 2, wide: true },
+  { x: 340, y: 350, tilt: -2 },
 ];
 
 type Point = { x: number; y: number };
@@ -52,7 +61,8 @@ export function MyWall() {
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
-  const [soon, setSoon] = useState(false);
+  /** Which invite was tapped, to say payments aren't open yet. */
+  const [soon, setSoon] = useState<string | null>(null);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -101,22 +111,38 @@ export function MyWall() {
     timers.current = [];
   };
 
-  /** Where the camera may go: the wall and a little past it, and down to the invite. */
-  const clampCam = (c: Point): Point => {
+  /** How far the camera may go each way: the wall and its invites, no further. */
+  const bounds = () => {
     const frame = frameRef.current;
-    if (!frame) return c;
-    const w = frame.clientWidth / 2;
-    const h = frame.clientHeight / 2;
-    const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-    return {
-      x: fit(c.x, -WALL_W / 2 - MARGIN + w, WALL_W / 2 + MARGIN - w),
-      y: fit(c.y, -WALL_H / 2 - MARGIN + h, WALL_H / 2 + BELOW - h),
+    const w = (frame?.clientWidth ?? 0) / 2;
+    const h = (frame?.clientHeight ?? 0) / 2;
+    const edge = WALL / 2 + REACH;
+    const span = (half: number): [number, number] => (half >= edge ? [0, 0] : [-edge + half, edge - half]);
+    return { x: span(w), y: span(h) };
+  };
+  const clampCam = (c: Point): Point => {
+    const b = bounds();
+    return { x: Math.min(b.x[1], Math.max(b.x[0], c.x)), y: Math.min(b.y[1], Math.max(b.y[0], c.y)) };
+  };
+  /** Past the bounds the wall stretches, less and less, like elastic. */
+  const stretch = (c: Point): Point => {
+    const b = bounds();
+    const give = (v: number, [lo, hi]: [number, number]) => {
+      const over = v < lo ? v - lo : v > hi ? v - hi : 0;
+      if (!over) return v;
+      const d = Math.abs(over);
+      return (over < 0 ? lo : hi) + Math.sign(over) * STRETCH * (1 - 1 / ((d * 0.55) / STRETCH + 1));
     };
+    return { x: give(c.x, b.x), y: give(c.y, b.y) };
+  };
+  const outside = (c: Point) => {
+    const k = clampCam(c);
+    return Math.abs(k.x - c.x) > 0.5 || Math.abs(k.y - c.y) > 0.5;
   };
 
   /** Point the camera at a spot on the wall: the canvas and its dots move together. */
-  const aim = (to: Point) => {
-    const c = clampCam(to);
+  const aim = (to: Point, free = false) => {
+    const c = free ? to : clampCam(to);
     camRef.current = c;
     const frame = frameRef.current;
     const canvas = canvasRef.current;
@@ -137,7 +163,7 @@ export function MyWall() {
     const step = (now: number) => {
       const k = Math.min(1, (now - t0) / ms);
       const e = 1 - (1 - k) ** 3;
-      aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e });
+      aim({ x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }, true);
       if (k < 1) glideRef.current = requestAnimationFrame(step);
       else then?.();
     };
@@ -179,6 +205,10 @@ export function MyWall() {
     if (!wall || !frame) return;
     let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
     let coast = 0;
+    /** Past the edge, spring back to it. */
+    const settle = () => {
+      if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
+    };
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, .mywall-invite")) return;
       cancelAnimationFrame(glideRef.current);
@@ -191,7 +221,7 @@ export function MyWall() {
       const d = drag;
       if (!d || d.id !== e.pointerId) return;
       const was = camRef.current;
-      aim({ x: d.cam.x - (e.clientX - d.x), y: d.cam.y - (e.clientY - d.y) });
+      aim(stretch({ x: d.cam.x - (e.clientX - d.x), y: d.cam.y - (e.clientY - d.y) }), true);
       const dt = Math.max(1, e.timeStamp - d.t);
       d.v = { x: (camRef.current.x - was.x) / dt, y: (camRef.current.y - was.y) / dt };
       d.t = e.timeStamp;
@@ -202,21 +232,38 @@ export function MyWall() {
       if (!d || d.id !== e.pointerId) return;
       drag = null;
       frame.classList.remove("is-dragging");
-      // Coast on, slowing down.
+      // Stretched past the edge: spring back. Otherwise coast on, slowing
+      // down, and if that runs past the edge, it bounces back off it.
+      if (outside(camRef.current) || e.timeStamp - d.t >= 80) return settle();
       let v = { x: d.v.x * 16, y: d.v.y * 16 };
       const step = () => {
-        v = { x: v.x * 0.92, y: v.y * 0.92 };
-        if (Math.hypot(v.x, v.y) < 0.3) return;
-        aim({ x: camRef.current.x + v.x, y: camRef.current.y + v.y });
+        const past = outside(camRef.current);
+        v = { x: v.x * (past ? 0.7 : 0.92), y: v.y * (past ? 0.7 : 0.92) };
+        if (Math.hypot(v.x, v.y) < 0.4) return settle();
+        aim({ x: camRef.current.x + v.x, y: camRef.current.y + v.y }, true);
         coast = requestAnimationFrame(step);
       };
-      if (e.timeStamp - d.t < 80) coast = requestAnimationFrame(step);
+      coast = requestAnimationFrame(step);
     };
+    // The wheel and trackpad stretch past the edge too, and spring back once they stop.
+    let wheelAt: Point | null = null;
+    let wheelEnd = 0;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       cancelAnimationFrame(glideRef.current);
       cancelAnimationFrame(coast);
-      aim({ x: camRef.current.x + (e.shiftKey ? e.deltaY : e.deltaX), y: camRef.current.y + (e.shiftKey ? 0 : e.deltaY) });
+      const from = wheelAt ?? camRef.current;
+      wheelAt = { x: from.x + (e.shiftKey ? e.deltaY : e.deltaX), y: from.y + (e.shiftKey ? 0 : e.deltaY) };
+      // Pushing on past the stretch adds nothing.
+      const b = bounds();
+      const reach = (v: number, [lo, hi]: [number, number]) => Math.min(hi + STRETCH * 3, Math.max(lo - STRETCH * 3, v));
+      wheelAt = { x: reach(wheelAt.x, b.x), y: reach(wheelAt.y, b.y) };
+      aim(stretch(wheelAt), true);
+      clearTimeout(wheelEnd);
+      wheelEnd = window.setTimeout(() => {
+        wheelAt = null;
+        settle();
+      }, 140);
     };
     frame.addEventListener("pointerdown", down);
     frame.addEventListener("pointermove", move);
@@ -225,6 +272,7 @@ export function MyWall() {
     frame.addEventListener("wheel", wheel, { passive: false });
     return () => {
       cancelAnimationFrame(coast);
+      clearTimeout(wheelEnd);
       frame.removeEventListener("pointerdown", down);
       frame.removeEventListener("pointermove", move);
       frame.removeEventListener("pointerup", up);
@@ -325,9 +373,9 @@ export function MyWall() {
     later(() => run(0), 120);
   };
 
-  const extend = () => {
-    setSoon(true);
-    flyTo(document.querySelector(".mywall-invite"), "Payments open soon! Your wall has plenty of room for now.");
+  const extend = (side: string) => {
+    setSoon(side);
+    flyTo(document.querySelector(`.mywall-invite.is-${side}`), "Payments open soon! Your wall has plenty of room for now.");
   };
 
   const skip = () => {
@@ -383,33 +431,38 @@ export function MyWall() {
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
           {/* The free wall's edge. Past it, dimmed, is the rest of the board. */}
           <div className="mywall-edge" aria-hidden>
-            <span className="mywall-edge-tag">Free wall · 1,000 × 1,200 px</span>
+            <span className="mywall-edge-tag">Free wall · 1,200 × 1,200 px</span>
           </div>
 
-          {/* Past the bottom edge: where a Wall+ extension would go, and the invite to get one. */}
-          <div className="mywall-more" aria-hidden />
-          <section className="mywall-invite" aria-labelledby="invite-title">
-            <p className="join-label">Need more room?</p>
-            <h2 id="invite-title" className="mt-1 font-display text-2xl font-bold tracking-tight">
-              Extend your wall
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-              Wall+ adds another 1,000 × 1,200 px right here, room for about 30 more notes. And you get unlimited
-              delete, anonymous hints, reactions and topics.
-            </p>
-            <p className="mt-3 flex items-baseline gap-2">
-              <span className="font-display text-3xl font-bold tracking-tight">₱59</span>
-              <span className="text-sm text-ink-soft">one-time, per extension</span>
-            </p>
-            <button type="button" className="join-submit mt-4 w-full" onClick={extend}>
-              Extend my wall
-            </button>
-            {soon && (
-              <p className="join-note mt-3" role="status">
-                Payments open soon. Pako is still building the extra walls!
+          {/* Just past each side, where a Wall+ extension would go: an invite to extend it that way. */}
+          {SIDES.map((v) => (
+            <section
+              key={v.side}
+              className={`mywall-invite is-${v.side}`}
+              style={{ left: v.x, top: v.y, "--tilt": `${v.tilt}deg` } as CSSProperties}
+              aria-labelledby={`invite-${v.side}`}
+            >
+              <p className="join-label">Need more room?</p>
+              <h2 id={`invite-${v.side}`} className="mt-1 font-display text-xl font-bold tracking-tight">
+                Extend your wall
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                Wall+ adds another 1,200 × 1,200 px on this side, room for about 30 more notes.
               </p>
-            )}
-          </section>
+              <p className="mt-2 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
+                <span className="text-sm text-ink-soft">one-time</span>
+              </p>
+              <button type="button" className="join-submit mt-3 w-full" onClick={() => extend(v.side)}>
+                Extend this way
+              </button>
+              {soon === v.side && (
+                <p className="join-note mt-3" role="status">
+                  Payments open soon. Pako is still building the extra walls!
+                </p>
+              )}
+            </section>
+          ))}
 
           {SLOTS.map((s, i) => (
             <div
