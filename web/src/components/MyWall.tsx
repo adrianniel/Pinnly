@@ -448,8 +448,8 @@ export function MyWall() {
         me={wall}
         hidden={!shown}
         photo={photo}
-        onPhoto={async (blob) => {
-          await savePhoto(blob).catch(() => undefined);
+        onPhoto={async (blob, source) => {
+          await savePhoto(blob, source).catch(() => undefined);
           markPhoto(wall);
           // A new wall object: the photo is loaded again, the new one.
           setWall({ ...wall, hasPhoto: true });

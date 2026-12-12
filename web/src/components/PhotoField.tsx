@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
+import type { PhotoSource } from "./newWall";
 
 /*
  * The profile photo: pick one, then frame it. Used when you set up your wall
@@ -14,8 +15,11 @@ const ZOOM_MAX = 3;
 
 type Crop = { x: number; y: number; zoom: number };
 
-/** A photo and how it's framed in the box. */
-export type Frame = { img: HTMLImageElement; crop: Crop; type: string };
+/** A photo, as uploaded, and how it's framed in the box. */
+export type Frame = { img: HTMLImageElement; file: Blob; crop: Crop; type: string };
+
+/** What to keep to frame it again later. */
+export const sourceOf = ({ file, crop, type }: Frame): PhotoSource => ({ file, crop, type });
 
 /**
  * What's in the box, cut from the photo itself at its own resolution: no
@@ -43,17 +47,24 @@ export function cut({ img, crop, type }: Frame): Promise<Blob | null> {
 export function PhotoField({
   label,
   current,
+  source,
   onFrame,
   onPicked,
+  onAdjust,
 }: {
   label: string;
   /** The photo you have now, shown until you pick another. */
   current?: string | null;
+  /** What the photo you have now was cut from: it opens framed as you left it. */
+  source?: PhotoSource | null;
   onFrame: (f: Frame | null) => void;
   /** A photo was just picked (the field got taller). */
   onPicked?: () => void;
+  /** You picked, moved or zoomed the photo. */
+  onAdjust?: () => void;
 }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [file, setFile] = useState<Blob | null>(null);
   const [type, setType] = useState("");
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, zoom: 1 });
   const drag = useRef<{ id: number; x: number; y: number; from: Crop } | null>(null);
@@ -75,34 +86,48 @@ export function PhotoField({
 
   // The form cuts it out when it's sent.
   useEffect(() => {
-    onFrame(img ? { img, crop, type } : null);
-  }, [img, crop, type, onFrame]);
+    onFrame(img && file ? { img, file, crop, type } : null);
+  }, [img, file, crop, type, onFrame]);
+
+  /** Show a photo in the box: framed as given, or centred. */
+  const show = (f: Blob, fileType: string, framed?: Crop) => {
+    const image = new Image();
+    image.onload = () => {
+      const k = CROP / Math.min(image.naturalWidth, image.naturalHeight);
+      setImg(image);
+      setFile(f);
+      setType(fileType);
+      setCrop(framed ?? { zoom: 1, x: (CROP - image.naturalWidth * k) / 2, y: (CROP - image.naturalHeight * k) / 2 });
+      if (!framed && onPicked) requestAnimationFrame(onPicked);
+    };
+    image.src = URL.createObjectURL(f);
+  };
+
+  // The photo you have now, framed as you left it, ready to move again.
+  useEffect(() => {
+    if (source) show(source.file, source.type, source.crop);
+    // Only when the photo it was cut from changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
 
   const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
-    const url = URL.createObjectURL(f);
-    const image = new Image();
-    image.onload = () => {
-      // Start centred.
-      const k = CROP / Math.min(image.naturalWidth, image.naturalHeight);
-      setImg(image);
-      setType(f.type);
-      setCrop({ zoom: 1, x: (CROP - image.naturalWidth * k) / 2, y: (CROP - image.naturalHeight * k) / 2 });
-      if (onPicked) requestAnimationFrame(onPicked);
-    };
-    image.src = url;
+    show(f, f.type);
+    onAdjust?.();
   };
 
   /** Zoom about the middle of the box, so what's centred stays centred. */
-  const zoomTo = (zoom: number) =>
+  const zoomTo = (zoom: number) => {
+    onAdjust?.();
     setCrop((c) => {
       const z = clamp(zoom, 1, ZOOM_MAX);
       const r = z / c.zoom;
       const mid = CROP / 2;
       return fit({ zoom: z, x: mid - (mid - c.x) * r, y: mid - (mid - c.y) * r });
     });
+  };
 
   const k = img ? (CROP / Math.min(img.naturalWidth, img.naturalHeight)) * crop.zoom : 1;
   // The box may be drawn on a zoomed wall: moves are scaled back.
@@ -125,6 +150,7 @@ export function PhotoField({
               const d = drag.current;
               if (!d || d.id !== e.pointerId) return;
               const s = scaleOf(e.currentTarget);
+              onAdjust?.();
               setCrop(fit({ zoom: d.from.zoom, x: d.from.x + (e.clientX - d.x) / s, y: d.from.y + (e.clientY - d.y) / s }));
             }}
             onPointerUp={() => (drag.current = null)}

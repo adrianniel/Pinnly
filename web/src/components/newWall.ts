@@ -66,6 +66,11 @@ export function signOut() {
 const DB = "pinnly";
 const STORE = "photos";
 const KEY = "new-wall";
+/** The photo as uploaded and how it was framed, so it can be framed again. */
+const SOURCE = "new-wall-source";
+
+/** A photo as uploaded, and where its square was cut (in the crop box's px). */
+export type PhotoSource = { file: Blob; type: string; crop: { x: number; y: number; zoom: number } };
 
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -75,27 +80,35 @@ const open = () =>
     req.onerror = () => reject(req.error);
   });
 
-/** Keep the new wall's photo (or forget it, given null). */
-export async function savePhoto(photo: Blob | null) {
+/** Keep the new wall's photo and what it was cut from (or forget both, given null). */
+export async function savePhoto(photo: Blob | null, source: PhotoSource | null = null) {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-    if (photo) tx.objectStore(STORE).put(photo, KEY);
-    else tx.objectStore(STORE).delete(KEY);
+    const store = tx.objectStore(STORE);
+    if (photo) store.put(photo, KEY);
+    else store.delete(KEY);
+    if (photo && source) store.put(source, SOURCE);
+    else store.delete(SOURCE);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
   db.close();
 }
 
-/** The new wall's photo, if it has one. */
-export async function loadPhoto(): Promise<Blob | null> {
+const read = async <T>(key: string): Promise<T | null> => {
   const db = await open();
-  const photo = await new Promise<Blob | null>((resolve, reject) => {
-    const req = db.transaction(STORE).objectStore(STORE).get(KEY);
-    req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+  const value = await new Promise<T | null>((resolve, reject) => {
+    const req = db.transaction(STORE).objectStore(STORE).get(key);
+    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
     req.onerror = () => reject(req.error);
   });
   db.close();
-  return photo;
-}
+  return value;
+};
+
+/** The new wall's photo, if it has one. */
+export const loadPhoto = () => read<Blob>(KEY);
+
+/** What the wall's photo was cut from, to frame it again. */
+export const loadPhotoSource = () => read<PhotoSource>(SOURCE);

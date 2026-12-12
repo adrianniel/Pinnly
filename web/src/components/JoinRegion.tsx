@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
-import { cut, PhotoField, type Frame } from "./PhotoField";
+import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { ARRIVE } from "./wall/travel";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
@@ -174,7 +174,7 @@ export function JoinRegion() {
                 const form = new FormData(e.currentTarget);
                 const frame = frameRef.current;
                 // Cut at full quality, the size it is in the photo as uploaded.
-                await savePhoto(frame ? await cut(frame) : null).catch(() => undefined);
+                await savePhoto(frame ? await cut(frame) : null, frame && sourceOf(frame)).catch(() => undefined);
                 setWall({
                   name: String(form.get("name") ?? "").trim(),
                   username: String(form.get("username") ?? ""),

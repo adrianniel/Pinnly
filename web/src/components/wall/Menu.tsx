@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { NewWall } from "../newWall";
+import type { NewWall, PhotoSource } from "../newWall";
 import type { Account } from "./account";
 import { Avatar } from "./Avatar";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel } from "./MenuPanels";
@@ -19,8 +19,8 @@ import { signOut } from "../newWall";
 export type MenuProps = {
   me: NewWall;
   photo?: string | null;
-  /** Keep a new photo, framed and cut in Profile. */
-  onPhoto?: (photo: Blob) => Promise<void>;
+  /** Keep a photo framed and cut in Profile, with what it was cut from. */
+  onPhoto?: (photo: Blob, source: PhotoSource) => Promise<void>;
   account: Account;
   setAccount: (change: Partial<Account>) => void;
   /** Notes on your wall, of the 30 a free wall holds. */

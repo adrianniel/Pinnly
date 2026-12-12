@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { cut, PhotoField, type Frame } from "../PhotoField";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadPhotoSource, type PhotoSource } from "../newWall";
+import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
 import { agoText, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
@@ -14,11 +15,15 @@ type PanelProps = Omit<MenuProps, "onClose">;
 export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans }: PanelProps & { onPlans: () => void }) {
   const [name, setName] = useState(me.name);
   const [bio, setBio] = useState(account.bio);
-  /** The new photo as framed, if one was picked. */
+  /** The photo as framed in the box, if there is one to frame. */
   const frame = useRef<Frame | null>(null);
-  /** Bumped once a new photo is saved, so the field shows it as your photo now. */
-  const [picKey, setPicKey] = useState(0);
+  /** What your photo was cut from, so it opens framed as you left it. */
+  const [source, setSource] = useState<PhotoSource | null>(null);
+  useEffect(() => {
+    if (photo) loadPhotoSource().then(setSource, () => undefined);
+  }, [photo]);
   const [saved, setSaved] = useState(false);
+  const onFrame = useCallback((f: Frame | null) => (frame.current = f), []);
   const plus = account.plan === "plus";
   return (
     <form
@@ -27,17 +32,14 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
         e.preventDefault();
         setAccount({ bio });
         // Cut at full quality, as when you set up your wall.
-        const blob = frame.current ? await cut(frame.current) : null;
-        if (blob) {
-          await onPhoto?.(blob);
-          frame.current = null;
-          setPicKey((k) => k + 1);
-        }
+        const f = frame.current;
+        const blob = f ? await cut(f) : null;
+        if (f && blob) await onPhoto?.(blob, sourceOf(f));
         setSaved(true);
       }}
       onChange={() => setSaved(false)}
     >
-      <PhotoField key={picKey} label="Profile photo" current={photo} onFrame={(f) => (frame.current = f)} />
+      <PhotoField label="Profile photo" current={photo} source={source} onFrame={onFrame} onAdjust={() => setSaved(false)} />
 
       <label className="join-field">
         <span className="join-label">Name</span>
