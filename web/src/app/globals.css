@@ -2342,120 +2342,7 @@
   position: relative;
 }
 
-/*
- * Liquid glass, like the portfolio pinboard's heading: a light tint of the
- * wall, a blur that keeps the colours behind it, a soft sheen from the top
- * and bright edges where the glass catches the light.
- */
-.find-box {
-  --glass-light: rgb(255 255 255 / 0.6);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background:
-    linear-gradient(to bottom, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 75%),
-    color-mix(in srgb, var(--color-cream) 38%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(1.25);
-  backdrop-filter: blur(12px) saturate(1.25);
-  color: var(--color-ink-soft);
-  box-shadow:
-    inset 0 1px 0 var(--glass-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--glass-light) 55%, transparent),
-    0 0 0 0.5px color-mix(in srgb, var(--color-ink) 14%, transparent),
-    0 10px 24px -14px rgb(0 0 0 / 0.35);
-  transition: box-shadow 0.15s, background 0.15s;
-}
-
-.find-box:focus-within {
-  background:
-    linear-gradient(to bottom, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0) 75%),
-    color-mix(in srgb, var(--color-cream) 55%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--glass-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--glass-light) 55%, transparent),
-    0 0 0 2px var(--color-ember),
-    0 10px 24px -14px rgb(0 0 0 / 0.35);
-}
-
-.find-box input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  color: var(--color-ink);
-  font-size: 0.95rem;
-  outline: none;
-}
-
-.find-box input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.find-list {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 12px 8px 8px;
-  border-radius: 18px;
-  background: #fbf8f1;
-  box-shadow: 0 20px 40px -18px rgb(22 19 15 / 0.55);
-}
-
-.find-list > .join-label {
-  padding: 0 10px 6px;
-}
-
-.find-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.find-row[aria-selected="true"],
-.find-row:hover {
-  background: var(--color-cream-deep);
-}
-
-.find-row > span:not(.avatar) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.find-row b {
-  font-size: 0.92rem;
-}
-
-.find-row small {
-  color: var(--color-ink-soft);
-  font-size: 0.78rem;
-}
-
-.find-row em,
-.find-row ~ em {
-  color: var(--color-ink-soft);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-style: normal;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.find-none {
-  padding: 6px 10px 8px;
-  color: var(--color-ink-soft);
-  font-size: 0.9rem;
-}
+/* The search itself is the liquid glass kit's (components/liquid-glass). */
 
 .avatar {
   display: inline-grid;
@@ -3423,16 +3310,6 @@ fieldset.menu-card legend {
   background: transparent;
   font-size: 0.95rem;
   outline: none;
-}
-
-@media (max-width: 639px) {
-  /* On a phone the results take the screen's width, not the box's. */
-  .find-list {
-    position: fixed;
-    top: 64px;
-    left: 12px;
-    right: 12px;
-  }
 }
 
 /* The wall's view controls, like the portfolio pinboard's: on the right, out of the way. */

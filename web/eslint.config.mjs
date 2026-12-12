@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The liquid glass kit, copied as it ships: never edited here.
+    "src/components/liquid-glass/**",
   ]),
 ]);
 

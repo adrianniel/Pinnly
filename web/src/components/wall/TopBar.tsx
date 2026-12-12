@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 import { Logo } from "../Logo";
 import type { NewWall } from "../newWall";
 import { Avatar } from "./Avatar";
 import { Menu, type MenuProps } from "./Menu";
-import { FRIENDS, PEOPLE, WALLS } from "./sample";
+import { FRIENDS, PEOPLE, WALLS, type Person } from "./sample";
 
 /*
  * Across the top of a wall: the logo, "Find a wall" in the middle, and the
@@ -33,98 +34,62 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
   );
 }
 
-/** Search walls by username or name. */
+/** Search walls by username or name: the kit's liquid glass search, with friends and everyone as its layers. */
 function FindWall({ me }: { me: NewWall }) {
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const list = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
 
   // "Find friends" in the menu lands here.
   useEffect(() => {
-    const focus = () => inputRef.current?.focus();
+    const focus = () => boxRef.current?.querySelector("input")?.focus();
     window.addEventListener("find-wall", focus);
     return () => window.removeEventListener("find-wall", focus);
   }, []);
 
-  const term = q.trim().replace(/^@/, "").toLowerCase();
-  const results = term ? PEOPLE.filter((p) => p.username.includes(term) || p.name.toLowerCase().includes(term)).slice(0, 6) : FRIENDS;
-  const isMe = term && me.username.toLowerCase().startsWith(term);
-
-  const go = (username: string) => {
-    setOpen(false);
-    setQ("");
-    inputRef.current?.blur();
-    router.push(username === me.username ? "/wall" : `/w/${username}`);
-  };
+  const layers = useMemo<GlassSearchLayer[]>(() => {
+    const item = (p: Person): GlassSearchItem => {
+      const w = WALLS[p.username];
+      const tag = w?.friendship === "friends" ? "Friend" : w?.private ? "Friends only" : w?.closed ? "Closed" : "";
+      return { value: p.username, label: p.name, description: `@${p.username}${tag ? ` · ${tag}` : ""}`, icon: <Avatar person={p} size={28} />, keywords: [p.username] };
+    };
+    const you: GlassSearchItem = {
+      value: me.username,
+      label: me.name || me.username,
+      description: `@${me.username} · that's you`,
+      icon: <Avatar person={{ name: me.name, username: me.username, tint: "#e9e0cc" }} size={28} />,
+      keywords: [me.username],
+    };
+    return [
+      { value: "friends", label: "Friends", icon: <PeopleIcon />, items: FRIENDS.map(item) },
+      { value: "walls", label: "Everyone", icon: <WallIcon />, items: [you, ...PEOPLE.filter((p) => !FRIENDS.includes(p)).map(item)] },
+    ];
+  }, [me]);
 
   return (
-    <div className="find" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
-      <label className="find-box">
-        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-          <circle cx="8.5" cy="8.5" r="5.5" />
-          <path d="M13 13l4 4" />
-        </svg>
-        <input
-          ref={inputRef}
-          type="search"
-          value={q}
-          placeholder="Find a wall"
-          aria-label="Find a wall by username"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={list}
-          autoComplete="off"
-          spellCheck={false}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPick(0);
-            setOpen(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setPick((p) => Math.min(results.length - 1, p + 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setPick((p) => Math.max(0, p - 1));
-            } else if (e.key === "Enter" && results[pick]) go(results[pick].username);
-            else if (e.key === "Escape") inputRef.current?.blur();
-          }}
-        />
-      </label>
-      {open && (
-        <div id={list} className="find-list" role="listbox" aria-label="Walls">
-          <p className="join-label">{term ? "Walls" : "Your friends"}</p>
-          {isMe && (
-            <button type="button" className="find-row" onClick={() => go(me.username)}>
-              <Avatar person={{ name: me.name, username: me.username, tint: "#e9e0cc" }} size={34} />
-              <span>
-                <b>{me.name}</b>
-                <small>@{me.username} · that&apos;s you</small>
-              </span>
-            </button>
-          )}
-          {results.map((p, i) => {
-            const w = WALLS[p.username];
-            const tag = w?.friendship === "friends" ? "Friend" : w?.private ? "Friends only" : w?.closed ? "Closed" : "";
-            return (
-              <button key={p.username} type="button" role="option" aria-selected={i === pick} className="find-row" onMouseEnter={() => setPick(i)} onClick={() => go(p.username)}>
-                <Avatar person={p} size={34} />
-                <span>
-                  <b>{p.name}</b>
-                  <small>@{p.username}</small>
-                </span>
-                {tag && <em>{tag}</em>}
-              </button>
-            );
-          })}
-          {term && !results.length && !isMe && <p className="find-none">No wall called @{term} yet.</p>}
-        </div>
-      )}
+    <div ref={boxRef} className="find">
+      <GlassSearch
+        label="Find a wall by name or username"
+        placeholder="Find a wall"
+        layers={layers}
+        limit={6}
+        className="w-full"
+        empty="No wall by that name yet."
+        onAction={(item) => router.push(item.value === me.username ? "/wall" : `/w/${item.value}`)}
+      />
     </div>
   );
 }
+
+const PeopleIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+    <circle cx="7.5" cy="7" r="3" />
+    <path d="M2 17c.6-3 2.8-4.6 5.5-4.6S12.4 14 13 17M13.5 4.2a3 3 0 0 1 0 5.6M15 12.6c1.6.6 2.6 2.1 3 4.4" />
+  </svg>
+);
+
+const WallIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="3" width="14" height="14" rx="1.5" />
+    <path d="M6.5 7h4M6.5 10h7M6.5 13h5" strokeLinecap="round" />
+  </svg>
+);
