@@ -1432,7 +1432,7 @@ export function HeroWall() {
       // Pinch-zoom on a trackpad comes as a wheel with Ctrl held: leave it.
       if (e.ctrlKey) return;
       // Something on the wall that scrolls by itself (the terms) keeps the wheel.
-      if ((e.target as HTMLElement).closest(".join-scroll")) return;
+      if ((e.target as HTMLElement).closest(".join-scroll, .join-crop")) return;
       e.preventDefault();
       if (dragRef.current || glideRef.current) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;

@@ -905,6 +905,73 @@
   object-fit: cover;
 }
 
+/* Framing the photo: a square, as the wall shows it, with a pin on top. */
+.join-crop-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.join-crop {
+  position: relative;
+  flex: none;
+  width: 160px;
+  height: 160px;
+  overflow: hidden;
+  outline: 6px solid #fff;
+  margin: 8px;
+  background: var(--color-cream-deep);
+  box-shadow: 0 10px 18px -10px rgb(22 19 15 / 0.55);
+  cursor: grab;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.join-crop:active {
+  cursor: grabbing;
+}
+
+.join-crop img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+/* A thirds grid while you frame it. */
+.join-crop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.45) 0 calc(33.33% + 0.5px), transparent 0 calc(66.66% - 0.5px), rgb(255 255 255 / 0.45) 0 calc(66.66% + 0.5px), transparent 0),
+    linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.45) 0 calc(33.33% + 0.5px), transparent 0 calc(66.66% - 0.5px), rgb(255 255 255 / 0.45) 0 calc(66.66% + 0.5px), transparent 0);
+  pointer-events: none;
+}
+
+.join-crop-tools {
+  display: grid;
+  flex: 1 1 140px;
+  gap: 0.6rem;
+}
+
+.join-zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-ink-soft);
+  font-weight: 700;
+}
+
+.join-zoom input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--color-ember);
+}
+
 /* The terms: a short read that scrolls inside the note. */
 .join-scroll {
   max-height: 140px;

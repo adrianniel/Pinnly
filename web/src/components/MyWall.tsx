@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Logo } from "./Logo";
-import { NEW_WALL, type NewWall } from "./newWall";
+import { loadPhoto, NEW_WALL, type NewWall } from "./newWall";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 
@@ -37,6 +37,7 @@ export function MyWall() {
   const [phase, setPhase] = useState<Phase>("preparing");
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
@@ -53,6 +54,24 @@ export function MyWall() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
     setWall(parsed);
   }, []);
+
+  // The photo, at full quality, from IndexedDB.
+  useEffect(() => {
+    if (!wall?.hasPhoto) return;
+    let url = "";
+    let live = true;
+    loadPhoto()
+      .then((blob) => {
+        if (!blob || !live) return;
+        url = URL.createObjectURL(blob);
+        setPhoto(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [wall]);
 
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
   const clearTimers = () => {
@@ -198,9 +217,9 @@ export function MyWall() {
         <div className="mywall-center">
           <figure className="mywall-photo">
             <div className="mywall-photo-img">
-              {wall.photo ? (
+              {photo ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={wall.photo} alt="" />
+                <img src={photo} alt="" />
               ) : (
                 <span aria-hidden>{(wall.name || wall.username).charAt(0).toUpperCase()}</span>
               )}
