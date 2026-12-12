@@ -252,4 +252,12 @@ export const wallBox = (extensions: Side[]) => {
   };
 };
 
+/** "Today" for the sample notes, fixed so the server and the browser agree. */
+const SAMPLE_TODAY = Date.UTC(2026, 11, 12);
+/** When a note was pinned, numbers only: 12/10/26. */
+export const pinnedOn = (days: number) => {
+  const d = new Date(SAMPLE_TODAY - days * 86_400_000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getUTCMonth() + 1)}/${two(d.getUTCDate())}/${two(d.getUTCFullYear() % 100)}`;
+};
 export const agoText = (days: number) => (days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`);

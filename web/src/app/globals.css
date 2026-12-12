@@ -1878,7 +1878,19 @@
   user-select: none;
 }
 
+/* When it was pinned: numbers only, small and quiet. */
+.pnote-date {
+  flex: none;
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+
 .pnote figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 9px;
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -2134,7 +2146,7 @@
 }
 
 .pnote.is-sealed blockquote,
-.pnote.is-sealed figcaption {
+.pnote.is-sealed figcaption > span {
   filter: blur(4px);
 }
 
@@ -2170,7 +2182,7 @@
 
 /* The owner's own waiting notes: there, but not readable yet. */
 .pnote.is-sealed.is-waiting blockquote,
-.pnote.is-sealed.is-waiting figcaption {
+.pnote.is-sealed.is-waiting figcaption > span {
   filter: blur(5px);
 }
 

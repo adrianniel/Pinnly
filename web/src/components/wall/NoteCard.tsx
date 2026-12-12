@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { REACTIONS, type Plan, type WallNote } from "./sample";
+import { pinnedOn, REACTIONS, type Plan, type WallNote } from "./sample";
 
 /*
  * A note pinned on a wall. Its actions (react, share, who pinned it) stay out
@@ -48,7 +48,10 @@ export function NoteCard({ note, viewer, plan, owner, editing, waiting, sealed, 
       onPointerDown={editing ? (e) => onGrab?.(note, e) : undefined}
     >
       <blockquote>{sealed ? "Someone pinned a note here." : note.message}</blockquote>
-      <figcaption>— {sealed ? "Hidden" : by}</figcaption>
+      <figcaption>
+        <span>— {sealed ? "Hidden" : by}</span>
+        <time className="pnote-date">{pinnedOn(note.ago)}</time>
+      </figcaption>
 
       {note.reaction && !sealed && (
         <span className="pnote-reaction" title={`@${owner} reacted`}>
