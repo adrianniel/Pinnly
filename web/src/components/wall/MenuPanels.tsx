@@ -317,7 +317,7 @@ function Row({ p, sub, children }: { p: Person; sub?: string; children: React.Re
   );
 }
 
-export function PlanPanel({ account, setAccount, noteCount, onUpgrade }: PanelProps) {
+export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
   const plus = account.plan === "plus";
   return (
     <div className="menu-body">
@@ -360,14 +360,6 @@ export function PlanPanel({ account, setAccount, noteCount, onUpgrade }: PanelPr
         <p className="join-label">Purchases</p>
         <p className="mt-1 text-sm text-ink-soft">None yet.</p>
       </div>
-
-      <label className="menu-toggle is-design">
-        <input type="checkbox" checked={plus} onChange={(e) => setAccount({ plan: e.target.checked ? "plus" : "free" })} />
-        <span>
-          <b>Preview as Wall+</b>
-          <small>For the design only: see the wall as a Wall+ owner would.</small>
-        </span>
-      </label>
     </div>
   );
 }
