@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Logo } from "../Logo";
 import { Sheet } from "./Sheet";
 import { download, fitsStory, photoStyle, storyImage, type StoryPhoto } from "./storyImage";
@@ -42,6 +42,19 @@ export function ShareSheet({
   const [busy, setBusy] = useState(false);
   /** The photo behind the story, and where it's cropped. Your wall photo to start with. */
   const [pic, setPic] = useState<StoryPhoto | null>(null);
+  /** On a photo, the note goes where you drag it (its centre, 0 to 1 of the story) at the size you pick. */
+  const [noteAt, setNoteAt] = useState({ x: 0.5, y: 0.34, size: 1 });
+  const noteRef = useRef<HTMLElement>(null);
+  // Made bigger near an edge, the note moves back in.
+  useEffect(() => {
+    const story = storyRef.current;
+    const el = noteRef.current;
+    if (!onPhoto || !story || !el) return;
+    const hw = el.offsetWidth / 2 / story.clientWidth;
+    const hh = el.offsetHeight / 2 / story.clientHeight;
+    const clamp = (v: number, h: number) => (h >= 0.5 ? 0.5 : Math.min(1 - h, Math.max(h, v)));
+    setNoteAt((n) => (clamp(n.x, hw) === n.x && clamp(n.y, hh) === n.y ? n : { ...n, x: clamp(n.x, hw), y: clamp(n.y, hh) }));
+  }, [noteAt.size, onPhoto]);
   const storyRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const picked = useRef<string | null>(null);
@@ -110,6 +123,32 @@ export function ShareSheet({
     story.addEventListener("pointercancel", up);
   };
 
+  /** Drag the note over the photo, keeping it inside the story. */
+  const dragNote = (e: ReactPointerEvent<HTMLElement>) => {
+    const story = storyRef.current;
+    const el = e.currentTarget;
+    if (!story || e.button !== 0) return;
+    e.stopPropagation();
+    const boxW = story.clientWidth;
+    const boxH = story.clientHeight;
+    const from = { x: e.clientX, y: e.clientY, nx: noteAt.x, ny: noteAt.y };
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const hw = el.offsetWidth / 2 / boxW;
+      const hh = el.offsetHeight / 2 / boxH;
+      const clamp = (v: number, h: number) => (h >= 0.5 ? 0.5 : Math.min(1 - h, Math.max(h, v)));
+      setNoteAt((n) => ({ ...n, x: clamp(from.nx + (ev.clientX - from.x) / boxW, hw), y: clamp(from.ny + (ev.clientY - from.y) / boxH, hh) }));
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+
   const image = async () => {
     const story = storyRef.current;
     if (!story) throw new Error("No story");
@@ -173,12 +212,18 @@ export function ShareSheet({
               Wall+ preview
             </span>
           )}
-          <figure className={`story-note wall-note-${note.color}`}>
+          {onPhoto && <span className="story-vignette" aria-hidden />}
+          <figure
+            ref={noteRef}
+            className={`story-note wall-note-${note.color}`}
+            style={onPhoto ? ({ left: `${noteAt.x * 100}%`, top: `${noteAt.y * 100}%`, "--note-size": noteAt.size } as CSSProperties) : undefined}
+            onPointerDown={onPhoto ? dragNote : undefined}
+          >
             <blockquote>{note.message}</blockquote>
             <figcaption>— {note.from ? `@${note.from}` : "Anonymous"}</figcaption>
           </figure>
           <div className="story-foot">
-            <p>{ownWall ? "Pin a note on my wall" : `Pin a note on @${owner}'s wall`}</p>
+            {!onPhoto && <p>{ownWall ? "Pin a note on my wall" : `Pin a note on @${owner}'s wall`}</p>}
             <p className="story-link">pinnly.app/w/{owner}</p>
             <Logo className="story-logo" />
           </div>
@@ -223,6 +268,19 @@ export function ShareSheet({
                       </label>
                     </>
                   )}
+                  <p className="share-photo-note">Drag the note to move it.</p>
+                  <label className="share-zoom">
+                    <span>Note size</span>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.55}
+                      step={0.01}
+                      value={noteAt.size}
+                      onChange={(e) => setNoteAt((n) => ({ ...n, size: +e.target.value }))}
+                      aria-label="Size of the note"
+                    />
+                  </label>
                   {tryingPlus && <p className="text-sm text-ink-soft">Sharing it on a photo comes with Wall+.</p>}
                 </div>
               )}

@@ -200,8 +200,9 @@ function collect(story: HTMLElement, box: DOMRect, k: number, ops: Op[], tilted:
       const r = at(el.getBoundingClientRect());
       if (visible(s.backgroundColor))
         ops.push({ kind: "box", ...base, ...r, r: (parseFloat(s.borderTopLeftRadius) || 0) * k, fill: s.backgroundColor, shadow: el.classList.contains("story-note") });
-      const grad = s.backgroundImage.match(/linear-gradient\((\d+)deg,\s*(rgba?\([^)]*\)|#\w+)[^,]*,\s*(rgba?\([^)]*\)|#\w+)/);
-      if (grad) ops.push({ kind: "gradient", ...base, ...r, angle: +grad[1], stops: [grad[2], grad[3]] });
+      // A two-colour linear gradient (no angle given is 180deg, top to bottom).
+      const grad = s.backgroundImage.match(/linear-gradient\((?:(\d+)deg,\s*)?(rgba?\([^)]*\)|#\w+)[^,]*,\s*(rgba?\([^)]*\)|#\w+)/);
+      if (grad) ops.push({ kind: "gradient", ...base, ...r, angle: grad[1] ? +grad[1] : 180, stops: [grad[2], grad[3]] });
       // A note's pin (its ::before).
       if (el.classList.contains("story-note")) {
         const p = getComputedStyle(el, "::before");

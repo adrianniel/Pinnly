@@ -2916,9 +2916,45 @@ fieldset.menu-card legend {
   rotate: -2deg;
 }
 
+/* On a photo the note moves and sizes: its centre at left/top, its size
+   (and so all of it, in em) from --note-size. */
 .story.is-photo .story-note {
-  width: 130px;
-  font-size: 10.5px;
+  position: absolute;
+  z-index: 2;
+  width: 12.4em;
+  padding: 2.1em 1.15em 0.95em;
+  font-size: calc(10.5px * var(--note-size, 1));
+  translate: -50% -50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.story.is-photo .story-note:active {
+  cursor: grabbing;
+}
+
+.story.is-photo .story-note figcaption {
+  margin-top: 0.57em;
+  font-size: 0.71em;
+}
+
+.story.is-photo .story-note::before {
+  top: 0.57em;
+  width: 0.86em;
+  height: 0.86em;
+  margin-left: -0.43em;
+}
+
+/* Just the bottom of the photo darkened, for the link and Pinnly. */
+.story-vignette {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34%;
+  background: linear-gradient(rgb(22 19 15 / 0), rgb(22 19 15 / 0.72));
+  pointer-events: none;
 }
 
 .story-note::before {
@@ -2961,10 +2997,17 @@ fieldset.menu-card legend {
 }
 
 .story.is-photo .story-foot {
-  margin: 0 12px;
-  padding: 8px;
-  border-radius: 10px;
-  background: rgb(251 248 241 / 0.9);
+  z-index: 1;
+  bottom: 16px;
+  gap: 3px;
+  color: var(--color-cream);
+  --logo-gap: #241c16;
+}
+
+.story.is-photo .story-link {
+  order: 2;
+  color: rgb(251 248 241 / 0.78);
+  letter-spacing: 0.04em;
 }
 
 .story-link {
