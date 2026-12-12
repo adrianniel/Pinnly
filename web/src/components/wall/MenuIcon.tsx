@@ -6,7 +6,7 @@
  * presses in... (the motions are in globals.css, under .menu-item:hover).
  */
 
-export type MenuIconName = "edit" | "topics" | "plan" | "friends" | "rewards" | "pinned" | "profile" | "settings";
+export type MenuIconName = "edit" | "topics" | "plan" | "friends" | "rewards" | "pinned" | "profile" | "settings" | "feedback";
 
 const PATHS: Record<MenuIconName, React.ReactNode> = {
   // Moving notes around: a note, with arrows that spread on hover.
@@ -72,6 +72,13 @@ const PATHS: Record<MenuIconName, React.ReactNode> = {
         <circle cx="12" cy="9.8" r="2.9" />
         <path d="M6.9 18c.7-2.5 2.7-4 5.1-4s4.4 1.5 5.1 4" />
       </g>
+    </>
+  ),
+  // A speech bubble with a spark of an idea in it; the spark lights up.
+  feedback: (
+    <>
+      <path d="M4.5 4h15c.8 0 1.5.7 1.5 1.5v9.5c0 .8-.7 1.5-1.5 1.5H10l-4.5 3.8v-3.8h-1c-.8 0-1.5-.7-1.5-1.5V5.5C3 4.7 3.7 4 4.5 4Z" />
+      <path className="mi-move" d="M12 7.2v1.6M12 12.6v.1M9.2 8.4l1 1M14.8 8.4l-1 1" />
     </>
   ),
   // A gear, that turns.

@@ -11,6 +11,7 @@ import { LockIcon } from "./LockIcon";
 import { MenuIcon, type MenuIconName } from "./MenuIcon";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
 import { REWARDS, RewardsPanel } from "./Rewards";
+import { FeedbackPanel } from "./Feedback";
 import { FRIENDS, PINNED_BY_ME } from "./sample";
 import { TRAVEL } from "./travel";
 import { signOut } from "../newWall";
@@ -40,7 +41,7 @@ export type MenuProps = {
   onClose: () => void;
 };
 
-type View = "home" | "profile" | "topics" | "pinned" | "friends" | "rewards" | "plan" | "settings";
+type View = "home" | "profile" | "topics" | "pinned" | "friends" | "rewards" | "plan" | "settings" | "feedback";
 
 export function Menu(props: MenuProps) {
   const { me, photo, account, onEdit, onTopic, onClose, noteCount, requests = 0 } = props;
@@ -82,6 +83,7 @@ export function Menu(props: MenuProps) {
     rewards: "Rewards",
     plan: "Plan & add-ons",
     settings: "Settings",
+    feedback: "Feedback & suggestions",
   };
 
   return (
@@ -143,6 +145,7 @@ export function Menu(props: MenuProps) {
             <Group label="Account">
               <Item icon="profile" title="Profile" sub="Photo, bio, who can see your wall" onClick={() => setView("profile")} />
               <Item icon="settings" title="Settings" sub="Username, password, close or delete" onClick={() => setView("settings")} />
+              <Item icon="feedback" title="Feedback & suggestions" sub="Ideas or problems, straight to the Pinnly team" onClick={() => setView("feedback")} />
             </Group>
 
             <LogOut username={me.username} />
@@ -180,6 +183,7 @@ export function Menu(props: MenuProps) {
             )}
             {view === "plan" && <PlanPanel {...props} />}
             {view === "settings" && <SettingsPanel {...props} />}
+            {view === "feedback" && <FeedbackPanel username={me.username} />}
           </div>
         )}
       </aside>
