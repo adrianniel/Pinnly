@@ -15,10 +15,10 @@ import { PakoWings } from "./PakoWings";
  *
  * The wall drags around like the landing page's (and the portfolio pinboard),
  * and the dots go on for ever; but a free wall is 1,200 × 1,200 px inside a
- * border, and the view stops just past it. Push on past an edge and the wall
- * stretches like elastic; a note peeks out on the far side of that border,
- * inviting you to extend the wall that way, and when you let go the view
- * settles on it. After a while it goes, and the view springs back to the border.
+ * border, and the view stops just past it, stretching like elastic if you
+ * push on. Reach an edge and a note peeks out on the far side of that border,
+ * inviting you to extend the wall that way; swipe on to read it all. The view
+ * is always yours: nothing moves it but you. Head back in and the note goes.
  *
  * Accounts aren't open yet, so the wall comes from this tab (see newWall).
  */
@@ -37,10 +37,6 @@ const WALL = 1200;
 const REACH = 80;
 /** The most the wall stretches past that, like elastic, before it springs back. */
 const STRETCH = 160;
-/** How far you have to stretch past an edge for its invite to slide in. */
-const NUDGE = 24;
-/** How long an invite stays once you stop pushing. */
-const PEEK_MS = 6000;
 /** The invite sits this far outside the border. */
 const GAP = 40;
 /** How much further the view goes on a side while its invite shows: the gap, the note, a margin. */
@@ -70,11 +66,10 @@ export function MyWall() {
   /** The side whose invite to extend is showing: the one you last pushed past. */
   const [peek, setPeek] = useState<{ side: Side; at: number } | null>(null);
   const peekRef = useRef<Side | null>(null);
-  /** The side the view reaches out to, while its invite shows (once you let go). */
+  /** The side you may swipe on past, to read its invite. */
   const reachRef = useRef<Side | null>(null);
   /** Where along its side the showing invite sits, in wall px. */
   const atRef = useRef(0);
-  const peekEnd = useRef(0);
   const birdRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -124,12 +119,12 @@ export function MyWall() {
   };
 
   /** How far the camera may go each way: the wall and its invites, no further. */
-  const bounds = () => {
+  const bounds = (withReach = true) => {
     const frame = frameRef.current;
     const w = (frame?.clientWidth ?? 0) / 2;
     const h = (frame?.clientHeight ?? 0) / 2;
     const edge = WALL / 2 + REACH;
-    const r = reachRef.current;
+    const r = withReach ? reachRef.current : null;
     const span = (half: number, lo: number, hi: number): [number, number] => {
       const a = -lo + half;
       const b = hi - half;
@@ -163,6 +158,7 @@ export function MyWall() {
   /** Point the camera at a spot on the wall: the canvas and its dots move together. */
   const aim = (to: Point, free = false) => {
     const c = free ? to : clampCam(to);
+    const was = camRef.current;
     camRef.current = c;
     const frame = frameRef.current;
     const canvas = canvasRef.current;
@@ -171,40 +167,58 @@ export function MyWall() {
     const h = frame.clientHeight / 2;
     canvas.style.transform = `translate(${w - c.x}px, ${h - c.y}px)`;
     frame.style.backgroundPosition = `${w - c.x}px ${h - c.y}px`;
-    // Pushed past an edge: that side's invite slides in.
-    if (free) {
-      const k = clampCam(c);
-      const dx = c.x - k.x;
-      const dy = c.y - k.y;
-      const side: Side | null =
-        Math.abs(dx) >= Math.abs(dy)
-          ? dx < -NUDGE ? "left" : dx > NUDGE ? "right" : null
-          : dy < -NUDGE ? "top" : dy > NUDGE ? "bottom" : null;
-      if (side) showPeek(side);
+    if (free) watchEdges(c, was);
+  };
+
+  /**
+   * Moving out to an edge as far as the view goes shows that side's invite,
+   * and lets you swipe on past to read it. Heading back in, once that border
+   * is off screen, it goes. Only ever follows where you take the view.
+   */
+  const watchEdges = (c: Point, was: Point) => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const b = bounds(false);
+    const dx = c.x - was.x;
+    const dy = c.y - was.y;
+    const side: Side | null =
+      dx < 0 && c.x <= b.x[0] + 1
+        ? "left"
+        : dx > 0 && c.x >= b.x[1] - 1
+          ? "right"
+          : dy < 0 && c.y <= b.y[0] + 1
+            ? "top"
+            : dy > 0 && c.y >= b.y[1] - 1
+              ? "bottom"
+              : null;
+    if (side) return showPeek(side);
+    const s = reachRef.current;
+    if (!s) return;
+    const w = frame.clientWidth / 2;
+    const h = frame.clientHeight / 2;
+    const e = WALL / 2;
+    const gone = s === "left" ? c.x - w > -e : s === "right" ? c.x + w < e : s === "top" ? c.y - h > -e : c.y + h < e;
+    if (gone) {
+      reachRef.current = null;
+      hidePeek();
     }
   };
 
-  /** The invite goes, and the view springs back inside the border. */
+  /** The invite goes; the view stays where it is. */
   const hidePeek = () => {
-    clearTimeout(peekEnd.current);
     peekRef.current = null;
-    reachRef.current = null;
     setPeek(null);
-    if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 500);
   };
 
-  /** An invite peeks out past the side you pushed, level with where you are on that side. */
+  /** An invite peeks out past the edge you reached, level with where you are on that side. */
   const showPeek = (side: Side) => {
-    if (peekRef.current !== side) {
-      peekRef.current = side;
-      if (reachRef.current && reachRef.current !== side) reachRef.current = null;
-      const along = side === "left" || side === "right" ? camRef.current.y : camRef.current.x;
-      const room = WALL / 2 - 170;
-      atRef.current = Math.max(-room, Math.min(room, along));
-      setPeek({ side, at: atRef.current });
-    }
-    clearTimeout(peekEnd.current);
-    peekEnd.current = window.setTimeout(hidePeek, PEEK_MS);
+    if (peekRef.current === side) return;
+    peekRef.current = side;
+    reachRef.current = side;
+    const along = side === "left" || side === "right" ? camRef.current.y : camRef.current.x;
+    const room = WALL / 2 - 170;
+    atRef.current = Math.max(-room, Math.min(room, along));
+    setPeek({ side, at: atRef.current });
   };
 
   /** Ease the camera to a spot, then carry on. */
@@ -261,25 +275,8 @@ export function MyWall() {
     if (!wall || !frame) return;
     let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
     let coast = 0;
-    /** Past the edge, spring back to it. */
+    /** Stretched past the edge: spring back to it, and no further. */
     const settle = () => {
-      const side = peekRef.current;
-      // An invite just peeked out: the view reaches out past the border to show it all.
-      if (side && reachRef.current !== side) {
-        reachRef.current = side;
-        // Centre on the invite, as near as the view goes (a small screen centres it, a wide one stops at the reach).
-        const out = WALL / 2 + GAP;
-        const at = atRef.current;
-        const to =
-          side === "left"
-            ? { x: -(out + 145), y: at }
-            : side === "right"
-              ? { x: out + 145, y: at }
-              : side === "top"
-                ? { x: at, y: -(out + 165) }
-                : { x: at, y: out + 165 };
-        return glide(to, undefined, 480);
-      }
       if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
     };
     const down = (e: PointerEvent) => {
@@ -422,13 +419,7 @@ export function MyWall() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  useEffect(
-    () => () => {
-      clearTimers();
-      clearTimeout(peekEnd.current);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimers(), []);
 
   const tour = () => {
     if (!wall) return;
@@ -453,8 +444,6 @@ export function MyWall() {
   };
 
   const extend = (side: Side) => {
-    // Stays while Pako has his say.
-    clearTimeout(peekEnd.current);
     setSoon(side);
     flyTo(document.querySelector(`.mywall-invite.is-${side}`), "Payments open soon! Your wall has plenty of room for now.");
   };
@@ -524,8 +513,6 @@ export function MyWall() {
               aria-labelledby={`invite-${side}`}
               aria-hidden={peek?.side !== side}
               inert={peek?.side !== side}
-              onPointerEnter={() => clearTimeout(peekEnd.current)}
-              onPointerLeave={() => soon !== side && peek?.side === side && showPeek(side)}
             >
               <p className="join-label">Need more room?</p>
               <h2 id={`invite-${side}`} className="mt-1 font-display text-xl font-bold tracking-tight">
