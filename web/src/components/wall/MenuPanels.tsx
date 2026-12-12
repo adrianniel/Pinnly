@@ -1,0 +1,413 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import type { MenuProps } from "./Menu";
+import { Avatar } from "./Avatar";
+import { agoText, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+
+/* The menu's pages. Nothing saves to a server yet: they show how it will work. */
+
+type PanelProps = Omit<MenuProps, "onClose">;
+
+export function ProfilePanel({ me, photo, account, setAccount, onPlans }: PanelProps & { onPlans: () => void }) {
+  const [name, setName] = useState(me.name);
+  const [bio, setBio] = useState(account.bio);
+  const [pic, setPic] = useState<string | null>(photo ?? null);
+  const [saved, setSaved] = useState(false);
+  const plus = account.plan === "plus";
+  return (
+    <form
+      className="menu-body"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setAccount({ bio });
+        setSaved(true);
+      }}
+      onChange={() => setSaved(false)}
+    >
+      <div className="flex items-center gap-4">
+        <Avatar person={{ name, username: me.username, tint: "#e9e0cc" }} photo={pic} size={76} />
+        <div>
+          <label className="join-link cursor-pointer">
+            Change photo
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setPic(URL.createObjectURL(f));
+              }}
+            />
+          </label>
+          <p className="mt-1 text-xs text-ink-soft">You&apos;ll crop it like when you signed up.</p>
+        </div>
+      </div>
+
+      <label className="join-field">
+        <span className="join-label">Name</span>
+        <span className="join-input">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+        </span>
+      </label>
+
+      <label className="join-field">
+        <span className="join-label">Bio</span>
+        <textarea className="menu-textarea" value={bio} maxLength={160} rows={3} placeholder="A line about you, under your photo." onChange={(e) => setBio(e.target.value)} />
+        <span className="join-hint self-end">{bio.length}/160</span>
+      </label>
+
+      <div className="menu-card">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="join-label">Your plan</p>
+            <p className="mt-1 font-display text-lg font-bold">{plus ? "Wall+" : "Free"}</p>
+          </div>
+          <em className={`plan-chip is-${account.plan}`}>{plus ? "Wall+" : "Free"}</em>
+        </div>
+        <button type="button" className="join-link mt-2" onClick={onPlans}>
+          {plus ? "See your extensions" : "See what Wall+ adds"}
+        </button>
+      </div>
+
+      <fieldset className="menu-card">
+        <legend className="join-label">Who can see your wall</legend>
+        <label className="menu-choice">
+          <input type="radio" name="who" checked={!account.private} onChange={() => setAccount({ private: false })} />
+          <span>
+            <b>Everyone</b>
+            <small>Anyone with your link can look and pin a note.</small>
+          </span>
+        </label>
+        <label className="menu-choice">
+          <input type="radio" name="who" checked={account.private} onChange={() => setAccount({ private: true })} />
+          <span>
+            <b>Friends only</b>
+            <small>Only your friends can see your wall, and only they can pin.</small>
+          </span>
+        </label>
+      </fieldset>
+
+      <button type="submit" className="join-submit self-start">
+        {saved ? "Saved!" : "Save profile"}
+      </button>
+    </form>
+  );
+}
+
+export function PinnedPanel() {
+  return (
+    <div className="menu-body">
+      <p className="text-sm text-ink-soft">Notes you pinned on other walls. Only you see this list, anonymous ones too.</p>
+      <ul className="flex flex-col gap-3">
+        {PINNED_BY_ME.map((n) => (
+          <li key={n.id} className={`mini-note wall-note-${n.color}`}>
+            <p className="mini-note-msg">{n.message}</p>
+            <p className="mini-note-meta">
+              On <b>@{n.wall}</b>&apos;s wall · {agoText(n.ago)}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {n.anonymous && <span className="tag">Sent anonymously</span>}
+              {n.waiting && <span className="tag is-ember">Waiting past their border</span>}
+              <Link href={`/w/${n.wall}?note=${n.id}`} className="mini-note-view">
+                View →
+              </Link>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function FriendsPanel({ onFind }: { onFind: () => void }) {
+  const [tab, setTab] = useState<"friends" | "requests" | "sent">("friends");
+  const [friends, setFriends] = useState<Person[]>(FRIENDS);
+  const [incoming, setIncoming] = useState<Person[]>(REQUESTS_IN);
+  const [sent, setSent] = useState<Person[]>(REQUESTS_OUT);
+  const [sure, setSure] = useState<string | null>(null);
+  const drop = (list: Person[], p: Person) => list.filter((x) => x.username !== p.username);
+  return (
+    <div className="menu-body">
+      <div className="join-tabs is-three" role="tablist">
+        {(
+          [
+            ["friends", `Friends · ${friends.length}`],
+            ["requests", `Requests · ${incoming.length}`],
+            ["sent", `Sent · ${sent.length}`],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className="join-tab" onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <ul className="people">
+        {tab === "friends" &&
+          friends.map((p) => (
+            <Row key={p.username} p={p}>
+              {sure === p.username ? (
+                <>
+                  <button type="button" className="pill is-danger" onClick={() => setFriends(drop(friends, p))}>
+                    Unfriend
+                  </button>
+                  <button type="button" className="join-link" onClick={() => setSure(null)}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href={`/w/${p.username}`} className="pill">
+                    Visit wall
+                  </Link>
+                  <button type="button" className="pill is-quiet" aria-label={`More for @${p.username}`} onClick={() => setSure(p.username)}>
+                    ⋯
+                  </button>
+                </>
+              )}
+            </Row>
+          ))}
+        {tab === "requests" &&
+          incoming.map((p) => (
+            <Row key={p.username} p={p} sub="wants to be friends">
+              <button
+                type="button"
+                className="pill is-ember"
+                onClick={() => {
+                  setIncoming(drop(incoming, p));
+                  setFriends([p, ...friends]);
+                }}
+              >
+                Accept
+              </button>
+              <button type="button" className="pill is-quiet" onClick={() => setIncoming(drop(incoming, p))}>
+                Decline
+              </button>
+            </Row>
+          ))}
+        {tab === "sent" &&
+          sent.map((p) => (
+            <Row key={p.username} p={p} sub="request sent">
+              <button type="button" className="pill is-quiet" onClick={() => setSent(drop(sent, p))}>
+                Cancel
+              </button>
+            </Row>
+          ))}
+      </ul>
+      {((tab === "friends" && !friends.length) || (tab === "requests" && !incoming.length) || (tab === "sent" && !sent.length)) && (
+        <p className="text-sm text-ink-soft">Nothing here right now.</p>
+      )}
+
+      <button type="button" className="join-link self-start" onClick={onFind}>
+        Find friends by username
+      </button>
+    </div>
+  );
+}
+
+function Row({ p, sub, children }: { p: Person; sub?: string; children: React.ReactNode }) {
+  return (
+    <li className="person">
+      <Avatar person={p} size={40} />
+      <span className="person-text">
+        <b>{p.name}</b>
+        <small>
+          @{p.username}
+          {sub ? ` · ${sub}` : ""}
+        </small>
+      </span>
+      <span className="person-actions">{children}</span>
+    </li>
+  );
+}
+
+export function PlanPanel({ account, setAccount, noteCount, onUpgrade }: PanelProps) {
+  const plus = account.plan === "plus";
+  return (
+    <div className="menu-body">
+      <div className="menu-card">
+        <div className="flex items-center justify-between">
+          <p className="font-display text-xl font-bold">{plus ? "Wall+" : "Free"}</p>
+          <em className={`plan-chip is-${account.plan}`}>{plus ? "1 extension" : "₱0"}</em>
+        </div>
+        <Meter label="Notes" used={noteCount} of={plus ? FREE_NOTES * 2 : FREE_NOTES} />
+        {plus ? <p className="mt-2 text-sm text-ink-soft">Deletes: no limit</p> : <Meter label="Deletes" used={account.deletesUsed} of={FREE_DELETES} />}
+        <p className="mt-2 text-sm text-ink-soft">Wall: {plus ? "2 squares, 2,400 × 1,200 px" : "1,200 × 1,200 px"}</p>
+      </div>
+
+      <div className="menu-card is-plus">
+        <p className="join-label">Wall+ · ₱59 one-time, per extension</p>
+        <p className="mt-1 font-display text-lg font-bold">Extend your wall</p>
+        <ul className="sheet-list">
+          <li>Another 1,200 × 1,200 px, on the side you pick</li>
+          <li>Delete as many notes as you like</li>
+          <li>React to notes, and see anonymous hints</li>
+          <li>Topics, and stories on your own photo</li>
+        </ul>
+        <button type="button" className="join-submit mt-3" onClick={onUpgrade}>
+          {plus ? "Add another extension" : "Extend my wall"}
+        </button>
+      </div>
+
+      <div className="menu-card">
+        <p className="join-label">Reveal · ₱99 per note</p>
+        <p className="mt-1 text-sm">Find out who pinned a note, anonymous ones too. Open a note on your wall and tap “Who pinned this?”.</p>
+      </div>
+
+      <div>
+        <p className="join-label">Purchases</p>
+        <p className="mt-1 text-sm text-ink-soft">None yet.</p>
+      </div>
+
+      <label className="menu-toggle is-design">
+        <input type="checkbox" checked={plus} onChange={(e) => setAccount({ plan: e.target.checked ? "plus" : "free" })} />
+        <span>
+          <b>Preview as Wall+</b>
+          <small>For the design only: see the wall as a Wall+ owner would.</small>
+        </span>
+      </label>
+    </div>
+  );
+}
+
+function Meter({ label, used, of }: { label: string; used: number; of: number }) {
+  return (
+    <div className="meter">
+      <p className="flex justify-between text-sm">
+        <span>{label}</span>
+        <span className="text-ink-soft">
+          {used} of {of}
+        </span>
+      </p>
+      <span className="meter-bar" aria-hidden>
+        <span style={{ width: `${Math.min(100, (used / of) * 100)}%` }} />
+      </span>
+    </div>
+  );
+}
+
+export function SettingsPanel({ me, account, setAccount }: PanelProps) {
+  const [username, setUsername] = useState(me.username);
+  const [userSaved, setUserSaved] = useState(false);
+  const [pw, setPw] = useState<"idle" | "code" | "done">("idle");
+  const [code, setCode] = useState("");
+  const [next, setNext] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [gone, setGone] = useState(false);
+
+  const clean = username.trim().replace(/^@/, "").toLowerCase();
+  const taken = clean !== me.username && PEOPLE.some((p) => p.username === clean);
+  const bad = !/^[a-z0-9._]{3,20}$/.test(clean);
+
+  return (
+    <div className="menu-body">
+      <form
+        className="menu-card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!taken && !bad) setUserSaved(true);
+        }}
+      >
+        <p className="join-label">Username</p>
+        <span className="join-input mt-1">
+          <span>@</span>
+          <input
+            value={username}
+            maxLength={20}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              setUserSaved(false);
+            }}
+          />
+        </span>
+        <p className={`join-hint mt-1 ${taken || bad ? "is-bad" : ""}`}>
+          {taken ? "Someone has that one." : bad ? "3 to 20 letters, numbers, dots or underscores." : `Your link becomes pinnly.app/w/${clean}`}
+        </p>
+        <button type="submit" className="pill mt-2" disabled={taken || bad || clean === me.username}>
+          {userSaved ? "Saved!" : "Change username"}
+        </button>
+      </form>
+
+      <div className="menu-card">
+        <p className="join-label">Password</p>
+        {pw === "idle" && (
+          <>
+            <p className="mt-1 text-sm text-ink-soft">To change it, we&apos;ll email a 6-digit code to the address you signed up with.</p>
+            <button type="button" className="pill mt-2" onClick={() => setPw("code")}>
+              Send me a code
+            </button>
+          </>
+        )}
+        {pw === "code" && (
+          <form
+            className="mt-1 flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.length === 6 && next.length >= 8) setPw("done");
+            }}
+          >
+            <p className="text-sm text-ink-soft">Code sent. Check your email.</p>
+            <span className="join-input">
+              <input className="join-code" inputMode="numeric" maxLength={6} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
+            </span>
+            <span className="join-input">
+              <input type="password" placeholder="New password, 8 or more" value={next} onChange={(e) => setNext(e.target.value)} aria-label="New password" autoComplete="new-password" />
+            </span>
+            <button type="submit" className="pill self-start" disabled={code.length !== 6 || next.length < 8}>
+              Change password
+            </button>
+          </form>
+        )}
+        {pw === "done" && <p className="join-note mt-2">Password changed.</p>}
+      </div>
+
+      <label className="menu-toggle">
+        <input type="checkbox" checked={account.closed} onChange={(e) => setAccount({ closed: e.target.checked })} />
+        <span>
+          <b>Close my wall</b>
+          <small>People can still see it, but no one can pin new notes. Open it again any time.</small>
+        </span>
+      </label>
+
+      <div className="menu-card is-danger">
+        <p className="join-label">Delete account</p>
+        {gone ? (
+          <p className="join-note mt-2">This is where your account would be deleted. (Design only.)</p>
+        ) : !deleting ? (
+          <>
+            <p className="mt-1 text-sm text-ink-soft">Your wall, its notes and the notes you pinned elsewhere go for good.</p>
+            <button type="button" className="pill is-danger mt-2" onClick={() => setDeleting(true)}>
+              Delete my account
+            </button>
+          </>
+        ) : (
+          <form
+            className="mt-1 flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (confirm === me.username) setGone(true);
+            }}
+          >
+            <p className="text-sm">
+              Type <b>{me.username}</b> to confirm. This can&apos;t be undone.
+            </p>
+            <span className="join-input">
+              <input value={confirm} onChange={(e) => setConfirm(e.target.value.trim())} aria-label="Your username" />
+            </span>
+            <div className="flex items-center gap-3">
+              <button type="submit" className="pill is-danger" disabled={confirm !== me.username}>
+                Delete forever
+              </button>
+              <button type="button" className="join-link" onClick={() => setDeleting(false)}>
+                Keep my account
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

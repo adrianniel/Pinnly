@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { Logo } from "./Logo";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { loadPhoto, NEW_WALL, type NewWall } from "./newWall";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
+import { useAccount } from "./wall/account";
+import { NoteCard } from "./wall/NoteCard";
+import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
+import { MY_NOTES, MY_WAITING, REQUESTS_IN, type WallNote } from "./wall/sample";
+import { TopBar } from "./wall/TopBar";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -20,7 +24,13 @@ import { PakoWings } from "./PakoWings";
  * inviting you to extend the wall that way; swipe on to read it all. The view
  * is always yours: nothing moves it but you. Head back in and the note goes.
  *
- * Accounts aren't open yet, so the wall comes from this tab (see newWall).
+ * Friends' notes pin up around the photo; hover one (or tap it) to react,
+ * share it, or find out who pinned it. Notes pinned past the border wait
+ * there, folded, until you extend that way. The menu (top right) has your
+ * profile, edit mode, friends, plan and settings.
+ *
+ * Accounts aren't open yet, so the wall comes from this tab (see newWall),
+ * and the notes are samples (see wall/sample).
  */
 
 type Phase = "preparing" | "reveal" | "ask" | "tour" | "done";
@@ -45,13 +55,10 @@ const INVITE_REACH = { x: GAP + 290 + 50, y: GAP + 330 + 50 };
 type Side = "top" | "right" | "bottom" | "left";
 const SIDES: Side[] = ["top", "right", "bottom", "left"];
 
-/** Empty places around the photo where friends' notes will go, in wall px. */
-const SLOTS: { x: number; y: number; tilt: number; wide?: boolean }[] = [
-  { x: -340, y: -330, tilt: -3 },
-  { x: 340, y: -300, tilt: 2.5, wide: true },
-  { x: -330, y: 330, tilt: 2, wide: true },
-  { x: 340, y: 350, tilt: -2 },
-];
+/** Notes pinned past each side, waiting for you to extend that way. */
+const WAITING: Partial<Record<Side, number>> = MY_WAITING.reduce<Partial<Record<Side, number>>>((m, w) => ({ ...m, [w.side]: (m[w.side] ?? 0) + 1 }), {});
+
+type Sheet = { kind: "share" | "reveal" | "delete"; note: WallNote } | { kind: "upgrade" } | null;
 
 type Point = { x: number; y: number };
 
@@ -61,8 +68,12 @@ export function MyWall() {
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
-  /** Which invite was tapped, to say payments aren't open yet. */
-  const [soon, setSoon] = useState<Side | null>(null);
+  const [account, setAccount] = useAccount();
+  const [notes, setNotes] = useState<WallNote[]>(MY_NOTES);
+  const [editing, setEditing] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  /** A note that couldn't go where it was dropped: it shakes on its way back. */
+  const [bumped, setBumped] = useState<string | null>(null);
   /** The side whose invite to extend is showing: the one you last pushed past. */
   const [peek, setPeek] = useState<{ side: Side; at: number } | null>(null);
   const peekRef = useRef<Side | null>(null);
@@ -92,6 +103,14 @@ export function MyWall() {
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
     setWall(parsed);
+  }, []);
+
+  // "Edit my wall" from another page lands here with ?edit=1.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("edit")) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address exists only after mount
+    setEditing(true);
+    window.history.replaceState(null, "", "/wall");
   }, []);
 
   // The photo, at full quality, from IndexedDB.
@@ -280,7 +299,7 @@ export function MyWall() {
       if (outside(camRef.current)) glide(clampCam(camRef.current), undefined, 420);
     };
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, .mywall-invite")) return;
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, textarea, .mywall-invite, .pnote.is-editing")) return;
       cancelAnimationFrame(glideRef.current);
       cancelAnimationFrame(coast);
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...camRef.current }, moved: false, v: { x: 0, y: 0 }, t: e.timeStamp };
@@ -302,6 +321,12 @@ export function MyWall() {
       if (!d || d.id !== e.pointerId) return;
       drag = null;
       frame.classList.remove("is-dragging");
+      // A tap, not a drag: a tapped note opens its actions (phones have no hover).
+      if (!d.moved) {
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tap]");
+        if (hit) hit.focus();
+        else (document.activeElement as HTMLElement | null)?.blur?.();
+      }
       // Stretched past the edge: spring back. Otherwise coast on, slowing
       // down, and if that runs past the edge, it bounces back off it.
       if (outside(camRef.current) || e.timeStamp - d.t >= 80) return settle();
@@ -432,7 +457,8 @@ export function MyWall() {
       [".mywall-photo", `This is you, ${wall.name.split(" ")[0] || "friend"}, right in the middle of your wall.`],
       [".mywall-handle", `And this is your wall's address: @${wall.username}.`],
       [".mywall-share", "Share your link. Friends use it to pin notes for you."],
-      [".mywall-slot", "Their notes pin up around you. Move them wherever you like."],
+      [".pnote", "Their notes pin up around you. Hover one to react or share it."],
+      [".topbar-burger", "Your profile, friends and settings live in here."],
       [".mywall-photo", "That's the tour! I'll be around."],
     ];
     const run = (i: number) => {
@@ -443,9 +469,53 @@ export function MyWall() {
     later(() => run(0), 120);
   };
 
-  const extend = (side: Side) => {
-    setSoon(side);
-    flyTo(document.querySelector(`.mywall-invite.is-${side}`), "Payments open soon! Your wall has plenty of room for now.");
+  const extend = () => setSheet({ kind: "upgrade" });
+
+  /**
+   * Edit mode: drag a note to move it. It stays inside your wall, off the
+   * photo, and never on top of another note: dropped somewhere it can't go,
+   * it shakes and goes back.
+   */
+  const grab = (note: WallNote, e: ReactPointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("is-held");
+    const start = { x: note.x, y: note.y };
+    const from = { x: e.clientX, y: e.clientY };
+    let at = start;
+    const move = (ev: PointerEvent) => {
+      at = { x: start.x + ev.clientX - from.x, y: start.y + ev.clientY - from.y };
+      el.style.left = `${at.x}px`;
+      el.style.top = `${at.y}px`;
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.classList.remove("is-held");
+      const r = el.getBoundingClientRect();
+      const hits = (o: Element) => {
+        const k = o.getBoundingClientRect();
+        return r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top;
+      };
+      const others = [...document.querySelectorAll(".pnote, .mywall-photo, .mywall-center > h1, .mywall-bio, .mywall-share")].filter((o) => o !== el);
+      const half = { w: r.width / 2, h: r.height / 2 };
+      const inside = Math.abs(at.x) + half.w <= WALL / 2 - 8 && Math.abs(at.y) + half.h <= WALL / 2 - 8;
+      const ok = inside && !others.some(hits);
+      const to = ok ? at : start;
+      el.style.left = `${to.x}px`;
+      el.style.top = `${to.y}px`;
+      if (ok) setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, ...to } : n)));
+      else {
+        setBumped(note.id);
+        later(() => setBumped(null), 500);
+      }
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   };
 
   const skip = () => {
@@ -458,7 +528,7 @@ export function MyWall() {
 
   const share = async () => {
     if (!wall) return;
-    const link = `${window.location.origin}/@${wall.username}`;
+    const link = `${window.location.origin}/w/${wall.username}`;
     try {
       if (navigator.share) await navigator.share({ title: "Pin a note on my wall", url: link });
       else {
@@ -488,21 +558,64 @@ export function MyWall() {
   }
 
   const shown = phase !== "preparing";
+  const plus = account.plan === "plus";
+  const closeSheet = () => setSheet(null);
 
   return (
-    <div className={`mywall ${shown ? "is-shown" : ""} ${phase === "ask" ? "is-asking" : ""}`}>
-      <nav className="mywall-nav">
-        <Link href="/" aria-label="Pinnly home">
-          <Logo className="text-3xl sm:text-4xl" />
-        </Link>
-      </nav>
+    <div className={`mywall ${shown ? "is-shown" : ""} ${phase === "ask" ? "is-asking" : ""} ${editing ? "is-editing" : ""}`}>
+      <TopBar
+        me={wall}
+        hidden={!shown}
+        photo={photo}
+        account={account}
+        setAccount={setAccount}
+        noteCount={notes.length}
+        requests={REQUESTS_IN.length}
+        onEdit={() => setEditing(true)}
+        onUpgrade={() => setSheet({ kind: "upgrade" })}
+      />
+
+      {editing && (
+        <div className="editbar" role="status">
+          <p>
+            <b>Editing your wall.</b> Drag a note to move it; notes can&apos;t overlap.{" "}
+            <span className="text-ink-soft">{plus ? "Deletes: no limit." : `Deletes left: ${5 - account.deletesUsed} of 5.`}</span>
+          </p>
+          <button type="button" className="join-submit" onClick={() => setEditing(false)}>
+            Done
+          </button>
+        </div>
+      )}
+      {!editing && shown && account.closed && (
+        <div className="editbar is-quiet" role="status">
+          <p>
+            <b>Your wall is closed.</b> People can still look, but no one can pin.
+          </p>
+          <button type="button" className="join-link" onClick={() => setAccount({ closed: false })}>
+            Open it
+          </button>
+        </div>
+      )}
 
       <div ref={frameRef} className="mywall-frame">
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
           {/* The free wall's edge. Past it, dimmed, is the rest of the board. */}
           <div className="mywall-edge" aria-hidden>
-            <span className="mywall-edge-tag">Free wall · 1,200 × 1,200 px</span>
+            <span className="mywall-edge-tag">
+              {plus ? "Wall+" : "Free wall"} · 1,200 × 1,200 px{account.private ? " · Friends only" : ""}
+            </span>
           </div>
+
+          {/* Notes pinned past the border: folded, unread, until you extend that way. */}
+          {MY_WAITING.map((w) => (
+            <span
+              key={w.id}
+              className={`mywall-waiting is-${w.side}`}
+              style={{ "--at": `${w.at}px` } as CSSProperties}
+              title="A note is waiting past your border"
+              aria-hidden
+            />
+          ))}
 
           {/* The invites to extend the wall, on the far side of the border: one peeks out past the side you push. */}
           {SIDES.map((side) => (
@@ -518,6 +631,12 @@ export function MyWall() {
               <h2 id={`invite-${side}`} className="mt-1 font-display text-xl font-bold tracking-tight">
                 Extend your wall
               </h2>
+              {WAITING[side] ? (
+                <p className="mywall-invite-waiting">
+                  {WAITING[side] === 1 ? "A note is" : `${WAITING[side]} notes are`} already pinned past this edge. Extend to read{" "}
+                  {WAITING[side] === 1 ? "it" : "them"}.
+                </p>
+              ) : null}
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
                 Wall+ adds another 1,200 × 1,200 px on this side, room for about 30 more notes.
               </p>
@@ -525,27 +644,30 @@ export function MyWall() {
                 <span className="font-display text-2xl font-bold tracking-tight">₱59</span>
                 <span className="text-sm text-ink-soft">one-time</span>
               </p>
-              <button type="button" className="join-submit mt-3 w-full" onClick={() => extend(side)}>
+              <button type="button" className="join-submit mt-3 w-full" onClick={extend}>
                 Extend this way
               </button>
-              {soon === side && (
-                <p className="join-note mt-3" role="status">
-                  Payments open soon. Pako is still building the extra walls!
-                </p>
-              )}
               <button type="button" className="mywall-invite-close" aria-label="Close" onClick={hidePeek}>
                 ×
               </button>
             </section>
           ))}
 
-          {SLOTS.map((s, i) => (
-            <div
-              key={i}
-              className={`mywall-slot ${s.wide ? "is-wide" : ""} ${s.y > 0 ? "is-low" : ""}`}
-              style={{ left: s.x, top: s.y, "--tilt": `${s.tilt}deg`, "--i": i } as CSSProperties}
-            >
-              A friend&apos;s note will pin here
+          {notes.map((n, i) => (
+            <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""}`} style={{ "--i": i } as CSSProperties}>
+              <NoteCard
+                note={n}
+                viewer="owner"
+                plan={account.plan}
+                owner={wall.username}
+                editing={editing}
+                onGrab={grab}
+                onReact={(note, emoji) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, reaction: emoji ?? undefined } : x)))}
+                onShare={(note) => setSheet({ kind: "share", note })}
+                onReveal={(note) => setSheet({ kind: "reveal", note })}
+                onUpgrade={() => setSheet({ kind: "upgrade" })}
+                onDelete={(note) => setSheet({ kind: "delete", note })}
+              />
             </div>
           ))}
 
@@ -562,6 +684,7 @@ export function MyWall() {
               <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
             </figure>
             <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
+            {account.bio && <p className="mywall-bio">{account.bio}</p>}
             <button type="button" className="mywall-share join-submit" onClick={share}>
               {copied ? "Link copied!" : "Share my wall"}
             </button>
@@ -576,6 +699,25 @@ export function MyWall() {
           <div ref={bubbleRef} className="pako-bubble" aria-hidden />
         </main>
       </div>
+
+      {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} />}
+      {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}
+      {sheet?.kind === "upgrade" && <UpgradeSheet waiting={WAITING} onClose={closeSheet} />}
+      {sheet?.kind === "delete" && (
+        <DeleteSheet
+          note={sheet.note}
+          plan={account.plan}
+          used={account.deletesUsed}
+          onUpgrade={() => setSheet({ kind: "upgrade" })}
+          onClose={closeSheet}
+          onDelete={() => {
+            const id = sheet.note.id;
+            setNotes((list) => list.filter((n) => n.id !== id));
+            if (!plus) setAccount({ deletesUsed: account.deletesUsed + 1 });
+            closeSheet();
+          }}
+        />
+      )}
 
       {phase === "ask" && (
         <div className="mywall-ask join-card" role="dialog" aria-label="Tour">

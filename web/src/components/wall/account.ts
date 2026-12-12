@@ -1,0 +1,71 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { NEW_WALL, type NewWall } from "../newWall";
+import type { Plan } from "./sample";
+
+/*
+ * The signed-in account, kept in this browser until accounts are real: the
+ * wall from sign-up, plus what the menu changes (bio, privacy, closing the
+ * wall, the plan to preview the design with).
+ */
+
+export type Account = {
+  bio: string;
+  plan: Plan;
+  /** Friends only: only friends see the wall and pin on it. */
+  private: boolean;
+  /** Closed: people can still look, but no one can pin. */
+  closed: boolean;
+  deletesUsed: number;
+};
+
+const KEY = "pinnly:account";
+const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0 };
+const EVENT = "pinnly-account";
+
+const read = (): Account => {
+  try {
+    return { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Account>) };
+  } catch {
+    return START;
+  }
+};
+
+/** The account, and a way to change part of it: every page that uses it updates. */
+export function useAccount(): [Account, (change: Partial<Account>) => void] {
+  const [account, setAccount] = useState<Account>(START);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
+    setAccount(read());
+    const sync = () => setAccount(read());
+    window.addEventListener(EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const change = useCallback((part: Partial<Account>) => {
+    localStorage.setItem(KEY, JSON.stringify({ ...read(), ...part }));
+    window.dispatchEvent(new Event(EVENT));
+  }, []);
+  return [account, change];
+}
+
+/** Who's signed in: the wall from sign-up in this tab, or undefined before the page is in the browser. */
+export function useMe(): NewWall | null | undefined {
+  const [me, setMe] = useState<NewWall | null | undefined>(undefined);
+  useEffect(() => {
+    let parsed: NewWall | null = null;
+    try {
+      const raw = sessionStorage.getItem(NEW_WALL);
+      parsed = raw ? (JSON.parse(raw) as NewWall) : null;
+    } catch {
+      parsed = null;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
+    setMe(parsed);
+  }, []);
+  return me;
+}
