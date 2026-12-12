@@ -529,7 +529,7 @@ export function MyWall() {
                 <span className="text-sm text-ink-soft">one-time</span>
               </p>
               <button type="button" className="join-submit mt-3 w-full" onClick={extend}>
-                Extend this way
+                Extend
               </button>
               <button type="button" className="mywall-invite-close" aria-label="Close" onClick={hidePeek}>
                 ×
