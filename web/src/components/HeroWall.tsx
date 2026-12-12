@@ -1000,11 +1000,36 @@ export function HeroWall() {
       clearInterval(moan);
       bird.classList.remove("is-held");
       ruffle();
+      // Let go in mid-air, he can't just stand there: he hovers, wings
+      // going, while he has his say, then flies off to something to perch on.
+      const g = ++gen;
+      const at = { ...pos };
+      const t0 = performance.now();
+      bird.classList.add("is-flying");
+      const bob = (now: number) => {
+        if (g !== gen) return;
+        const w = Math.sin((now - t0) / 260);
+        place({ x: at.x, y: at.y - w * 3 }, w * 4);
+        if (bubble.classList.contains("is-on")) pinBubble();
+        raf = requestAnimationFrame(bob);
+      };
+      raf = requestAnimationFrame(bob);
       say("", pick(RELEASED));
       later(() => {
         hush();
-        later(carryOn, 300);
+        later(perchNear, 300);
       }, 1700);
+    };
+
+    /** Off to the nearest thing to stand on: on home, his rounds; in a section, its nearest card or heading. */
+    const perchNear = () => {
+      const here = hereRef.current;
+      if (here === "home") return carryOn();
+      const spots = [...canvas.querySelectorAll<HTMLElement>(`#${here} [data-spot]`)].map((el) => el.dataset.spot ?? "");
+      const near = spots
+        .map((s) => ({ s, d: Math.hypot(perchOf(s).x - pos.x, perchOf(s).y - pos.y) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (near) visit(near.s);
     };
 
     const onDown = (e: PointerEvent) => {
