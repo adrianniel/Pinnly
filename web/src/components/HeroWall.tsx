@@ -413,6 +413,20 @@ export function HeroWall() {
 
     /** Where Pako stands on a spot: its top edge, a little right of the pin. */
     const perchOf = (spot: string): Point => {
+      // Under the Pinnly logo in the nav (which stays put on screen), low
+      // enough that his bubble clears the logo and he clears the nav blur.
+      if (spot === "logo") {
+        const r = document.querySelector('[aria-label="Pinnly home"]')?.getBoundingClientRect();
+        const f = (frameRef.current ?? canvas).getBoundingClientRect();
+        const z = narrow ? ZOOM_NARROW : ZOOM_WIDE;
+        const cam = camRef.current;
+        if (r) {
+          return {
+            x: cam.x + (r.left + r.width * 0.5 - (f.left + f.width / 2)) / z,
+            y: cam.y + (r.bottom + 64 - (f.top + f.height / 2)) / z + PAKO * 0.775,
+          };
+        }
+      }
       const el = spotEl(spot);
       if (inSection(spot) && el) {
         // From where it is on screen, back to the wall: on its top edge,
@@ -579,10 +593,16 @@ export function HeroWall() {
         ? PHOTO_LINES[Math.floor(Math.random() * PHOTO_LINES.length)]
         : NOTES[Number(spot)].pako;
 
-    /** On the home wall he wanders on to another note; in a section he
-        stays where he is, quiet, out of the way. */
+    /** On the home wall he wanders on to another note. In a section, once
+        he's had his say, he flies under the logo to point the way home, then
+        stays there, quiet, out of the way. */
+    let showedHome = false;
     const roam = () => {
       if (hereRef.current === "home") visit(pickNext());
+      else if (!showedHome) {
+        showedHome = true;
+        visit("logo", `${narrow ? "Tap" : "Click"} this to get back to my wall!`);
+      }
     };
 
     /** Fly in an arc from where he is now to the spot, then have his say. */
@@ -743,6 +763,7 @@ export function HeroWall() {
      */
     const follow = (id: Section) => {
       if (held) return;
+      showedHome = false;
       if (id === "home") {
         if (tourAt >= 0) tour(tourAt);
         else visit("photo", "Home sweet home!");
@@ -758,6 +779,7 @@ export function HeroWall() {
       const spots = [...canvas.querySelectorAll<HTMLElement>(`#${id} [data-spot]`)].map((el) => el.dataset.spot ?? "");
       const step = (i: number) => {
         if (i < spots.length) visit(spots[i], undefined, () => step(i + 1));
+        else roam();
       };
       sweep(id, () => step(0));
     };
