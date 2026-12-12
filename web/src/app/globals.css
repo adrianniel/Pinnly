@@ -3387,3 +3387,215 @@ fieldset.menu-card legend {
     bottom: 16px;
   }
 }
+
+/* On someone else's wall: whose wall this is, under the logo, out from the left. */
+.wall-info {
+  position: fixed;
+  top: 78px;
+  left: 16px;
+  z-index: 18;
+  width: 232px;
+  padding: 22px 16px 14px;
+  background: #fbf8f1;
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 14px 28px -14px rgb(22 19 15 / 0.5);
+  rotate: -1.2deg;
+  /* Backwards only: once in, its own translate takes over, so hiding it slides. */
+  animation: wall-info-in 0.7s cubic-bezier(0.2, 1.25, 0.4, 1) 0.75s backwards;
+  transition:
+    translate 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    rotate 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.6s ease;
+}
+
+/* Its pin, like every note's. */
+.wall-info::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+}
+
+@keyframes wall-info-in {
+  from {
+    translate: calc(-100% - 40px) 0;
+    rotate: -9deg;
+  }
+}
+
+/* Tucked: only its tab peeks out at the screen's edge. */
+.wall-info.is-tucked {
+  translate: calc(-100% - 16px) 0;
+  rotate: 0deg;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0),
+    0 14px 28px -14px rgb(22 19 15 / 0);
+}
+
+/* The Hide word and the tab trade places as it slides. */
+.wall-info-hide,
+.wall-info-tab {
+  transition:
+    opacity 0.35s ease,
+    scale 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s;
+}
+
+.wall-info.is-tucked .wall-info-hide,
+.wall-info:not(.is-tucked) .wall-info-tab {
+  opacity: 0;
+  scale: 0.7;
+  pointer-events: none;
+}
+
+.wall-info.is-tucked .wall-info-tab {
+  transition-delay: 0.2s;
+}
+
+/* Hide: a small word in the corner. */
+.wall-info-hide {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.wall-info-hide:hover {
+  background: rgb(22 19 15 / 0.07);
+}
+
+/* Hidden, all that's left is a tab at the screen's edge: their face and how many are here. */
+.wall-info-tab {
+  position: absolute;
+  top: 6px;
+  right: -52px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 0 999px 999px 0;
+  background: #fbf8f1;
+  box-shadow: 0 6px 14px -6px rgb(22 19 15 / 0.5);
+  cursor: pointer;
+}
+
+.wall-info-live {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid #fbf8f1;
+  border-radius: 999px;
+  background: #2f9e5b;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.wall-info-here {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* A live dot, breathing. */
+.wall-info-here i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2f9e5b;
+  box-shadow: 0 0 0 0 rgb(47 158 91 / 0.5);
+  animation: live-dot 2s infinite;
+}
+
+@keyframes live-dot {
+  70% {
+    box-shadow: 0 0 0 6px rgb(47 158 91 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(47 158 91 / 0);
+  }
+}
+
+.wall-info-kicker {
+  margin-bottom: 8px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wall-info-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgb(22 19 15 / 0.18);
+  font-size: 0.78rem;
+}
+
+.wall-info-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wall-info-list dt {
+  color: var(--color-ink-soft);
+}
+
+.wall-info-list dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+.wall-info-list small {
+  color: var(--color-ink-soft);
+  font-weight: 500;
+}
+
+@media (max-width: 639px) {
+  .wall-info {
+    top: 70px;
+    left: 12px;
+    width: 212px;
+  }
+
+  .wall-info.is-tucked {
+    translate: calc(-100% - 12px) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall-info {
+    animation: none;
+    transition: none;
+  }
+
+  .wall-info-here i {
+    animation: none;
+  }
+}

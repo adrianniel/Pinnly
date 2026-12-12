@@ -58,6 +58,8 @@ export type OwnedWall = Person & {
   closed: boolean;
   friendship: Friendship;
   notes: WallNote[];
+  /** How many days ago the wall was made. */
+  since: number;
 };
 
 export const PEOPLE: Person[] = [
@@ -129,6 +131,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: ["right"],
     private: false,
     closed: false,
+    since: 142,
     friendship: "friends",
     notes: notes("a", [
       { message: "You light up every room you walk into. Never forget that.", from: "mikav", color: "butter", x: -420, y: -60, tilt: -2.5, reaction: "❤️", ago: 2 },
@@ -145,6 +148,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: false,
     closed: false,
+    since: 96,
     friendship: "friends",
     notes: notes("j", [
       { message: "Bro, you're the most patient person I know.", from: "kenuy", color: "paper", x: -400, y: -120, tilt: -2, ago: 3 },
@@ -161,6 +165,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: false,
     closed: false,
+    since: 61,
     friendship: "friends",
     notes: notes("m", [
       { message: "Your playlist got me through finals week.", from: "andeng", color: "butter", x: 420, y: -80, tilt: 2, ago: 2 },
@@ -174,6 +179,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: true,
     closed: false,
+    since: 210,
     friendship: "friends",
     notes: notes("t", [
       { message: "Thank you for taking care of all of us, always.", from: "andeng", color: "paper", x: -380, y: -300, tilt: -2, ago: 1 },
@@ -187,6 +193,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: false,
     closed: true,
+    since: 33,
     friendship: "incoming",
     notes: notes("c", [
       { message: "Congrats, Carlo! So proud of you.", from: "pao_reyes", color: "butter", x: -380, y: 20, tilt: -2, ago: 4 },
@@ -200,6 +207,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: true,
     closed: false,
+    since: 18,
     friendship: "none",
     notes: [],
   },
@@ -210,6 +218,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: false,
     closed: false,
+    since: 75,
     friendship: "incoming",
     notes: [],
   },
@@ -220,6 +229,7 @@ export const WALLS: Record<string, OwnedWall> = {
     extensions: [],
     private: false,
     closed: false,
+    since: 9,
     friendship: "sent",
     notes: notes("k", [{ message: "Thanks for the ride to the airport!", from: "jepoy", color: "paper", x: 380, y: -40, tilt: 2, ago: 2 }]),
   },

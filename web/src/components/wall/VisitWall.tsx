@@ -8,7 +8,7 @@ import { useAccount, useMe, usePhoto } from "./account";
 import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
-import { MY_NOTES, OUTSIDE, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
+import { MY_NOTES, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
@@ -164,9 +164,12 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     glide(c, undefined, 300);
   };
 
+  const info = <WallInfo wall={wall} notes={notes} friendship={friendship} setFriendship={setFriendship} signedIn={signedIn} tucked={placing} />;
+
   if (locked) {
     return (
       <div className="mywall-frame grid place-items-center p-6">
+        {info}
         <div className="join-card max-w-sm text-center">
           <div className="flex justify-center">
             <Avatar person={wall} size={84} />
@@ -188,6 +191,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
   return (
     <>
+      {info}
       <div ref={frameRef} className={`mywall-frame ${placing ? "is-placing" : ""}`}>
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
           <Border wall={wall} />
@@ -336,6 +340,135 @@ function Border({ wall }: { wall: OwnedWall }) {
     </>
   );
 }
+
+/**
+ * On someone else's wall: a small note under the Pinnly name, out from the
+ * left, saying whose wall this is, with Add friend and the wall's details.
+ * Tuck it away to a tab at the edge; on a phone it tucks itself after a bit.
+ */
+function WallInfo({
+  wall,
+  notes,
+  friendship,
+  setFriendship,
+  signedIn,
+  tucked: forced,
+}: {
+  wall: OwnedWall;
+  notes: WallNote[];
+  friendship: Friendship;
+  setFriendship: (s: Friendship) => void;
+  signedIn: boolean;
+  tucked: boolean;
+}) {
+  const [tucked, setTucked] = useState(false);
+  /** People on this wall right now, you included. Sample: drifts a little, as a live count would. */
+  const [here, setHere] = useState(() => 2 + (wall.username.length % 4));
+  // Hidden or shown, as you last left it; on a phone, hidden to start with, to keep the screen clear.
+  useEffect(() => {
+    const kept = localStorage.getItem(INFO_TUCKED);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
+    setTucked(kept ? kept === "1" : window.innerWidth < 640);
+  }, []);
+  useEffect(() => {
+    const t = window.setInterval(() => setHere((n) => Math.max(1, n + (Math.random() < 0.5 ? -1 : 1))), 7000);
+    return () => clearInterval(t);
+  }, []);
+  const tuck = (on: boolean) => {
+    setTucked(on);
+    localStorage.setItem(INFO_TUCKED, on ? "1" : "0");
+  };
+
+  const inside = notes.filter((n) => insideWall(wall.extensions, n.x, n.y)).length;
+  const waiting = notes.length - inside;
+  const mine = notes.filter((n) => n.mine).length;
+  const b = wallBox(wall.extensions);
+  const px = (n: number) => n.toLocaleString("en-US");
+  const first = wall.name.split(" ")[0];
+  const out = tucked || forced;
+
+  return (
+    <aside className={`wall-info ${out ? "is-tucked" : ""}`} aria-label={`About @${wall.username}'s wall`}>
+      {/* Both always there, crossfading as the note slides. */}
+      <button
+        type="button"
+        className="wall-info-tab"
+        aria-label={`Show @${wall.username}'s wall details`}
+        aria-expanded={false}
+        aria-hidden={!out}
+        tabIndex={out ? 0 : -1}
+        onClick={() => tuck(false)}
+      >
+        <Avatar person={wall} size={30} />
+        <span className="wall-info-live" aria-hidden>
+          {here}
+        </span>
+      </button>
+      <button type="button" className="wall-info-hide" aria-expanded aria-hidden={out} tabIndex={out ? -1 : 0} onClick={() => tuck(true)}>
+        Hide ‹
+      </button>
+      <p className="wall-info-kicker">You&apos;re on</p>
+      <div className="flex items-center gap-2.5">
+        <Avatar person={wall} size={38} />
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-base leading-tight font-bold tracking-tight">{first}&apos;s wall</h2>
+          <p className="truncate text-xs text-ink-soft">@{wall.username}</p>
+        </div>
+      </div>
+      {signedIn && friendship !== "friends" && (
+        <div className="mt-3">
+          <FriendButton state={friendship} onChange={setFriendship} />
+        </div>
+      )}
+      <p className="wall-info-here" aria-live="polite">
+        <i aria-hidden />
+        {here === 1 ? "Just you here now" : `${here} people here now, you included`}
+      </p>
+      <dl className="wall-info-list">
+        <div>
+          <dt>Made</dt>
+          <dd>{pinnedOn(wall.since)}</dd>
+        </div>
+        <div>
+          <dt>Notes</dt>
+          <dd>
+            {inside}
+            {waiting > 0 && <small> · {waiting} past the border</small>}
+          </dd>
+        </div>
+        {mine > 0 && (
+          <div>
+            <dt>Yours here</dt>
+            <dd>{mine}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Plan</dt>
+          <dd>{wall.plan === "plus" ? `Wall+ · ${wall.extensions.length} extension${wall.extensions.length === 1 ? "" : "s"}` : "Free"}</dd>
+        </div>
+        <div>
+          <dt>Size</dt>
+          <dd>
+            {px(b.right - b.left)} × {px(b.bottom - b.top)} px
+          </dd>
+        </div>
+        <div>
+          <dt>Who can pin</dt>
+          <dd>{wall.closed ? "No one (closed)" : wall.private ? "Friends only" : "Everyone"}</dd>
+        </div>
+        {friendship === "friends" && (
+          <div>
+            <dt>You two</dt>
+            <dd>Friends</dd>
+          </div>
+        )}
+      </dl>
+    </aside>
+  );
+}
+
+/** Whether the wall details note was last hidden. */
+const INFO_TUCKED = "pinnly:wall-info-hidden";
 
 function FriendButton({ state, onChange }: { state: Friendship; onChange: (s: Friendship) => void }) {
   if (state === "friends")
