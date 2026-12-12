@@ -67,6 +67,11 @@ export function Menu(props: MenuProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => panelRef.current?.focus(), [view]);
+  // While it's open, Pako steps out of the way (see PakoBuddy).
+  useEffect(() => {
+    document.documentElement.classList.add("menu-open");
+    return () => document.documentElement.classList.remove("menu-open");
+  }, []);
 
   const titles: Record<View, string> = {
     home: "Menu",

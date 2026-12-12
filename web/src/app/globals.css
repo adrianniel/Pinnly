@@ -3740,6 +3740,126 @@ fieldset.menu-card legend {
   transition: opacity 0.4s;
 }
 
+/* Pako, perched on top of the zoom controls, on every wall. */
+.pako-buddy {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 50%;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  transition:
+    translate 0.9s cubic-bezier(0.45, 0, 0.25, 1),
+    opacity 0.35s;
+}
+
+/* Flying in from up and to the left, then landing. */
+.pako-buddy.is-arriving {
+  animation: pako-arrive 0.9s cubic-bezier(0.2, 0.7, 0.25, 1) both;
+}
+
+@keyframes pako-arrive {
+  from {
+    translate: -180px -260px;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+/* Off with the wall going. */
+.pako-buddy.is-leaving {
+  translate: -110vw -80px;
+  transition-duration: 0.7s;
+}
+
+/* The menu's open: he flies up out of sight. */
+.menu-open .pako-buddy {
+  translate: 30px -120vh;
+  opacity: 0;
+  transition-duration: 0.5s;
+}
+
+.pako-buddy-bird {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.pako-buddy.is-perched .hero-pako-body {
+  --facing: -1;
+  animation: pako-idle 5s ease-in-out infinite;
+}
+
+/* Now and then, a little hop. */
+@keyframes pako-idle {
+  0%,
+  86%,
+  100% {
+    translate: 0 0;
+  }
+  90% {
+    translate: 0 -5px;
+  }
+  94% {
+    translate: 0 0;
+  }
+}
+
+.pako-buddy-bird:hover .hero-pako-body {
+  --lean: -8deg;
+}
+
+.pako-buddy-says {
+  position: absolute;
+  right: calc(100% + 2px);
+  bottom: 30px;
+  width: max-content;
+  max-width: 200px;
+  padding: 0.4rem 0.65rem;
+  border-radius: 4px;
+  background: var(--color-ink);
+  color: var(--color-cream);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  opacity: 0;
+  translate: 0 4px;
+  pointer-events: none;
+  transition:
+    opacity 0.25s,
+    translate 0.25s;
+}
+
+.pako-buddy-says.is-on {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.pako-buddy-says::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  bottom: 10px;
+  width: 9px;
+  height: 9px;
+  background: var(--color-ink);
+  rotate: 45deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pako-buddy,
+  .pako-buddy.is-arriving,
+  .pako-buddy.is-perched .hero-pako-body {
+    animation: none;
+    transition: opacity 0.2s;
+  }
+}
+
 .zoom-controls.is-hidden {
   opacity: 0;
   pointer-events: none;

@@ -639,7 +639,7 @@ export function MyWall() {
           })
         }
       />
-      <ZoomControls zoom={zoom} hidden={!shown} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
+      <ZoomControls zoom={zoom} hidden={!shown} pako={phase === "done"} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} onUpgrade={() => setSheet({ kind: "upgrade" })} />}
       {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}

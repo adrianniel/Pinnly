@@ -1,13 +1,33 @@
 "use client";
 
+import { PakoBuddy } from "./PakoBuddy";
+
 /*
  * The wall's controls, like the portfolio pinboard's: zoom in and out, back
  * to the middle, or fit the whole wall. Pinching, Ctrl/⌘ + scroll and the
- * + / − / 0 keys do the same.
+ * + / − / 0 keys do the same. Pako perches on top of them.
  */
-export function ZoomControls({ zoom, onIn, onOut, onHome, onFit, hidden }: { zoom: number; onIn: () => void; onOut: () => void; onHome: () => void; onFit: () => void; hidden?: boolean }) {
+export function ZoomControls({
+  zoom,
+  onIn,
+  onOut,
+  onHome,
+  onFit,
+  hidden,
+  pako = true,
+}: {
+  zoom: number;
+  onIn: () => void;
+  onOut: () => void;
+  onHome: () => void;
+  onFit: () => void;
+  hidden?: boolean;
+  /** Pako, perched on top (not while he's busy elsewhere, like your wall's tour). */
+  pako?: boolean;
+}) {
   return (
     <div className={`zoom-controls no-drag ${hidden ? "is-hidden" : ""}`} role="group" aria-label="Wall view">
+      {pako && !hidden && <PakoBuddy />}
       <button type="button" onClick={onIn} aria-label="Zoom in" title="Zoom in (+)">
         +
       </button>
