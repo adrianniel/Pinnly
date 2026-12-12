@@ -3734,3 +3734,8 @@ fieldset.menu-card legend {
 .back-home:active {
   scale: 0.96;
 }
+
+/* In a stack, the Back button sits close under the title, not a gap away. */
+.region-stack > .back-home {
+  margin-top: calc(14px - 2.5rem);
+}
