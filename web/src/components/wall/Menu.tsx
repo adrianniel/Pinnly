@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel } from "./MenuPanels";
 import { PINNED_BY_ME } from "./sample";
 import { TRAVEL } from "./travel";
+import { signOut } from "../newWall";
 
 /*
  * The menu: a sheet that slides in from the right. Its first page lists
@@ -115,7 +116,7 @@ export function Menu(props: MenuProps) {
               />
               <Item icon="⚙️" title="Settings" sub="Username, password, close or delete" onClick={() => setView("settings")} />
             </nav>
-            <Link href="/" className="menu-out">
+            <Link href="/" className="menu-out" onClick={signOut}>
               Log out
             </Link>
           </>

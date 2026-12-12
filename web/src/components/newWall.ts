@@ -5,6 +5,50 @@ export type NewWall = { name: string; username: string; hasPhoto: boolean };
 export const NEW_WALL = "pinnly:new-wall";
 
 /*
+ * Sample accounts, for the design phase only: there's no server yet, so the
+ * walls made on this device are remembered here and Log in finds them by
+ * email or username. No password is kept or checked. The real login replaces
+ * this when the backend is in.
+ */
+export type SampleAccount = NewWall & { email: string | null };
+const ACCOUNTS = "pinnly:sample-accounts";
+/** Always there, so the design can be tried without signing up first. */
+export const DEMO_ACCOUNT: SampleAccount = { email: "juan@sample.ph", name: "Juan dela Cruz", username: "juan", hasPhoto: false };
+
+const accounts = (): SampleAccount[] => {
+  try {
+    return JSON.parse(localStorage.getItem(ACCOUNTS) ?? "[]") as SampleAccount[];
+  } catch {
+    return [];
+  }
+};
+
+/** Remember a wall made at sign-up, replacing one with the same username or email. */
+export function rememberAccount(a: SampleAccount) {
+  const same = (b: SampleAccount) => b.username === a.username || (!!a.email && b.email?.toLowerCase() === a.email.toLowerCase());
+  localStorage.setItem(ACCOUNTS, JSON.stringify([a, ...accounts().filter((b) => !same(b))]));
+}
+
+/** The account for an email or username (with or without @), if this device has one. */
+export function findAccount(login: string): SampleAccount | null {
+  const q = login.trim().toLowerCase().replace(/^@/, "");
+  if (!q) return null;
+  const match = (a: SampleAccount) => a.username.toLowerCase() === q || a.email?.toLowerCase() === q;
+  return accounts().find(match) ?? (match(DEMO_ACCOUNT) ? DEMO_ACCOUNT : null);
+}
+
+/** Signed in as this wall, for this tab. */
+export function signIn(a: NewWall) {
+  sessionStorage.setItem(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
+}
+
+/** Signed out: this tab forgets the wall. */
+export function signOut() {
+  sessionStorage.removeItem(NEW_WALL);
+  sessionStorage.removeItem("pinnly:wall-seen");
+}
+
+/*
  * The wall's photo is kept at full quality, cut from the photo as uploaded,
  * so it's too big for sessionStorage: it waits in IndexedDB instead.
  */

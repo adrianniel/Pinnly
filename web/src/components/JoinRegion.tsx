@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { NEW_WALL, savePhoto, type NewWall } from "./newWall";
+import { findAccount, rememberAccount, savePhoto, signIn, type NewWall } from "./newWall";
 import type { ChangeEvent, FormEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /*
@@ -43,6 +43,8 @@ export function JoinRegion() {
   const [email, setEmail] = useState("");
   const [google, setGoogle] = useState(false);
   const [done, setDone] = useState(false);
+  /** Log in found no wall for this. */
+  const [missing, setMissing] = useState("");
   const [wall, setWall] = useState<NewWall | null>(null);
   /** The photo as framed in the setup step, if one was picked. */
   const frameRef = useRef<Frame | null>(null);
@@ -79,8 +81,12 @@ export function JoinRegion() {
         <TermsStep
           onBack={() => go("setup")}
           onAgree={() => {
-            // No accounts yet: the new wall lives in this tab until there are.
-            if (wall) sessionStorage.setItem(NEW_WALL, JSON.stringify(wall));
+            // No server yet: the wall is remembered on this device (a sample
+            // account, so Log in finds it) and signed in for this tab.
+            if (wall) {
+              rememberAccount({ ...wall, email: google ? null : email.trim() || null });
+              signIn(wall);
+            }
             router.push("/wall");
           }}
         />
@@ -190,12 +196,16 @@ export function JoinRegion() {
               className="join-form"
               onSubmit={(e) => {
                 stop(e);
-                setDone(true);
+                const login = String(new FormData(e.currentTarget).get("login") ?? "");
+                const account = findAccount(login);
+                if (!account) return setMissing(login.trim());
+                signIn(account);
+                router.push("/wall");
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />
               <Or />
-              <Field label="Email or username" name="login" autoComplete="username" placeholder="you@email.com" />
+              <Field label="Email or username" name="login" autoComplete="username" placeholder="you@email.com" required onChange={() => setMissing("")} />
               <PasswordField label="Password" name="password" autoComplete="current-password" placeholder="Your password" />
               <button type="button" className="join-link self-end" onClick={() => go("forgot")}>
                 Forgot password?
@@ -209,7 +219,13 @@ export function JoinRegion() {
                   Create an account
                 </button>
               </p>
+              {missing && (
+                <p className="join-note is-error" role="alert">
+                  No wall for <b>{missing}</b> on this device yet. Check the spelling, or create an account.
+                </p>
+              )}
               {done && <Soon />}
+              <p className="join-sample">Sample login while accounts are being built: walls made on this device, or juan@sample.ph. Any password works.</p>
             </form>
           )}
 

@@ -3645,3 +3645,15 @@ fieldset.menu-card legend {
 .story.is-croppable:active {
   cursor: grabbing;
 }
+
+.join-note.is-error {
+  color: #a3361a;
+}
+
+/* The design-phase note under Log in. */
+.join-sample {
+  color: var(--color-ink-soft);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  text-align: center;
+}
