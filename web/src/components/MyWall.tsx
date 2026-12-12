@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { loadPhoto, NEW_WALL, WELCOME_BACK, type NewWall } from "./newWall";
+import { loadPhoto, markPhoto, NEW_WALL, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 import { useAccount } from "./wall/account";
@@ -448,6 +448,12 @@ export function MyWall() {
         me={wall}
         hidden={!shown}
         photo={photo}
+        onPhoto={async (blob) => {
+          await savePhoto(blob).catch(() => undefined);
+          markPhoto(wall);
+          // A new wall object: the photo is loaded again, the new one.
+          setWall({ ...wall, hasPhoto: true });
+        }}
         account={account}
         setAccount={setAccount}
         noteCount={notes.length}

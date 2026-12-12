@@ -19,6 +19,8 @@ import { signOut } from "../newWall";
 export type MenuProps = {
   me: NewWall;
   photo?: string | null;
+  /** Keep a new photo, framed and cut in Profile. */
+  onPhoto?: (photo: Blob) => Promise<void>;
   account: Account;
   setAccount: (change: Partial<Account>) => void;
   /** Notes on your wall, of the 30 a free wall holds. */

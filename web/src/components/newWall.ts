@@ -42,6 +42,14 @@ export function signIn(a: NewWall) {
   sessionStorage.setItem(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
 }
 
+/** The signed-in wall has a photo now: this tab and the remembered account both know. */
+export function markPhoto(a: NewWall) {
+  signIn({ ...a, hasPhoto: true });
+  const list = accounts();
+  if (list.some((b) => b.username === a.username))
+    localStorage.setItem(ACCOUNTS, JSON.stringify(list.map((b) => (b.username === a.username ? { ...b, hasPhoto: true } : b))));
+}
+
 /** Set by Log in for the wall to greet you back (and skip its first-time tour). */
 export const WELCOME_BACK = "pinnly:welcome-back";
 

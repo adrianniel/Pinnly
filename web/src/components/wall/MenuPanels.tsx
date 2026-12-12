@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { cut, PhotoField, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
 import { agoText, FREE_DELETES, FREE_NOTES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
@@ -10,40 +11,33 @@ import { TravelLink } from "./TravelLink";
 
 type PanelProps = Omit<MenuProps, "onClose">;
 
-export function ProfilePanel({ me, photo, account, setAccount, onPlans }: PanelProps & { onPlans: () => void }) {
+export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans }: PanelProps & { onPlans: () => void }) {
   const [name, setName] = useState(me.name);
   const [bio, setBio] = useState(account.bio);
-  const [pic, setPic] = useState<string | null>(photo ?? null);
+  /** The new photo as framed, if one was picked. */
+  const frame = useRef<Frame | null>(null);
+  /** Bumped once a new photo is saved, so the field shows it as your photo now. */
+  const [picKey, setPicKey] = useState(0);
   const [saved, setSaved] = useState(false);
   const plus = account.plan === "plus";
   return (
     <form
       className="menu-body"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         setAccount({ bio });
+        // Cut at full quality, as when you set up your wall.
+        const blob = frame.current ? await cut(frame.current) : null;
+        if (blob) {
+          await onPhoto?.(blob);
+          frame.current = null;
+          setPicKey((k) => k + 1);
+        }
         setSaved(true);
       }}
       onChange={() => setSaved(false)}
     >
-      <div className="flex items-center gap-4">
-        <Avatar person={{ name, username: me.username, tint: "#e9e0cc" }} photo={pic} size={76} />
-        <div>
-          <label className="join-link cursor-pointer">
-            Change photo
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) setPic(URL.createObjectURL(f));
-              }}
-            />
-          </label>
-          <p className="mt-1 text-xs text-ink-soft">You&apos;ll crop it like when you signed up.</p>
-        </div>
-      </div>
+      <PhotoField key={picKey} label="Profile photo" current={photo} onFrame={(f) => (frame.current = f)} />
 
       <label className="join-field">
         <span className="join-label">Name</span>

@@ -908,6 +908,7 @@
 /* Framing the photo: a square, as the wall shows it, with a pin on top. */
 .join-crop-wrap {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.9rem;
 }
@@ -955,6 +956,8 @@
 .join-crop-tools {
   display: grid;
   flex: 1 1 140px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 0.6rem;
 }
 
