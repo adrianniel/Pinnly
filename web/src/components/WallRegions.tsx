@@ -44,7 +44,7 @@ const PLANS: Plan[] = [
       "See the hint an anonymous sender left",
       "Share a note as a story on your own photo, pinned in the corner",
       "React to the notes on your wall",
-      "Categories: friends tag their notes, and anyone can filter your wall by them",
+      "Topics: friends tag their notes with a topic, and anyone can filter your wall by them",
     ],
     tilt: 1.5,
     pako: "More room, more fun.",
