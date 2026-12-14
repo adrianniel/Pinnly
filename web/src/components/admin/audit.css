@@ -1,0 +1,285 @@
+/*
+ * Audit log: a timeline by day (time, a dot on a thread, what was done),
+ * with the admin session card beside it on wide screens, under it on phones.
+ */
+
+.adm-audit-layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 1080px) {
+  .adm-audit-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .adm-audit-side {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+.adm-audit-main {
+  min-width: 0;
+}
+
+.adm-audit-ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Totals line above the log. */
+.adm-audit-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.adm-audit-tally b {
+  margin-right: 2px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-audit-found {
+  margin-top: 14px;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-audit-link {
+  /* A bigger tap area without moving the text. */
+  padding: 8px 4px;
+  margin: -8px -4px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ Days */
+
+.adm-audit-day {
+  margin-top: 20px;
+}
+
+.adm-audit-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--adm-line);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.adm-audit-day-head small {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+/* ------------------------------------------------------------ Rows */
+
+.adm-audit-list {
+  padding-top: 4px;
+}
+
+.adm-audit-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px 14px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+}
+
+/* The thread the dots sit on. */
+.adm-audit-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(46px + 10px + 6px);
+  width: 2px;
+  background: var(--color-cream-deep);
+}
+
+.adm-audit-row:first-child::before {
+  top: 16px;
+}
+
+.adm-audit-row:last-child::before {
+  bottom: calc(100% - 16px);
+}
+
+.adm-audit-row:only-child::before {
+  display: none;
+}
+
+.adm-audit-time {
+  padding-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.adm-audit-dot {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin: 4px 0 0 1px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--adm-paper);
+}
+
+.adm-audit-dot.is-ok {
+  background: var(--adm-ok);
+}
+.adm-audit-dot.is-warn {
+  background: #d4a017;
+}
+.adm-audit-dot.is-bad {
+  background: var(--adm-bad);
+}
+.adm-audit-dot.is-info {
+  background: var(--adm-info);
+}
+.adm-audit-dot.is-ember {
+  background: var(--color-ember);
+}
+.adm-audit-dot.is-muted {
+  background: #b9ad94;
+}
+
+.adm-audit-body {
+  min-width: 0;
+}
+
+.adm-audit-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.adm-audit-what b {
+  font-weight: 700;
+}
+
+.adm-audit-target {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-soft);
+}
+
+.adm-audit-target a {
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-ember);
+  text-underline-offset: 3px;
+}
+
+.adm-audit-target a:hover {
+  color: var(--color-ember);
+}
+
+.adm-audit-detail {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+
+.adm-audit-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+/* ------------------------------------------------------------ Side */
+
+.adm-audit-side-head {
+  margin: 18px 0 8px;
+}
+
+.adm-audit-signins li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--adm-line);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-audit-signins li:last-child {
+  border-bottom: 0;
+}
+
+.adm-audit-lock {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+
+.adm-audit-lock .adm-audit-ico {
+  margin-top: 1px;
+}
+
+/* Phones: a tighter time column. */
+@media (max-width: 479px) {
+  .adm-audit-row {
+    grid-template-columns: 40px 12px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .adm-audit-row::before {
+    left: calc(40px + 8px + 5px);
+  }
+
+  .adm-audit-dot {
+    width: 10px;
+    height: 10px;
+    margin-left: 1px;
+  }
+
+  .adm-audit-time {
+    font-size: 0.7rem;
+  }
+}
