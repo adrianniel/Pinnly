@@ -1,0 +1,372 @@
+/*
+ * The Overview page: the to-do list, the activity feed and the quick links.
+ * Everything else comes from admin.css. Every class starts with "adm-ov-".
+ */
+
+/* The to-do list takes more room than the feed on a wide screen. */
+.adm-grid.adm-ov-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1100px) {
+  .adm-grid.adm-ov-main {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* "Active now": the live dot beside the number. */
+.adm-ov-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm-ov-live .adm-live {
+  animation: adm-ov-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes adm-ov-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgb(79 154 91 / 0.08);
+  }
+}
+
+/* ------------------------------------------------------------ Needs you */
+
+.adm-ov-todos {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -18px;
+}
+
+.adm-ov-todo {
+  position: relative;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-ov-todo:first-child {
+  border-top: 0;
+}
+
+/* A thin stripe in the item's tone, so the list reads at a glance. */
+.adm-ov-todo::before {
+  content: "";
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--adm-line);
+}
+
+.adm-ov-todo.is-bad::before {
+  background: var(--adm-bad);
+}
+.adm-ov-todo.is-warn::before {
+  background: #d4a017;
+}
+.adm-ov-todo.is-info::before {
+  background: var(--adm-info);
+}
+.adm-ov-todo.is-ember::before {
+  background: var(--color-ember);
+}
+
+.adm-ov-todo > .adm-badge {
+  justify-self: start;
+}
+
+.adm-ov-todo-title {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-ov-todo-sub {
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-ov-todo-sub q {
+  font-style: italic;
+}
+
+.adm-ov-todo-go .adm-ov-arrow {
+  width: 14px;
+  height: 14px;
+}
+
+/* Phones: the tag sits above, the button drops under the text. */
+@media (max-width: 639px) {
+  .adm-ov-todo {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tag go"
+      "text text";
+    padding: 12px 16px 12px 18px;
+  }
+
+  .adm-ov-todo > .adm-badge {
+    grid-area: tag;
+  }
+
+  .adm-ov-todo-text {
+    grid-area: text;
+  }
+
+  .adm-ov-todo-go {
+    grid-area: go;
+    min-height: 36px;
+  }
+
+  .adm-ov-todo-title,
+  .adm-ov-todo-sub {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ------------------------------------------------------------ Recent activity */
+
+.adm-ov-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-ember);
+}
+
+.adm-ov-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.adm-ov-arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adm-ov-feed {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-ov-feed li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.adm-ov-feed li + li {
+  border-top: 1px solid var(--adm-line);
+}
+
+/* A thread down the dots, like a timeline. */
+.adm-ov-feed li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: -10px;
+  left: 4px;
+  width: 1px;
+  background: var(--adm-line);
+}
+
+.adm-ov-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+.adm-ov-dot.is-ok {
+  background: var(--adm-ok);
+}
+.adm-ov-dot.is-warn {
+  background: #d4a017;
+}
+.adm-ov-dot.is-bad {
+  background: var(--adm-bad);
+}
+.adm-ov-dot.is-info {
+  background: var(--adm-info);
+}
+.adm-ov-dot.is-ember {
+  background: var(--color-ember);
+}
+.adm-ov-dot.is-muted {
+  background: var(--color-ink-soft);
+}
+
+.adm-ov-feed-line {
+  font-size: 0.9rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.adm-ov-feed-line span {
+  color: var(--color-ink-soft);
+}
+
+.adm-ov-feed-detail {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-ov-feed-meta {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.78rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ Charts */
+
+.adm-ov-split {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--adm-line);
+}
+
+/* ------------------------------------------------------------ Quick links */
+
+.adm-ov-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.adm-ov-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 4px;
+  background: var(--adm-paper);
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.06),
+    0 10px 24px -18px rgb(22 19 15 / 0.45);
+  transition:
+    box-shadow 0.15s,
+    translate 0.2s var(--ease-out-expo);
+}
+
+.adm-ov-link:hover {
+  translate: 0 -2px;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.06),
+    0 16px 28px -18px rgb(22 19 15 / 0.55);
+}
+
+.adm-ov-link:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.adm-ov-link-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--color-ink);
+  color: var(--color-cream);
+}
+
+.adm-ov-link b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.adm-ov-link small {
+  display: block;
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-ov-link > .adm-ov-arrow {
+  color: var(--color-ink-soft);
+  transition:
+    translate 0.2s var(--ease-out-expo),
+    color 0.15s;
+}
+
+.adm-ov-link:hover > .adm-ov-arrow {
+  translate: 3px 0;
+  color: var(--color-ember);
+}
+
+/* On a narrow phone, two quick links per row, stacked inside. */
+@media (max-width: 479px) {
+  .adm-ov-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .adm-ov-link {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .adm-ov-link > .adm-ov-arrow {
+    display: none;
+  }
+
+  .adm-ov-link > span {
+    width: 100%;
+  }
+
+  /* Narrow columns: let the figure wrap rather than cut off. */
+  .adm-ov-link small {
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-ov-live .adm-live,
+  .adm-ov-link,
+  .adm-ov-link > .adm-ov-arrow {
+    animation: none;
+    transition: none;
+  }
+}
