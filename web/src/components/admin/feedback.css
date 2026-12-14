@@ -1,0 +1,354 @@
+/*
+ * Feedback inbox: the list of messages, the "most asked" topics, the status
+ * picker and the reply bubble in the drawer. Shared pieces are in admin.css.
+ */
+
+/* ------------------------------------------------------------ Filters */
+
+.adm-feedback-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.adm-feedback-filters .adm-toolbar {
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+
+.adm-feedback-filters .adm-search {
+  flex: 1 1 220px;
+}
+
+.adm-feedback-topic-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: var(--adm-info-bg);
+  color: var(--adm-info);
+  font-size: 0.86rem;
+}
+
+/* ------------------------------------------------------------ List */
+
+.adm-feedback-list {
+  margin: 8px -18px -18px;
+}
+
+.adm-feedback-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--adm-line);
+  transition: background-color 0.15s;
+}
+
+.adm-feedback-item:hover {
+  background: rgb(233 224 204 / 0.45);
+}
+
+.adm-feedback-item.is-open {
+  background: rgb(233 224 204 / 0.7);
+}
+
+/* New ones: an ember edge and a bolder message, like unread mail. */
+.adm-feedback-item.is-new::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto 12px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-ember);
+}
+
+.adm-feedback-item.is-new .adm-feedback-msg {
+  font-weight: 600;
+}
+
+.adm-feedback-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-feedback-time {
+  /* Above the stretched button, so hovering shows the full date. */
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+/* The whole row opens it: the button stretches over the row. */
+.adm-feedback-open {
+  text-align: left;
+  outline: none;
+}
+
+.adm-feedback-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+}
+
+.adm-feedback-open:focus-visible::after {
+  outline: 2px solid var(--color-ember);
+  outline-offset: -2px;
+}
+
+.adm-feedback-msg {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.adm-feedback-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+/* Links in the row sit above the stretched button. */
+.adm-feedback-foot .adm-person {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+}
+
+.adm-feedback-page {
+  overflow: hidden;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-feedback-replied {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--adm-ok);
+}
+
+.adm-feedback-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adm-feedback-link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.adm-feedback-link:hover {
+  color: var(--color-ember);
+}
+
+.adm-feedback-due {
+  color: var(--color-ember);
+}
+
+/* ------------------------------------------------------------ Most asked */
+
+.adm-feedback-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -6px -8px 0;
+}
+
+.adm-feedback-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.adm-feedback-topic:hover {
+  background: var(--color-cream-deep);
+}
+
+.adm-feedback-topic[aria-pressed="true"] {
+  background: var(--adm-info-bg);
+}
+
+.adm-feedback-topic:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: -2px;
+}
+
+.adm-feedback-topic-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+.adm-feedback-topic-count {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-feedback-topic-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+}
+
+.adm-feedback-topic-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-ink);
+}
+
+.adm-feedback-topic[aria-pressed="true"] .adm-feedback-topic-bar i {
+  background: var(--adm-info);
+}
+
+.adm-feedback-topic-quote {
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ Drawer */
+
+.adm-feedback-full {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.adm-feedback-dl dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adm-feedback-dl .adm-person {
+  text-align: left;
+}
+
+/* Status picker: four cards, two per row on phones. */
+.adm-feedback-set {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.adm-feedback-set button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(22 19 15 / 0.14);
+  text-align: left;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.adm-feedback-set button:hover {
+  background: var(--color-cream-deep);
+}
+
+.adm-feedback-set button[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-cream);
+  box-shadow: none;
+}
+
+.adm-feedback-set b {
+  font-size: 0.86rem;
+}
+
+.adm-feedback-set small {
+  font-size: 0.7rem;
+  line-height: 1.25;
+  opacity: 0.7;
+}
+
+@media (max-width: 479px) {
+  .adm-feedback-set {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The reply, as a sent message. */
+.adm-feedback-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-feedback-bubble {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--color-ink);
+  color: var(--color-cream);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.adm-feedback-bubble-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-end;
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-feedback-noreply {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--color-cream-deep);
+}
