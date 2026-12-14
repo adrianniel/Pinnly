@@ -210,10 +210,15 @@ export function Confirm({
 }) {
   const [why, setWhy] = useState(reasons?.[0] ?? "");
   const id = useId();
+  // Capture phase, and stop there: Escape closes this step only, not a drawer behind it.
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   }, [onClose]);
   const ok = !reason || why.trim().length > 0;
   return (
@@ -286,7 +291,10 @@ export function Toasts() {
     <div className="adm-toasts" role="status" aria-live="polite">
       {list.map((t) => (
         <p key={t.id} className="adm-toast">
-          ✓ {t.text}
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mr-1.5 inline-block align-[-2px]">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+          {t.text}
         </p>
       ))}
     </div>
@@ -303,17 +311,21 @@ export function Bars({ data, format = String, every = 1, height = 140 }: { data:
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <div className="adm-bars" style={{ height }}>
-      {data.map((d, i) => (
-        <div key={d.label + i} className="adm-bar" title={`${d.label}: ${format(d.value)}`}>
-          <span className="adm-bar-fill" style={{ height: `${(d.value / max) * 100}%` }} />
-          <span className="adm-bar-label" aria-hidden={i % every !== 0}>
-            {i % every === 0 ? d.label : ""}
-          </span>
-          <span className="sr-only">
-            {d.label}: {format(d.value)}
-          </span>
-        </div>
-      ))}
+      {data.map((d, i) => {
+        // Count from the newest bar, so the last one ("Today") always gets its label.
+        const shown = (data.length - 1 - i) % every === 0;
+        return (
+          <div key={d.label + i} className="adm-bar" title={`${d.label}: ${format(d.value)}`}>
+            <span className="adm-bar-fill" style={{ height: `${(d.value / max) * 100}%` }} />
+            <span className="adm-bar-label" aria-hidden={!shown}>
+              {shown ? d.label : ""}
+            </span>
+            <span className="sr-only">
+              {d.label}: {format(d.value)}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
