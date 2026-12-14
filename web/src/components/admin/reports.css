@@ -1,0 +1,438 @@
+/*
+ * Reports: the moderation queue. Each report is a card with the note as a
+ * paper note on the left and who's who on the right (stacked on phones).
+ * A colour strip on the left edge says how urgent it is. Every class starts
+ * with "adm-reports-".
+ */
+
+/* ------------------------------------------------------------ Toolbar */
+
+.adm-reports-toolbar {
+  margin-top: 20px;
+  justify-content: space-between;
+}
+
+.adm-reports-toolbar .adm-search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.adm-reports-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 28px;
+  margin-bottom: 12px;
+}
+
+.adm-reports-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.adm-reports-check input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--color-ink);
+  cursor: pointer;
+}
+
+.adm-reports-check.is-all {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* Keys only help with a keyboard: hidden on phones and touch screens. */
+.adm-reports-hint {
+  margin-left: auto;
+  font-size: 0.76rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-reports-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--adm-paper);
+  box-shadow:
+    inset 0 0 0 1px var(--adm-line),
+    0 1px 0 rgb(22 19 15 / 0.12);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--color-ink);
+}
+
+@media (max-width: 899px), (hover: none) {
+  .adm-reports-hint {
+    display: none;
+  }
+}
+
+/* The last call, with a way to take it back. */
+.adm-reports-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 8px;
+  background: var(--adm-info-bg);
+  color: var(--adm-info);
+  font-size: 0.86rem;
+  font-weight: 600;
+  animation: adm-pop 0.25s var(--ease-out-expo);
+}
+
+.adm-reports-undo .adm-btn.is-quiet {
+  background: rgb(255 255 255 / 0.55);
+  color: var(--adm-info);
+}
+
+.adm-reports-undo .adm-btn.is-quiet:hover {
+  background: #fff;
+}
+
+.adm-reports-undo-x {
+  width: 30px;
+  height: 30px;
+  font-size: 1.2rem;
+}
+
+.adm-reports-undo-x:hover {
+  background: rgb(255 255 255 / 0.55);
+}
+
+/* ------------------------------------------------------------ The list */
+
+.adm-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.adm-reports-list > .adm-card + .adm-card {
+  margin-top: 0;
+}
+
+.adm-reports-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 22px;
+  outline: none;
+  scroll-margin: 90px 0 110px;
+  transition: box-shadow 0.2s;
+}
+
+/* How urgent, as a strip down the left edge. */
+.adm-reports-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 4px 0 0 4px;
+  background: var(--adm-line);
+}
+
+.adm-reports-item.is-high::before {
+  background: var(--adm-bad);
+}
+
+.adm-reports-item.is-medium::before {
+  background: #d4a017;
+}
+
+.adm-reports-item.is-low::before {
+  background: #cfc4ad;
+}
+
+/* The one J/K and the keys act on. */
+.adm-reports-item.is-active {
+  box-shadow:
+    0 0 0 2px var(--color-ink),
+    0 14px 30px -18px rgb(22 19 15 / 0.55);
+}
+
+.adm-reports-item.is-closed {
+  background: color-mix(in srgb, var(--adm-paper) 70%, var(--color-cream));
+}
+
+.adm-reports-item.is-closed.is-active {
+  box-shadow:
+    0 0 0 2px var(--color-ink-soft),
+    0 10px 24px -18px rgb(22 19 15 / 0.45);
+}
+
+.adm-reports-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-reports-reason {
+  font-weight: 700;
+}
+
+.adm-reports-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.adm-reports-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px 24px;
+}
+
+.adm-reports-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ The note */
+
+.adm-reports-note {
+  max-width: 420px;
+  margin: 0;
+  rotate: -0.8deg;
+  overflow: hidden;
+}
+
+.adm-reports-item:nth-child(even) .adm-reports-note {
+  rotate: 0.7deg;
+}
+
+.adm-reports-msg {
+  overflow-wrap: anywhere;
+}
+
+.adm-reports-note.is-gone .adm-reports-msg {
+  opacity: 0.5;
+  text-decoration: line-through;
+  text-decoration-color: rgb(168 38 28 / 0.55);
+}
+
+.adm-reports-stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border: 2px solid var(--adm-bad);
+  border-radius: 4px;
+  color: var(--adm-bad);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  rotate: 8deg;
+  opacity: 0.85;
+}
+
+.adm-reports-why {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.adm-reports-quote {
+  margin-top: 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--adm-line);
+  color: var(--color-ink-soft);
+  font-style: italic;
+}
+
+.adm-reports-also {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--adm-warn-bg);
+  color: var(--adm-warn);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ Who's who */
+
+.adm-reports-people {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.adm-reports-people > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-reports-people > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.adm-reports-people dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.adm-reports-people .adm-person {
+  max-width: 100%;
+}
+
+.adm-reports-history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.78rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-reports-history .is-bad {
+  color: var(--adm-bad);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ Actions */
+
+.adm-reports-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--adm-line);
+}
+
+.adm-reports-log {
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.adm-reports-log b {
+  color: var(--color-ink);
+}
+
+.adm-reports-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.adm-reports-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-reports-group + .adm-reports-group {
+  margin-left: auto;
+}
+
+/* Several chosen: one bar to act on them all, kept in reach while scrolling. */
+.adm-reports-bulk {
+  position: sticky;
+  bottom: 14px;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 12px;
+  background: var(--color-ink);
+  color: var(--color-cream);
+  box-shadow: 0 18px 36px -16px rgb(22 19 15 / 0.7);
+  animation: adm-pop 0.25s var(--ease-out-expo);
+}
+
+.adm-reports-bulk .adm-btn.is-quiet {
+  color: var(--color-cream);
+  box-shadow: inset 0 0 0 1px rgb(242 235 220 / 0.3);
+}
+
+.adm-reports-bulk .adm-btn.is-quiet:hover {
+  background: rgb(242 235 220 / 0.1);
+}
+
+/* ------------------------------------------------------------ Phones */
+
+@media (max-width: 760px) {
+  .adm-reports-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-reports-note {
+    max-width: none;
+  }
+
+  .adm-reports-group + .adm-reports-group {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .adm-reports-toolbar .adm-search {
+    max-width: none;
+  }
+
+  .adm-reports-item {
+    padding: 16px 14px 16px 18px;
+  }
+
+  .adm-reports-meta {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  /* Bigger targets for thumbs; the main call fills the row. */
+  .adm-reports-actions,
+  .adm-reports-group {
+    width: 100%;
+  }
+
+  .adm-reports-group .adm-btn {
+    flex: 1 1 auto;
+    padding-block: 8px;
+  }
+
+  .adm-reports-bulk {
+    bottom: 10px;
+  }
+
+  .adm-reports-bulk > span {
+    width: 100%;
+  }
+
+  .adm-reports-bulk .adm-btn {
+    flex: 1 1 auto;
+  }
+}
