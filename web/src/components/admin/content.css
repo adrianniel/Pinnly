@@ -1,0 +1,390 @@
+/*
+ * Walls & notes. Notes show as small paper notes beside who's who; walls
+ * are a table that turns into stacked cards on phones. Every class starts
+ * with "adm-content-".
+ */
+
+/* ------------------------------------------------------------ Tabs */
+
+.adm-content-tabs {
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-content-tabs .adm-chip {
+  padding: 8px 18px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ Notes */
+
+.adm-content-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--adm-warn-bg);
+  color: var(--adm-warn);
+  font-size: 0.86rem;
+}
+
+.adm-content-hint code {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.6);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.adm-content-hint-link {
+  margin-left: auto;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* "Only notes on @x's wall", after "See notes" on a wall. */
+.adm-content-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--adm-info-bg);
+  color: var(--adm-info);
+  font-size: 0.86rem;
+}
+
+.adm-content-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.adm-content-clear {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.adm-content-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.adm-content-item {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 16px 24px;
+  padding: 18px;
+  background: var(--adm-paper);
+  border-radius: 4px;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.06),
+    0 10px 24px -18px rgb(22 19 15 / 0.45);
+}
+
+/* Held notes get an amber edge so they stand out in "All". */
+.adm-content-item.is-held {
+  box-shadow:
+    inset 3px 0 0 #d4a017,
+    0 1px 1px rgb(22 19 15 / 0.06),
+    0 10px 24px -18px rgb(22 19 15 / 0.45);
+}
+
+.adm-content-paper {
+  position: relative;
+  align-self: start;
+  padding: 4px 4px 8px;
+}
+
+.adm-content-note {
+  font-size: 0.98rem;
+  overflow-wrap: anywhere;
+  rotate: -0.8deg;
+}
+
+.adm-content-item:nth-child(even) .adm-content-note {
+  rotate: 0.7deg;
+}
+
+.adm-content-item.is-hidden .adm-content-note {
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+
+/* A "Hidden" stamp across the note. */
+.adm-content-stamp {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  padding: 3px 12px;
+  border: 2px solid var(--adm-bad);
+  border-radius: 4px;
+  background: rgb(251 248 241 / 0.85);
+  color: var(--adm-bad);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  translate: -50% -50%;
+  rotate: -8deg;
+  pointer-events: none;
+}
+
+/* A blocked word, marked in the note. */
+.adm-content-mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--adm-bad-bg);
+  color: var(--adm-bad);
+  box-shadow: inset 0 -2px 0 var(--adm-bad);
+}
+
+.adm-content-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.adm-content-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-content-who {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+}
+
+.adm-content-who dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  margin-top: 6px;
+}
+
+.adm-content-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-content-ext {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The note quoted inside the hide dialog. */
+.adm-content-note.is-quote {
+  margin-top: 12px;
+  color: var(--color-ink);
+  rotate: -0.5deg;
+}
+
+@media (max-width: 719px) {
+  .adm-content-item {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .adm-content-paper {
+    padding: 2px 2px 4px;
+  }
+
+  /* Bigger tap targets on phones. */
+  .adm-content-actions .adm-btn {
+    min-height: 38px;
+    padding-inline: 14px;
+  }
+}
+
+/* ------------------------------------------------------------ Walls */
+
+.adm-content-wall-tools {
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+
+.adm-content-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-content-walls tbody tr.is-closed td {
+  background: rgb(246 231 161 / 0.28);
+}
+
+.adm-content-wall-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding-left: 42px;
+}
+
+.adm-content-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.adm-content-size b {
+  display: block;
+  font-weight: 600;
+}
+
+.adm-content-size small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--color-ink-soft);
+}
+
+/* The wall drawn small: the free square in ink, extensions in ember. */
+.adm-content-squares {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.adm-content-squares i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--color-ink);
+  opacity: 0.8;
+}
+
+.adm-content-squares i.is-ext {
+  background: var(--color-ember);
+  opacity: 1;
+}
+
+.adm-content-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* The duration picker inside the close dialog. */
+.adm-content-span {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--color-ink);
+}
+
+.adm-content-span .adm-chip {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+/* Phones: each wall becomes a card, with labels before the numbers. */
+@media (max-width: 639px) {
+  .adm-content-walls thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .adm-content-walls,
+  .adm-content-walls tbody {
+    display: block;
+  }
+
+  .adm-content-walls tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--adm-line);
+  }
+
+  .adm-content-walls tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .adm-content-walls tbody tr.is-closed {
+    background: rgb(246 231 161 / 0.28);
+  }
+
+  .adm-content-walls.adm-table tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .adm-content-walls.adm-table tbody td.is-num {
+    text-align: left;
+  }
+
+  .adm-content-walls tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-soft);
+  }
+
+  .adm-content-walls tbody td.adm-content-cell-wall,
+  .adm-content-walls tbody td.adm-content-cell-size,
+  .adm-content-walls tbody td.adm-content-cell-actions {
+    grid-column: 1 / -1;
+  }
+
+  .adm-content-row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .adm-content-row-actions .adm-btn {
+    min-height: 38px;
+  }
+
+  .adm-content-wall-badges {
+    padding-left: 0;
+  }
+}
