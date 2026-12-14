@@ -1,0 +1,377 @@
+/*
+ * The Income page: range bar, split bars, top spenders, the "given free"
+ * card and the transactions table (stacked cards on phones). Everything
+ * else comes from admin.css. Every class starts with "adm-income-".
+ */
+
+/* ------------------------------------------------------------ Range */
+
+.adm-income-range {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.adm-income-span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+}
+
+/* The revenue trend sits under its hint, full width. */
+.adm-income-stats .adm-spark {
+  display: block;
+}
+
+.adm-income-aside {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-income-aside b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.adm-income-icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ Parts */
+
+/*
+ * Category colours, in a fixed order: ember, blue, gold. Checked for
+ * colour-blind separation on the paper card. Gold is light on paper, so
+ * every part also has its name and amount written beside its swatch.
+ */
+.adm-income-c1 {
+  background: #a9441a;
+}
+.adm-income-c2 {
+  background: #2b6fb0;
+}
+.adm-income-c3 {
+  background: #c4911a;
+}
+
+.adm-income-parts {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+
+.adm-income-parts li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 3.2em;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--adm-line);
+  font-size: 0.88rem;
+}
+
+.adm-income-parts li:first-child {
+  border-top: 0;
+}
+
+.adm-income-parts i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.adm-income-parts-name {
+  min-width: 0;
+}
+
+.adm-income-parts-name small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-income-parts b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-income-parts-share {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ Top spenders */
+
+.adm-income-top {
+  display: flex;
+  flex-direction: column;
+  margin: -4px 0;
+}
+
+.adm-income-top li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-income-top li:first-child {
+  border-top: 0;
+}
+
+.adm-income-top .adm-person {
+  display: flex;
+}
+
+.adm-income-rank {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+  text-align: center;
+}
+
+.adm-income-top li:first-child .adm-income-rank {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.adm-income-total {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ Given free */
+
+.adm-income-free {
+  margin-top: 14px;
+}
+
+.adm-income-free .adm-income-free-total {
+  padding-top: 8px;
+  border-top: 1px dashed var(--adm-line);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ Transactions */
+
+.adm-income-tx td {
+  white-space: nowrap;
+}
+
+.adm-income-when {
+  color: var(--color-ink-soft);
+  font-size: 0.82rem;
+}
+
+.adm-income-who {
+  min-width: 170px;
+}
+
+/* The method rides along with the product only on phones. */
+.adm-income-phone {
+  display: none;
+  color: var(--color-ink-soft);
+}
+
+.adm-income-amt {
+  font-weight: 600;
+}
+
+/* Refunded and failed: shown, but not counted. */
+.adm-income-amt.is-void,
+.adm-income-history .is-void {
+  color: var(--color-ink-soft);
+  font-weight: 400;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.adm-income-ref {
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-income-ref:hover,
+.adm-income-ref:focus-visible {
+  background: var(--color-cream-deep);
+  color: var(--color-ink);
+}
+
+.adm-income-act {
+  text-align: right;
+}
+
+.adm-income-more {
+  display: flex;
+  justify-content: center;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--adm-line);
+}
+
+/* Phones: each payment becomes a small stacked card. */
+@media (max-width: 639px) {
+  .adm-income-range {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .adm-income-tx thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .adm-income-tx,
+  .adm-income-tx tbody {
+    display: block;
+  }
+
+  .adm-income-tx tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "who who amt"
+      "what what status"
+      "when ref act";
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--adm-line);
+  }
+
+  .adm-income-tx tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .adm-income-tx td,
+  .adm-income-tx td:first-child,
+  .adm-income-tx td:last-child {
+    padding: 0;
+    border: 0;
+  }
+
+  .adm-income-when {
+    grid-area: when;
+    font-size: 0.76rem;
+  }
+
+  .adm-income-who {
+    grid-area: who;
+    min-width: 0;
+  }
+
+  /* A long name gets cut with "…" instead of pushing into the amount. */
+  .adm-income-who .adm-person {
+    display: flex;
+  }
+
+  .adm-income-what {
+    grid-area: what;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.84rem;
+    text-overflow: ellipsis;
+  }
+
+  .adm-income-phone {
+    display: inline;
+  }
+
+  .adm-income-method {
+    display: none;
+  }
+
+  .adm-income-amt {
+    grid-area: amt;
+    font-size: 1rem;
+  }
+
+  .adm-income-refcell {
+    grid-area: ref;
+    text-align: right;
+  }
+
+  /* A bigger tap area for the ref on touch screens. */
+  .adm-income-ref {
+    padding: 8px;
+    margin: -8px;
+  }
+
+  .adm-income-status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  .adm-income-act {
+    grid-area: act;
+  }
+
+  .adm-income-act:empty {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ Drawer */
+
+.adm-income-history {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  font-size: 0.86rem;
+}
+
+.adm-income-history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-income-history li:first-child {
+  border-top: 0;
+}
+
+.adm-income-history li.is-this {
+  border-radius: 6px;
+  background: var(--color-cream-deep);
+}
+
+.adm-income-history li.is-this + li {
+  border-top-color: transparent;
+}
+
+.adm-income-history-when {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-income-history b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
