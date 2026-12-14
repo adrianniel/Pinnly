@@ -1,0 +1,563 @@
+/*
+ * Users. A table of every account on laptops, one card per person on
+ * phones, and a drawer for one account: who they are, the numbers, what
+ * the team can do, and their history. Every class starts with "adm-users-".
+ */
+
+/* ------------------------------------------------------------ Icons */
+
+.adm-users-icon {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adm-badge .adm-users-icon {
+  width: 1.15em;
+  height: 1.15em;
+  stroke-width: 2.4;
+}
+
+/* ------------------------------------------------------------ Toolbar */
+
+.adm-users-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-users-select select.adm-input {
+  width: auto;
+  min-width: 120px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background: var(--adm-paper);
+  font-size: 0.88rem;
+}
+
+.adm-users-list > .adm-chips {
+  margin-bottom: 12px;
+}
+
+.adm-users-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.adm-users-meta .adm-btn {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ------------------------------------------------------------ Table */
+
+.adm-users-list .adm-users-table {
+  margin-bottom: 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-users-table tbody tr.adm-users-current {
+  background: rgb(233 224 204 / 0.7);
+  box-shadow: inset 3px 0 0 var(--color-ember);
+}
+
+.adm-users-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+}
+
+.adm-users-status small {
+  flex-basis: 100%;
+  font-size: 0.72rem;
+  color: var(--adm-bad);
+  white-space: nowrap;
+}
+
+.adm-users-free {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.adm-users-hot {
+  font-weight: 700;
+  color: var(--adm-bad);
+}
+
+.adm-users-when {
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.adm-users-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+/* ------------------------------------------------------------ Phone cards */
+
+.adm-users-cards {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-users-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--adm-line);
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.adm-users-card:hover,
+.adm-users-card:focus-visible {
+  background: var(--color-cream);
+}
+
+.adm-users-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.adm-users-card-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.adm-users-card-name b {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-users-card-sub {
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-users-card-badges {
+  display: flex;
+}
+
+.adm-users-card-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 0.76rem;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-users-chev {
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--color-ink-soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 639px) {
+  .adm-users-list .adm-toolbar .adm-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .adm-users-list .adm-toolbar .adm-users-select {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .adm-users-list .adm-toolbar .adm-users-select select.adm-input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Chips stay on one line and scroll sideways. */
+  .adm-users-list > .adm-chips {
+    flex-wrap: nowrap;
+    margin-right: -18px;
+    padding-right: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .adm-users-list > .adm-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .adm-users-list > .adm-chips .adm-chip {
+    flex: none;
+  }
+
+  .adm-users-table {
+    display: none;
+  }
+
+  .adm-users-cards {
+    display: flex;
+  }
+}
+
+/* ------------------------------------------------------------ Drawer */
+
+.adm-users-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.adm-users-body > .adm-card + .adm-card {
+  margin-top: 0;
+}
+
+.adm-users-body > .adm-card {
+  padding: 16px;
+}
+
+.adm-users-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.adm-users-handle {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.adm-users-email {
+  font-size: 0.84rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.adm-users-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.adm-users-callout {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.adm-users-callout.is-bad {
+  background: var(--adm-bad-bg);
+  color: var(--adm-bad);
+}
+
+.adm-users-callout.is-warn {
+  background: var(--adm-warn-bg);
+  color: var(--adm-warn);
+}
+
+.adm-users-callout.is-muted {
+  background: var(--color-cream-deep);
+  color: var(--color-ink-soft);
+}
+
+.adm-users-inline {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.adm-dl dd.adm-users-dd-person {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.adm-users-wallset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-line);
+  font-size: 0.86rem;
+}
+
+.adm-users-wallset .adm-label {
+  flex-basis: 100%;
+}
+
+/* Actions */
+
+.adm-users-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-users-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.adm-btn.adm-users-danger {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(168 38 28 / 0.4);
+  color: var(--adm-bad);
+}
+
+.adm-btn.adm-users-danger:hover {
+  background: var(--adm-bad-bg);
+}
+
+.adm-users-fine {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-users-link {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.adm-users-mono {
+  font-family: var(--font-mono);
+}
+
+/* Messages from the team: small speech bubbles, newest first. */
+
+.adm-users-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.adm-users-msgs li {
+  padding: 10px 12px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--color-cream-deep);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.adm-users-msgs small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-users-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-users-compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Team notes: only the team sees these. */
+
+.adm-users-teamnotes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.adm-users-teamnotes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 6px 8px 12px;
+  border-radius: 6px;
+  background: #fbf3cf;
+  box-shadow: inset 3px 0 0 var(--adm-warn);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.adm-users-teamnotes p {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.adm-icon-btn.adm-users-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 1.15rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-icon-btn.adm-users-x:hover {
+  color: var(--adm-bad);
+}
+
+.adm-users-addnote {
+  display: flex;
+  gap: 8px;
+}
+
+.adm-users-addnote .adm-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Payments */
+
+.adm-users-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--adm-line);
+  font-size: 0.88rem;
+}
+
+.adm-users-rows li:first-child {
+  padding-top: 0;
+}
+
+.adm-users-rows li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.adm-users-rows small {
+  display: block;
+  overflow: hidden;
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-users-row-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-users-strike {
+  color: var(--color-ink-soft);
+  text-decoration: line-through;
+}
+
+/* Notes: as small paper notes. */
+
+.adm-users-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-users-notes .adm-note {
+  overflow-wrap: anywhere;
+}
+
+.adm-users-note-badge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.adm-note.adm-users-hidden {
+  opacity: 0.55;
+}
+
+/* Team history */
+
+.adm-users-history li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--adm-line);
+  font-size: 0.86rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.adm-users-history li:first-child {
+  padding-top: 0;
+}
+
+.adm-users-history li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.adm-users-history span {
+  color: var(--color-ink-soft);
+}
+
+.adm-users-history small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+}
