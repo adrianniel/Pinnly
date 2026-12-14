@@ -1,0 +1,746 @@
+/*
+ * Announcements and Site settings. Built on admin.css; everything here starts
+ * with "adm-site-". The preview is a small wall: dotted cream board, the top
+ * bar, and the announcement as a taped strip of paper.
+ */
+
+/* ------------------------------------------------------------ Shared bits */
+
+.adm-site-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.adm-site-help {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-warn {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--adm-warn-bg);
+  color: var(--adm-warn);
+  font-size: 0.84rem;
+}
+
+.adm-site-danger {
+  color: var(--adm-bad);
+}
+
+.adm-site-danger:hover {
+  background: var(--adm-bad-bg);
+}
+
+.adm-site-changed {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+/* ------------------------------------------------------------ Announcements */
+
+.adm-site-split {
+  display: grid;
+  gap: 16px;
+}
+
+.adm-site-split > .adm-card + .adm-card {
+  margin-top: 0;
+}
+
+.adm-site-split + .adm-card {
+  margin-top: 16px;
+}
+
+@media (min-width: 1100px) {
+  .adm-site-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.adm-site-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-margin-top: 90px;
+}
+
+.adm-site-form .adm-toggle {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.adm-site-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-site-count {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-site-count.is-near {
+  color: var(--adm-warn);
+}
+
+.adm-site-count.is-full {
+  color: var(--adm-bad);
+  font-weight: 600;
+}
+
+.adm-site-textarea {
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+/* The preview: a wall, made small. */
+.adm-site-preview-note {
+  margin-bottom: 10px;
+  font-size: 0.84rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-preview-miss {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  color: var(--adm-warn);
+  font-weight: 600;
+}
+
+.adm-site-stage {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 12px 18px;
+  border-radius: 10px;
+  background-color: var(--color-cream-deep);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 26%, transparent) 1.2px, transparent 1.6px);
+  background-size: 20px 20px;
+  box-shadow: inset 0 0 0 1px var(--adm-line);
+  transition:
+    opacity 0.2s,
+    filter 0.2s;
+}
+
+.adm-site-stage.is-dim {
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+
+.adm-site-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm-site-find {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  margin-inline: auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(251 248 241 / 0.75);
+  box-shadow: inset 0 0 0 1px rgb(22 19 15 / 0.08);
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.adm-site-find svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.adm-site-burger {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 4px;
+}
+
+.adm-site-burger i {
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-ink);
+}
+
+/* The announcement: a strip of paper, taped at the top, a little off straight. */
+.adm-site-strip {
+  position: relative;
+  width: min(100%, 420px);
+  margin: 22px auto 0;
+  padding: 16px 34px 14px 18px;
+  background: #fbf8f1;
+  box-shadow:
+    0 1px 1px rgb(22 19 15 / 0.08),
+    0 12px 20px -14px rgb(22 19 15 / 0.55);
+  rotate: -0.7deg;
+  animation: adm-site-land 0.4s var(--ease-out-expo);
+}
+
+.adm-site-strip::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 64px;
+  height: 16px;
+  margin-left: -32px;
+  background: rgb(233 196 120 / 0.72);
+  rotate: 2deg;
+}
+
+@keyframes adm-site-land {
+  from {
+    translate: 0 -6px;
+    opacity: 0;
+  }
+}
+
+.adm-site-strip-from {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ember);
+}
+
+.adm-site-strip-title {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.adm-site-strip-body {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.adm-site-strip-x {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-strip-none {
+  margin: 26px auto 4px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-notes {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 22px;
+}
+
+.adm-site-notes span {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  box-shadow: 0 8px 12px -8px rgb(22 19 15 / 0.5);
+}
+
+.adm-site-notes span::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e98a5c, var(--color-ember) 55%, #6e2a0e);
+}
+
+.adm-site-notes span::after {
+  content: "";
+  position: absolute;
+  inset: 20px 9px auto;
+  height: 14px;
+  background: repeating-linear-gradient(to bottom, rgb(22 19 15 / 0.18) 0 2px, transparent 2px 6px);
+}
+
+/* The list of announcements. */
+.adm-site-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -18px -18px;
+}
+
+.adm-site-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--adm-line);
+  transition: background-color 0.15s;
+}
+
+.adm-site-item.is-editing {
+  background: rgb(246 231 161 / 0.35);
+  box-shadow: inset 3px 0 0 var(--color-ember);
+}
+
+.adm-site-item.is-off .adm-site-item-title,
+.adm-site-item.is-off .adm-site-item-body {
+  color: var(--color-ink-soft);
+}
+
+.adm-site-item-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-site-item-title {
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.adm-site-item-body {
+  margin-top: 2px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.adm-site-item-meta {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-item-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 639px) {
+  .adm-site-item {
+    flex-direction: column;
+  }
+
+  .adm-site-item-actions {
+    width: 100%;
+  }
+
+  .adm-site-item-actions .adm-btn {
+    flex: 1;
+  }
+}
+
+/* ------------------------------------------------------------ Settings */
+
+.adm-site-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-site-settings {
+  display: grid;
+  gap: 16px;
+}
+
+/* Jump links: a row of chips on phones, a sticky list on wide screens. */
+.adm-site-jump {
+  display: flex;
+  gap: 6px;
+  margin: 0 -14px;
+  padding: 0 14px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.adm-site-jump::-webkit-scrollbar {
+  display: none;
+}
+
+.adm-site-jump a {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--adm-paper);
+  box-shadow: inset 0 0 0 1px var(--adm-line);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.adm-site-jump a:hover {
+  background: var(--color-cream-deep);
+}
+
+@media (min-width: 1100px) {
+  .adm-site-settings {
+    grid-template-columns: 170px minmax(0, 760px);
+    align-items: start;
+    gap: 28px;
+  }
+
+  .adm-site-jump {
+    position: sticky;
+    top: 84px;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .adm-site-jump a {
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-soft);
+  }
+
+  .adm-site-jump a:hover {
+    color: var(--color-ink);
+  }
+}
+
+.adm-site-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+
+.adm-site-anchor {
+  scroll-margin-top: 80px;
+}
+
+.adm-site-anchor:target .adm-card {
+  box-shadow:
+    0 0 0 2px var(--color-ember),
+    0 10px 24px -18px rgb(22 19 15 / 0.45);
+}
+
+/* Typed numbers: label on the left, box on the right. */
+.adm-site-numbers {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-site-num {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-site-num-label label {
+  cursor: pointer;
+}
+
+.adm-site-num-label b {
+  display: block;
+  font-weight: 600;
+}
+
+.adm-site-num-label small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-num-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(22 19 15 / 0.16);
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-num-box:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+}
+
+.adm-site-num-box.is-error {
+  box-shadow: inset 0 0 0 1.5px var(--adm-bad);
+}
+
+.adm-site-num-box input {
+  width: 72px;
+  padding: 9px 0;
+  background: transparent;
+  outline: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.adm-site-num-box input::-webkit-outer-spin-button,
+.adm-site-num-box input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.adm-site-num-error {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--adm-bad);
+}
+
+.adm-site-num .adm-site-num-error {
+  margin-top: 0;
+}
+
+@media (max-width: 479px) {
+  .adm-site-num {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-site-num-box {
+    justify-self: start;
+  }
+}
+
+/* Blocked words and reserved names, as chips. */
+.adm-site-block {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-site-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.adm-site-word {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  gap: 2px;
+  padding: 4px 4px 4px 11px;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.adm-site-words.is-read .adm-site-word {
+  padding-right: 11px;
+  background: var(--adm-paper);
+  box-shadow: inset 0 0 0 1px var(--adm-line);
+}
+
+.adm-site-word button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--color-ink-soft);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+/* Bigger remove targets for fingers. */
+@media (pointer: coarse) {
+  .adm-site-word {
+    padding-block: 2px;
+  }
+
+  .adm-site-word button {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.adm-site-word button {
+  flex: none;
+}
+
+.adm-site-word button:hover {
+  background: var(--adm-bad-bg);
+  color: var(--adm-bad);
+}
+
+.adm-site-word svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.adm-site-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.adm-site-add .adm-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Admin security rows. */
+.adm-site-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-site-rows > div:first-child {
+  padding-top: 0;
+}
+
+.adm-site-rows dt {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.adm-site-rows dt small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+
+.adm-site-rows dd {
+  flex: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-site-signins {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-site-signins ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.adm-site-signins li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.84rem;
+}
+
+.adm-site-signins li span:last-child {
+  color: var(--color-ink-soft);
+}
+
+.adm-site-signout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 14px;
+}
+
+.adm-site-signout > div {
+  flex: 1 1 240px;
+}
+
+/* Old → new, in the price confirm. */
+.adm-site-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
+.adm-site-diff li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.adm-site-diff s {
+  color: var(--color-ink-soft);
+}
+
+.adm-site-diff small {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--color-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-site-strip {
+    animation: none;
+  }
+}
