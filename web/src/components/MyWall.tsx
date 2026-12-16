@@ -187,18 +187,28 @@ export function MyWall() {
     const b = spanFor(box(false));
     const dx = c.x - was.x;
     const dy = c.y - was.y;
-    const side: Side | null =
-      dx < 0 && c.x <= b.x[0] + 1
-        ? "left"
-        : dx > 0 && c.x >= b.x[1] - 1
-          ? "right"
-          : dy < 0 && c.y <= b.y[0] + 1
-            ? "top"
-            : dy > 0 && c.y >= b.y[1] - 1
-              ? "bottom"
-              : null;
-    if (side) return showPeek(side);
+    const at: Record<Side, boolean> = {
+      left: c.x <= b.x[0] + 1,
+      right: c.x >= b.x[1] - 1,
+      top: c.y <= b.y[0] + 1,
+      bottom: c.y >= b.y[1] - 1,
+    };
+    const toward: Record<Side, boolean> = {
+      left: dx < 0 && at.left,
+      right: dx > 0 && at.right,
+      top: dy < 0 && at.top,
+      bottom: dy > 0 && at.bottom,
+    };
     const s = reachRef.current;
+    // In a corner both sides are reached. Keep the one already showing while
+    // you're still at its edge: switching would change how far the view may
+    // go, so the view and the invite would jump back and forth.
+    if (s && at[s]) {
+      if (toward[s]) showPeek(s);
+      return;
+    }
+    const side = (["left", "right", "top", "bottom"] as Side[]).find((x) => toward[x]) ?? null;
+    if (side) return showPeek(side);
     if (!s) return;
     const w = frame.clientWidth / 2 / zoomRef.current;
     const h = frame.clientHeight / 2 / zoomRef.current;
