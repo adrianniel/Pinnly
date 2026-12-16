@@ -90,11 +90,16 @@ export function WallButtons({
   onTopic: (t: string | null) => void;
   locked?: boolean;
   onUpgrade?: () => void;
-  onSnapshot: () => Promise<void>;
+  /** Saves the picture; false when it couldn't be made. */
+  onSnapshot: () => Promise<boolean>;
   hidden?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** The snapshot: being taken, just saved (a flash, a tick and a note), or failed. */
+  const [snap, setSnap] = useState<"idle" | "busy" | "done" | "fail">("idle");
+  const snapTimer = useRef(0);
+  useEffect(() => () => clearTimeout(snapTimer.current), []);
+  const busy = snap === "busy";
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -133,21 +138,43 @@ export function WallButtons({
       )}
       <button
         type="button"
-        className="wall-button"
+        className={`wall-button is-snap is-${snap}`}
         aria-label="Save a snapshot of the wall"
         title="Snapshot"
         disabled={busy}
         onClick={async () => {
-          setBusy(true);
-          await onSnapshot().catch(() => undefined);
-          setBusy(false);
+          clearTimeout(snapTimer.current);
+          setSnap("busy");
+          const ok = await onSnapshot().catch(() => false);
+          setSnap(ok ? "done" : "fail");
+          snapTimer.current = window.setTimeout(() => setSnap("idle"), 2400);
         }}
       >
-        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
-          <path d="M2.5 6.5h3l1.5-2h6l1.5 2h3v9h-15z" />
-          <circle cx="10" cy="11" r="3" />
-        </svg>
+        {snap === "done" ? (
+          <svg key="tick" className="snap-tick" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+            <path d="M2.5 6.5h3l1.5-2h6l1.5 2h3v9h-15z" />
+            <circle cx="10" cy="11" r="3" />
+          </svg>
+        )}
+        {(snap === "done" || snap === "fail") && (
+          <span className={`snap-note ${snap === "fail" ? "is-fail" : ""}`} role="status">
+            {snap === "done" ? (
+              <>
+                <b>Snapshot saved!</b>
+                <small>Check your downloads.</small>
+              </>
+            ) : (
+              <b>Couldn&apos;t save it. Try again.</b>
+            )}
+          </span>
+        )}
       </button>
+      {/* The shutter: a quick white flash over everything as the picture is taken. */}
+      {snap !== "idle" && <div className="snap-flash" aria-hidden />}
 
       {open && topics && (
         <div className="topic-pop" role="menu" aria-label="Topics">

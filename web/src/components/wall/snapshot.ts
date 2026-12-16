@@ -99,7 +99,7 @@ function logo(g: CanvasRenderingContext2D, x: number, y: number, size: number, f
   return width;
 }
 
-export async function snapshotWall({ canvas, zoom, squares, name, username, topic }: Info) {
+export async function snapshotWall({ canvas, zoom, squares, name, username, topic }: Info): Promise<boolean> {
   await document.fonts.ready;
   const origin = canvas.getBoundingClientRect();
   /** Where an element's middle is, in wall px. */
@@ -123,7 +123,7 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, topi
   c.width = W;
   c.height = H;
   const g = c.getContext("2d");
-  if (!g) return;
+  if (!g) return false;
 
   const shadow = (blur = 18, y = 8, a = 0.32) => {
     g.shadowColor = `rgb(22 19 15 / ${a})`;
@@ -397,5 +397,7 @@ export async function snapshotWall({ canvas, zoom, squares, name, username, topi
   g.letterSpacing = "0px";
 
   const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/png"));
-  if (blob) download(blob, `pinnly-${username}-wall.png`);
+  if (!blob) return false;
+  download(blob, `pinnly-${username}-wall.png`);
+  return true;
 }
