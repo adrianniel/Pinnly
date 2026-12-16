@@ -20,10 +20,12 @@ export type Account = {
   deletesUsed: number;
   /** The wall's topics (Wall+): the built-in ones, then any added. */
   topics: string[];
+  /** Where your photo is pinned on your wall, in wall px from its middle (the default). */
+  photoAt: { x: number; y: number };
 };
 
 const KEY = "pinnly:account";
-const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: DEFAULT_TOPICS };
+const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: DEFAULT_TOPICS, photoAt: { x: 0, y: 0 } };
 const EVENT = "pinnly-account";
 
 const read = (): Account => {
