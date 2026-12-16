@@ -3,6 +3,8 @@ export type NewWall = { name: string; username: string; hasPhoto: boolean };
 
 /** Where the new wall waits in sessionStorage. */
 export const NEW_WALL = "pinnly:new-wall";
+/** Going to the wall under the Pinnly cover (from Log in or sign-up): the wall lifts it. */
+export const ARRIVE_BRAND = "pinnly:arrive-brand";
 
 /*
  * Sample accounts, for the design phase only: there's no server yet, so the

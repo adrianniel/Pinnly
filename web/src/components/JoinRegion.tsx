@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
+import { createPortal } from "react-dom";
+import { BrandLoader } from "./BrandLoader";
+import { ARRIVE_BRAND, findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
-import { ARRIVE } from "./wall/travel";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
 import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
@@ -49,8 +50,18 @@ export function JoinRegion() {
   const [done, setDone] = useState(false);
   /** Log in found no wall for this. */
   const [missing, setMissing] = useState("");
-  /** Logged in: the card unpins and flies off, then the wall glides in. */
+  /** Logged in: the card unpins and flies off, then the Pinnly cover comes up. */
   const [leaving, setLeaving] = useState(false);
+  /** On the way to the wall: the Pinnly cover, Pako flying in the P's place. The wall lifts it. */
+  const [cover, setCover] = useState(false);
+  /** Up comes the cover; once it's in, on to the wall. */
+  const toWall = (wait = 0) => {
+    sessionStorage.setItem(ARRIVE_BRAND, "1");
+    router.prefetch("/wall");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => setCover(true), still ? 0 : wait);
+    window.setTimeout(() => router.push("/wall"), still ? 0 : wait + 420);
+  };
   const [wall, setWall] = useState<NewWall | null>(null);
   /** The photo as framed in the setup step, if one was picked. */
   const frameRef = useRef<Frame | null>(null);
@@ -90,6 +101,13 @@ export function JoinRegion() {
 
   return (
     <div className="region-stack">
+      {cover &&
+        createPortal(
+          <div className="brand-cover" aria-hidden>
+            <BrandLoader ready={false} />
+          </div>,
+          document.body,
+        )}
       <h2
         id="join-title"
         tabIndex={-1}
@@ -115,7 +133,8 @@ export function JoinRegion() {
               rememberAccount({ ...wall, email: google ? null : email.trim() || null });
               signIn(wall);
             }
-            router.push("/wall");
+            // The wall picks up the cover and builds itself under it.
+            toWall();
           }}
         />
       ) : (
@@ -252,17 +271,8 @@ export function JoinRegion() {
                 sessionStorage.setItem(WELCOME_BACK, "1");
                 setLeaving(true);
                 pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
-                // Fetched while the card flies, so the wall is ready the moment it's gone.
-                router.prefetch("/wall");
-                const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                window.setTimeout(
-                  () => {
-                    // The wall comes up from below, as the card went up: one move, no stop between.
-                    sessionStorage.setItem(ARRIVE, JSON.stringify({ x: 0, y: window.innerHeight * 0.9, at: Date.now() }));
-                    router.push("/wall");
-                  },
-                  still ? 0 : 820,
-                );
+                // The wall carries the cover on, and lifts it.
+                toWall(760);
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />

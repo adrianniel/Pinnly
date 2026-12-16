@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { loadPhoto, markPhoto, NEW_WALL, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
+import { ARRIVE_BRAND, loadPhoto, markPhoto, NEW_WALL, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
+import { BrandLoader } from "./BrandLoader";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 import { useAccount } from "./wall/account";
@@ -44,6 +45,8 @@ import { makeRoom, type Rect, type Spot } from "./wall/makeRoom";
 
 /** The wall has been built and shown once this visit. */
 const SEEN = "pinnly:wall-seen";
+/** The least time Pako flies on that cover before turning back into the P. */
+const ARRIVE_MS = 650;
 
 type Phase = "preparing" | "reveal" | "ask" | "tour" | "done";
 
@@ -86,6 +89,8 @@ export function MyWall() {
     return () => clearTimeout(t);
   }, [welcome]);
   const [step, setStep] = useState(0);
+  /** Arriving from Log in: the Pinnly cover shows, then lifts. */
+  const [arriving, setArriving] = useState<"loading" | "ready" | "leaving" | null>(null);
   const [copied, setCopied] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [account, setAccount] = useAccount();
@@ -117,6 +122,8 @@ export function MyWall() {
   /** Bumped when the tour starts or is skipped: a flight already under way is dropped. */
   const genRef = useRef(0);
   const timers = useRef<number[]>([]);
+  /** The "Welcome back" waiting for the arrival cover to lift. */
+  const welcomeRef = useRef("");
 
   // The wall from sign-up. Read once the page is in the browser, before it's first
   // drawn (a layout effect), so arriving from log-in never shows an empty page.
@@ -132,9 +139,16 @@ export function MyWall() {
     if (parsed && sessionStorage.getItem(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
     // Just logged in: a note to greet you, once.
+    // A new wall builds under its own sheet; one seen before (Log in) just lifts the cover.
+    const cover = !!parsed && !!sessionStorage.getItem(ARRIVE_BRAND) && !!sessionStorage.getItem(SEEN);
+    sessionStorage.removeItem(ARRIVE_BRAND);
+    if (cover) setArriving("loading");
     if (parsed && sessionStorage.getItem(WELCOME_BACK)) {
       sessionStorage.removeItem(WELCOME_BACK);
-      setWelcome(parsed.name.split(" ")[0] || parsed.username);
+      const first = parsed.name.split(" ")[0] || parsed.username;
+      // Under the cover, it waits for the cover to lift.
+      if (cover) welcomeRef.current = first;
+      else setWelcome(first);
     }
   }, []);
 
@@ -301,11 +315,32 @@ export function MyWall() {
   useEffect(() => {
     if (!wall || sessionStorage.getItem(SEEN)) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // The last line ("ready!") lets Pako turn back into the P; then the sheet lifts (see built).
     const ids = STEPS.map((_, i) => window.setTimeout(() => setStep(i), still ? 0 : i * STEP_MS));
-    const reveal = window.setTimeout(() => setPhase("reveal"), still ? 200 : STEPS.length * STEP_MS + 300);
-    const ask = window.setTimeout(() => setPhase("ask"), still ? 300 : STEPS.length * STEP_MS + 1900);
-    return () => [...ids, reveal, ask].forEach(clearTimeout);
+    return () => ids.forEach(clearTimeout);
   }, [wall]);
+
+  /** The wordmark is whole again: the sheet lifts, and then Pako asks about the tour. */
+  const built = () => {
+    if (phase !== "preparing") return;
+    setPhase("reveal");
+    later(() => setPhase("ask"), 1500);
+  };
+
+  // From Log in: Pako flies a moment on the cover, then turns back into the P.
+  useEffect(() => {
+    if (arriving !== "loading") return;
+    const t = window.setTimeout(() => setArriving("ready"), ARRIVE_MS);
+    return () => clearTimeout(t);
+  }, [arriving]);
+  const arrived = () => {
+    setArriving("leaving");
+    later(() => setArriving(null), 1000);
+    if (welcomeRef.current) {
+      setWelcome(welcomeRef.current);
+      welcomeRef.current = "";
+    }
+  };
 
   /**
    * Pako flies to stand on top of an element, and maybe says something. He
@@ -823,17 +858,25 @@ export function MyWall() {
         </button>
       )}
 
-      {/* Putting it up: a sheet over the wall that lifts away when it's ready. */}
+      {/* Putting it up: the Pinnly cover, Pako flying in the P's place while it's built. */}
       <div className={`mywall-sheet ${phase === "preparing" ? "" : "is-off"}`} aria-live="polite">
-        <div className="hero-pako-body is-flying mywall-busy" aria-hidden>
-          <PakoWings />
-          <Pako className="relative size-full text-ink" />
-        </div>
-        {/* Keyed, so each line fades in as it changes. */}
-        <p key={step} className="mywall-line font-display text-xl font-bold tracking-tight">
-          {STEPS[step]}
-        </p>
+        <BrandLoader
+          ready={step === STEPS.length - 1}
+          onDone={built}
+          // Keyed, so each line fades in as it changes.
+          line={
+            <p key={step} className="mywall-line">
+              {STEPS[step]}
+            </p>
+          }
+        />
       </div>
+      {/* Back from Log in: the same cover, carried over from the landing page, lifts. */}
+      {arriving && (
+        <div className={`mywall-sheet ${arriving === "leaving" ? "is-off" : ""}`}>
+          <BrandLoader ready={arriving !== "loading"} onDone={arrived} />
+        </div>
+      )}
     </div>
   );
 }
