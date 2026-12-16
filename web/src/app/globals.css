@@ -4761,6 +4761,37 @@ fieldset.menu-card legend {
 }
 
 /* A topic picked: its notes glide in round the photo; the rest step away. */
+/* Edit mode: your photo can be dragged anywhere on the wall. */
+.mywall.is-editing .mywall-center {
+  cursor: move;
+  touch-action: none;
+}
+
+.mywall.is-editing .mywall-photo {
+  outline: 1.5px dashed rgb(169 68 26 / 0.55);
+  outline-offset: 6px;
+}
+
+.mywall-center.is-held {
+  z-index: 8;
+}
+
+.mywall-center.is-held .mywall-photo {
+  scale: 1.03;
+  box-shadow: 0 22px 40px -18px rgb(30 22 12 / 0.45);
+}
+
+.mywall-center.is-bumped .mywall-photo {
+  animation: note-bump 0.45s;
+}
+
+/* Notes stepping aside for the photo glide to their new spots. */
+.mywall.is-settling .pnote {
+  transition:
+    left 0.6s var(--ease-out-expo),
+    top 0.6s var(--ease-out-expo);
+}
+
 .mywall:not(.is-editing) .pnote {
   transition:
     box-shadow 0.3s,

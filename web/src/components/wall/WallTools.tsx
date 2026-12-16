@@ -57,9 +57,9 @@ export function gather(notes: WallNote[], topic: string | null): Map<string, { x
 export const gatherZoom = () => Math.min(1, window.innerWidth / 1150, (window.innerHeight - 120) / 1050);
 
 /** The label over a topic's gathered notes. */
-export function TopicLabel({ topic, count, onClear }: { topic: string; count: number; onClear: () => void }) {
+export function TopicLabel({ topic, count, onClear, at }: { topic: string; count: number; onClear: () => void; at?: { x: number; y: number } }) {
   return (
-    <div className="topic-label no-drag" style={{ top: TOPIC_LABEL_Y }} role="status">
+    <div className="topic-label no-drag" style={{ left: at?.x ?? 0, top: TOPIC_LABEL_Y + (at?.y ?? 0) }} role="status">
       <span className="topic-label-pin" aria-hidden />
       <b>{topic}</b>
       <small>

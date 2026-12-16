@@ -16,6 +16,7 @@ import { ZoomControls } from "./wall/ZoomControls";
 import { MyWallInfo } from "./wall/WallStats";
 import { snapshotWall } from "./wall/snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
+import { makeRoom, type Rect, type Spot } from "./wall/makeRoom";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -28,6 +29,9 @@ import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/
  * push on. Reach an edge and a note peeks out on the far side of that border,
  * inviting you to extend the wall that way; swipe on to read it all. The view
  * is always yours: nothing moves it but you. Head back in and the note goes.
+ *
+ * Your photo starts in the middle; in edit mode you can drag it anywhere on
+ * the wall, and the notes it would cover step aside to make room.
  *
  * Friends' notes pin up around the photo; hover one (or tap it) to react,
  * share it, or find out who pinned it. Notes pinned past the border wait
@@ -85,6 +89,15 @@ export function MyWall() {
   const [copied, setCopied] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [account, setAccount] = useAccount();
+  /** Where the photo is pinned, kept for the handlers. */
+  const photoAt = account.photoAt;
+  const photoAtRef = useRef(photoAt);
+  useEffect(() => {
+    photoAtRef.current = photoAt;
+  }, [photoAt]);
+  const centerRef = useRef<HTMLDivElement>(null);
+  /** Notes are stepping aside for the photo: they glide instead of jumping. */
+  const [settling, setSettling] = useState(false);
   const [notes, setNotes] = useState<WallNote[]>(MY_NOTES);
   const [editing, setEditing] = useState(false);
   /** Seeing one topic's notes only (Wall+); the rest fade back. */
@@ -170,7 +183,7 @@ export function MyWall() {
       bottom: e + OUT.bottom + (r === "bottom" ? INVITE_REACH.y : 0),
     };
   };
-  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, spanFor, zoomBy, home, fit } = useCamera({
+  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, spanFor, zoomBy, fit } = useCamera({
     enabled: !!wall,
     box,
     onMove: (c, was, byUser) => byUser && watchEdges(c, was),
@@ -255,14 +268,17 @@ export function MyWall() {
   // A topic picked: its notes gather round the photo; the view comes to see them.
   const gatheredTopic = account.plan === "plus" && !editing ? topic : null;
   useEffect(() => {
-    if (gatheredTopic) glide({ x: 0, y: -20 }, undefined, 650, gatherZoom());
+    if (gatheredTopic) glide({ x: photoAtRef.current.x, y: photoAtRef.current.y - 20 }, undefined, 650, gatherZoom());
     // Only when the topic changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gatheredTopic]);
 
-  // The home button in the top bar, pressed on your own wall: back to the middle.
+  /** Home: back to your photo, wherever it's pinned. */
+  const goHome = () => glide(photoAtRef.current, undefined, 500, 1);
+
+  // The home button in the top bar, pressed on your own wall: back to your photo.
   useEffect(() => {
-    const back = () => home();
+    const back = () => goHome();
     window.addEventListener("wall-home", back);
     return () => window.removeEventListener("wall-home", back);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -360,7 +376,7 @@ export function MyWall() {
     bubbleRef.current?.classList.remove("is-on");
     setPhase("tour");
     const beats: [string, string][] = [
-      [".mywall-photo", `This is you, ${wall.name.split(" ")[0] || "friend"}, right in the middle of your wall.`],
+      [".mywall-photo", `This is you, ${wall.name.split(" ")[0] || "friend"}, pinned on your wall. You can move it in edit mode.`],
       [".mywall-handle", `And this is your wall's address: @${wall.username}.`],
       [".mywall-share", "Share your link. Friends use it to pin notes for you."],
       [".pnote", "Their notes pin up around you. Hover one to react or share it."],
@@ -425,6 +441,107 @@ export function MyWall() {
     el.addEventListener("pointercancel", up);
   };
 
+  /** An element's box on the wall, in wall px. */
+  const wallRect = (el: Element): Rect => {
+    const o = (canvasRef.current as HTMLElement).getBoundingClientRect();
+    const z = zoomRef.current;
+    const r = el.getBoundingClientRect();
+    return { l: (r.left - o.left) / z, t: (r.top - o.top) / z, r: (r.right - o.left) / z, b: (r.bottom - o.top) / z };
+  };
+  /** The photo, its bio and its share button together, on the wall. */
+  const photoRect = (): Rect | null => {
+    const parts = [...(centerRef.current?.children ?? [])].filter((c) => !c.classList.contains("sr-only")).map(wallRect);
+    if (!parts.length) return null;
+    return {
+      l: Math.min(...parts.map((p) => p.l)),
+      t: Math.min(...parts.map((p) => p.t)),
+      r: Math.max(...parts.map((p) => p.r)),
+      b: Math.max(...parts.map((p) => p.b)),
+    };
+  };
+  /** Each note's centre and size, as pinned (not tilted or zoomed). */
+  const spots = (list: WallNote[]): Spot[] =>
+    list.flatMap((n) => {
+      const el = canvasRef.current?.querySelector<HTMLElement>(`.pnote[data-note="${n.id}"]`);
+      return el ? [{ id: n.id, x: n.x, y: n.y, w: el.offsetWidth, h: el.offsetHeight }] : [];
+    });
+  /** Notes the photo covers step aside; null when there's no room for them. */
+  const roomFor = (list: WallNote[]) => {
+    const keep = photoRect();
+    return keep ? makeRoom(spots(list), keep, WALL / 2) : new Map<string, { x: number; y: number }>();
+  };
+  const settle = (moved: Map<string, { x: number; y: number }>) => {
+    if (!moved.size) return;
+    setSettling(true);
+    setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
+    later(() => setSettling(false), 700);
+  };
+
+  // Your photo pinned somewhere else (from before): the notes it covers move aside.
+  useEffect(() => {
+    if (!wall || (!photoAt.x && !photoAt.y)) return;
+    const raf = requestAnimationFrame(() => {
+      const moved = roomFor(notes);
+      if (moved?.size) setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
+    });
+    return () => cancelAnimationFrame(raf);
+    // Only when the photo's spot is read or changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wall, photoAt.x, photoAt.y]);
+
+  /**
+   * Edit mode: drag your photo to move it. It stays inside your wall; the
+   * notes it lands on step aside. If there's no room for them, it goes back.
+   */
+  const grabPhoto = (e: ReactPointerEvent<HTMLElement>) => {
+    const el = centerRef.current;
+    if (!editing || !el || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    el.classList.add("is-held");
+    const start = photoAtRef.current;
+    const from = { x: e.clientX, y: e.clientY };
+    const z = zoomRef.current;
+    const box = photoRect();
+    const lim = WALL / 2 - 8;
+    // How far the photo's box reaches from its pin, each way: it stays inside the wall.
+    const reach = box ? { l: box.l - start.x, r: box.r - start.x, t: box.t - start.y, b: box.b - start.y } : { l: 0, r: 0, t: 0, b: 0 };
+    const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
+    let at = start;
+    const place = (p: { x: number; y: number }) => {
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+    };
+    const move = (ev: PointerEvent) => {
+      at = {
+        x: clamp(start.x + (ev.clientX - from.x) / z, -lim - reach.l, lim - reach.r),
+        y: clamp(start.y + (ev.clientY - from.y) / z, -lim - reach.t, lim - reach.b),
+      };
+      place(at);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      el.classList.remove("is-held");
+      if (at.x === start.x && at.y === start.y) return;
+      const moved = roomFor(notes);
+      if (!moved) {
+        place(start);
+        el.classList.add("is-bumped");
+        later(() => el.classList.remove("is-bumped"), 500);
+        return;
+      }
+      photoAtRef.current = at;
+      setAccount({ photoAt: at });
+      settle(moved);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+
   const skip = () => {
     genRef.current++;
     clearTimers();
@@ -475,7 +592,7 @@ export function MyWall() {
   const closeSheet = () => setSheet(null);
 
   return (
-    <div className={`mywall ${shown ? "is-shown" : ""} ${phase === "ask" ? "is-asking" : ""} ${editing ? "is-editing" : ""}`}>
+    <div className={`mywall ${shown ? "is-shown" : ""} ${phase === "ask" ? "is-asking" : ""} ${editing ? "is-editing" : ""} ${settling ? "is-settling" : ""}`}>
       <TopBar
         me={wall}
         hidden={!shown}
@@ -506,7 +623,7 @@ export function MyWall() {
       {editing && (
         <div className="editbar" role="status">
           <p>
-            <b>Editing your wall.</b> Drag a note to move it; notes can&apos;t overlap.{" "}
+            <b>Editing your wall.</b> Drag a note or your photo to move it; nothing overlaps.{" "}
             <span className="text-ink-soft">{plus ? "Deletes: no limit." : `Deletes left: ${5 - account.deletesUsed} of 5.`}</span>
           </p>
           <button type="button" className="join-submit" onClick={() => setEditing(false)}>
@@ -578,12 +695,12 @@ export function MyWall() {
             </section>
           ))}
 
-          {only && <TopicLabel topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
+          {only && <TopicLabel at={photoAt} topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
 
           {notes.map((n, i) => (
             <div key={n.id} className={`mywall-pin ${bumped === n.id ? "is-bumped" : ""}`} style={{ "--i": i } as CSSProperties}>
               <NoteCard
-                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id) } : n}
+                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id), x: gathered.get(n.id)!.x + photoAt.x, y: gathered.get(n.id)!.y + photoAt.y } : n}
                 away={!!only && !gathered.has(n.id)}
                 viewer="owner"
                 plan={account.plan}
@@ -602,7 +719,13 @@ export function MyWall() {
             </div>
           ))}
 
-          <div className="mywall-center">
+          <div
+            ref={centerRef}
+            className={`mywall-center ${editing ? "no-drag" : ""}`}
+            style={{ left: photoAt.x, top: photoAt.y }}
+            onPointerDown={grabPhoto}
+            title={editing ? "Drag to move your photo" : undefined}
+          >
             <figure className="mywall-photo">
               <div className="mywall-photo-img">
                 {photo ? (
@@ -659,7 +782,7 @@ export function MyWall() {
         waiting={MY_WAITING.length}
         hidden={!shown || phase !== "done" || editing}
       />
-      <ZoomControls zoom={zoom} hidden={!shown} pako={phase === "done"} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
+      <ZoomControls zoom={zoom} hidden={!shown} pako={phase === "done"} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={goHome} onFit={fit} />
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} onUpgrade={() => setSheet({ kind: "upgrade" })} />}
       {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}
