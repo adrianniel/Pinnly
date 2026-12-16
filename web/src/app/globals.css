@@ -1438,6 +1438,77 @@
   will-change: transform, opacity;
 }
 
+/* The wordmark while something loads (BrandLoader): Pako flies in the P's place. */
+.brand-load {
+  --logo-gap: var(--color-cream-deep);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4rem;
+  color: var(--color-ink);
+}
+
+.brand-load-mark {
+  position: relative;
+  line-height: 1;
+  visibility: hidden;
+}
+
+.brand-load-mark.is-placed {
+  visibility: visible;
+}
+
+.brand-load-mark [data-part="p"] {
+  opacity: 0;
+  transform-origin: 42% 45%;
+}
+
+.intro-pako.is-bobbing {
+  animation: brand-bob 0.62s ease-in-out infinite alternate;
+}
+
+@keyframes brand-bob {
+  from {
+    translate: 0 0.02em;
+  }
+  to {
+    translate: 0 -0.16em;
+  }
+}
+
+.brand-load-line {
+  min-height: 1.75rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-ink-soft);
+}
+
+/* A cover over the page while it moves on to your wall: it fades in, plain cream-deep. */
+.brand-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: var(--color-cream-deep);
+  animation: brand-cover-in 0.38s ease-out;
+}
+
+@keyframes brand-cover-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-pako.is-bobbing,
+  .brand-cover {
+    animation: none;
+  }
+}
+
 /* The head turns at the neck, for the nod. */
 .pako-head {
   transform-box: view-box;

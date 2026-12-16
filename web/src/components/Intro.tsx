@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
-import { PAKO_TO_P } from "./pakoMorph";
+import { drawPakoMorph, PAKO_TO_P } from "./pakoMorph";
 
 /*
  * The landing intro, on every load. The wordmark sits in the middle of a
@@ -168,20 +168,7 @@ export function Intro() {
       const paths = [...morph.querySelectorAll("path")];
       const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
       let frame = 0;
-      const draw = (t: number) => {
-        PAKO_TO_P.forEach((part, i) => {
-          const { from, to } = part;
-          let d = "";
-          for (let j = 0; j < from.length; j += 2) {
-            const x = from[j] + (to[j] - from[j]) * t;
-            const y = from[j + 1] + (to[j + 1] - from[j + 1]) * t;
-            d += `${j ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
-          }
-          paths[i].setAttribute("d", `${d}Z`);
-          // The beak's gap of background grows in as it reaches the i.
-          if (part.kind === "beak") paths[i].setAttribute("stroke-width", (56 * t).toFixed(1));
-        });
-      };
+      const draw = (t: number) => drawPakoMorph(paths, t);
       const tick = (now: number) => {
         const t = Math.min(1, (now - t0) / (T.morph[1] - T.morph[0]));
         draw(ease(t));
