@@ -1,24 +1,29 @@
 import type { Metadata } from "next";
-import {
-  Bricolage_Grotesque,
-  Martian_Mono,
-  Schibsted_Grotesk,
-} from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({
+// The fonts live in app/fonts (latin, variable weight), so they load the same
+// every time, even offline. Downloading them from Google on each compile
+// sometimes failed and the page fell back to a system font.
+const bricolage = localFont({
+  src: "./fonts/bricolage-grotesque.woff2",
   variable: "--font-bricolage",
-  subsets: ["latin"],
+  weight: "200 800",
+  display: "swap",
 });
 
-const schibsted = Schibsted_Grotesk({
+const schibsted = localFont({
+  src: "./fonts/schibsted-grotesk.woff2",
   variable: "--font-schibsted",
-  subsets: ["latin"],
+  weight: "400 900",
+  display: "swap",
 });
 
-const martian = Martian_Mono({
+const martian = localFont({
+  src: "./fonts/martian-mono.woff2",
   variable: "--font-martian",
-  subsets: ["latin"],
+  weight: "100 800",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
