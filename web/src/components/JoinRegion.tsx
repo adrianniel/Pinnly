@@ -215,13 +215,19 @@ export function JoinRegion() {
               onSubmit={async (e) => {
                 stop(e);
                 const form = new FormData(e.currentTarget);
+                const username = String(form.get("username") ?? "");
                 const frame = frameRef.current;
                 // Cut at full quality, the size it is in the photo as uploaded.
-                await savePhoto(frame ? await cut(frame) : null, frame && sourceOf(frame)).catch(() => undefined);
+                const blob = frame ? await cut(frame) : null;
+                // Only a photo that was really kept counts: the wall looks for it.
+                const kept = await savePhoto(username, blob, frame && sourceOf(frame)).then(
+                  () => Boolean(blob),
+                  () => false,
+                );
                 setWall({
                   name: String(form.get("name") ?? "").trim(),
-                  username: String(form.get("username") ?? ""),
-                  hasPhoto: Boolean(frame),
+                  username,
+                  hasPhoto: kept,
                 });
                 go("terms");
               }}

@@ -92,7 +92,9 @@ export function MyWall() {
   /** Arriving from Log in: the Pinnly cover shows, then lifts. */
   const [arriving, setArriving] = useState<"loading" | "ready" | "leaving" | null>(null);
   const [copied, setCopied] = useState(false);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoUrl, setPhoto] = useState<string | null>(null);
+  // Its URL is revoked once there's no photo to show: never render that one.
+  const photo = wall?.hasPhoto ? photoUrl : null;
   const [account, setAccount] = useAccount();
   /** Where the photo is pinned, kept for the handlers. */
   const photoAt = account.photoAt;
@@ -167,9 +169,10 @@ export function MyWall() {
     if (!wall?.hasPhoto) return;
     let url = "";
     let live = true;
-    loadPhoto()
+    loadPhoto(wall.username)
       .then((blob) => {
-        if (!blob || !live) return;
+        if (!live) return;
+        if (!blob) return setPhoto(null);
         url = URL.createObjectURL(blob);
         setPhoto(url);
       })
@@ -633,7 +636,11 @@ export function MyWall() {
         hidden={!shown}
         photo={photo}
         onPhoto={async (blob, source) => {
-          await savePhoto(blob, source).catch(() => undefined);
+          const kept = await savePhoto(wall.username, blob, source).then(
+            () => true,
+            () => false,
+          );
+          if (!kept) return;
           markPhoto(wall);
           // A new wall object: the photo is loaded again, the new one.
           setWall({ ...wall, hasPhoto: true });
