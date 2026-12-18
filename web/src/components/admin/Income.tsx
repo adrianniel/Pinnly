@@ -45,9 +45,16 @@ type Tx = Payment & { state: PaymentStatus; day: number };
  * time (and Next can prerender it), then dates fill in after hydration.
  */
 let clientNow: number | null = null;
-const noSubscribe = () => () => {};
+/** Each minute, "now" moves on: a tab left open past midnight starts a new day. */
+const subscribeNow = (fn: () => void) => {
+  const t = window.setInterval(() => {
+    clientNow = Date.now();
+    fn();
+  }, 60_000);
+  return () => window.clearInterval(t);
+};
 const readNow = () => (clientNow ??= Date.now());
-const useNow = () => useSyncExternalStore(noSubscribe, readNow, () => null);
+const useNow = () => useSyncExternalStore(subscribeNow, readNow, () => null);
 
 /** Which day a payment falls on: 0 is today. Calendar days once "now" is known. */
 function dayIndex(daysAgo: number, now: number | null) {
