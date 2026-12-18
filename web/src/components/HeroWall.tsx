@@ -1280,12 +1280,16 @@ export function HeroWall() {
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Only the main button drags: a right-click's menu can swallow its pointerup.
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     touchedRef.current = performance.now();
     stillFlaps(hereRef.current);
     if (glideRef.current) return;
     if ((e.target as HTMLElement).closest(".hero-pako")) return;
     // The sign-up note is for writing on, not for dragging the wall.
     if ((e.target as HTMLElement).closest(".join-card")) return;
+    // There's only one mouse: a drag still open when it's pressed again lost its pointerup.
+    if (e.pointerType === "mouse") dragRef.current = null;
     const d = dragRef.current;
     if (d) {
       d.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1508,6 +1512,7 @@ export function HeroWall() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
         role="region"
         aria-label="A sample wall"
       >
