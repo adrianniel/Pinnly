@@ -7,7 +7,7 @@ import { ARRIVE, TRAVEL, TRAVEL_MS } from "./travel";
  * Moving around a wall, like the portfolio's pinboard:
  *   - drag it (it coasts a little when you let go), or scroll / swipe on a trackpad;
  *   - pinch with two fingers, or Ctrl/⌘ + scroll (a trackpad pinch), to zoom;
- *   - + / − / 0 on the keyboard, or the controls (see ZoomControls).
+ *   - + / − / 0 and the arrow keys on the keyboard, or the controls (see ZoomControls).
  * The view stops at the edges of `box`, stretching a little past them like
  * elastic and springing back when you let go. It only moves because you
  * moved it, or because the page asked (glide).
@@ -272,10 +272,19 @@ export function useCamera({ enabled, box, onMove }: Options) {
         settle();
       }, 140);
     };
-    // + / − / 0 on the keyboard, unless you're typing.
+    // + / − / 0 and the arrow keys on the keyboard, unless you're typing or a pop-up is open.
+    const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "+" || e.key === "=") zoomBy(1.25);
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
+      if (document.querySelector("[aria-modal]")) return;
+      const dir = ARROWS[e.key];
+      if (dir) {
+        e.preventDefault();
+        const step = (e.shiftKey ? 360 : 120) / zoomRef.current;
+        const c = camRef.current;
+        glide(clampCam({ x: c.x + dir.x * step, y: c.y + dir.y * step }), undefined, 220);
+      } else if (e.key === "+" || e.key === "=") zoomBy(1.25);
       else if (e.key === "-" || e.key === "_") zoomBy(1 / 1.25);
       else if (e.key === "0") home();
     };
