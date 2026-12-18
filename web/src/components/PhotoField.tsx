@@ -12,6 +12,10 @@ import type { PhotoSource } from "./newWall";
 /** The crop box, in px; the wall shows the same square, cut from it. */
 const CROP = 160;
 const ZOOM_MAX = 3;
+/** The wall's photo is cut at most this many px a side: phones' canvases can't hold a 48 MP square. */
+const MAX_SIDE = 2048;
+/** Photos bigger than this aren't opened. */
+const MAX_BYTES = 20 * 1024 * 1024;
 
 type Crop = { x: number; y: number; zoom: number };
 
@@ -22,19 +26,20 @@ export type Frame = { img: HTMLImageElement; file: Blob; crop: Crop; type: strin
 export const sourceOf = ({ file, crop, type }: Frame): PhotoSource => ({ file, crop, type });
 
 /**
- * What's in the box, cut from the photo itself at its own resolution: no
- * scaling down. PNG and WebP stay as they are; anything else is a JPEG at
- * near-full quality.
+ * What's in the box, cut from the photo itself at its own resolution, up to
+ * MAX_SIDE px a side. PNG and WebP stay as they are; anything else is a JPEG
+ * at near-full quality.
  */
 export function cut({ img, crop, type }: Frame): Promise<Blob | null> {
   const k = (CROP / Math.min(img.naturalWidth, img.naturalHeight)) * crop.zoom;
-  const side = Math.round(CROP / k);
+  const from = Math.round(CROP / k);
+  const side = Math.min(from, MAX_SIDE);
   const c = document.createElement("canvas");
   c.width = c.height = side;
   const g = c.getContext("2d");
   if (!g) return Promise.resolve(null);
   g.imageSmoothingQuality = "high";
-  g.drawImage(img, Math.round(-crop.x / k), Math.round(-crop.y / k), side, side, 0, 0, side, side);
+  g.drawImage(img, Math.round(-crop.x / k), Math.round(-crop.y / k), from, from, 0, 0, side, side);
   const keep = type === "image/png" || type === "image/webp";
   return new Promise((resolve) => c.toBlob(resolve, keep ? type : "image/jpeg", 0.95));
 }
@@ -67,6 +72,8 @@ export function PhotoField({
   const [file, setFile] = useState<Blob | null>(null);
   const [type, setType] = useState("");
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, zoom: 1 });
+  /** Why the last photo picked couldn't be used. */
+  const [error, setError] = useState("");
   const drag = useRef<{ id: number; x: number; y: number; from: Crop } | null>(null);
 
   // The photo covers the box at zoom 1; it can never be moved off it.
@@ -92,7 +99,12 @@ export function PhotoField({
   /** Show a photo in the box: framed as given, or centred. */
   const show = (f: Blob, fileType: string, framed?: Crop) => {
     const image = new Image();
+    image.onerror = () => {
+      URL.revokeObjectURL(image.src);
+      setError("That photo couldn't be opened. Try a JPEG or PNG.");
+    };
     image.onload = () => {
+      setError("");
       const k = CROP / Math.min(image.naturalWidth, image.naturalHeight);
       setImg(image);
       setFile(f);
@@ -125,6 +137,8 @@ export function PhotoField({
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    if (!f.type.startsWith("image/")) return setError("That file isn't a photo. Try a JPEG or PNG.");
+    if (f.size > MAX_BYTES) return setError("That photo is too big. Pick one under 20 MB.");
     show(f, f.type);
     onAdjust?.();
   };
@@ -226,6 +240,11 @@ export function PhotoField({
             </label>
           </div>
         </div>
+      )}
+      {error && (
+        <p className="join-note is-error" role="alert">
+          {error}
+        </p>
       )}
     </div>
   );
