@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ARRIVE, TRAVEL, TRAVEL_MS } from "./travel";
+import { session } from "../storage";
 
 /*
  * Moving around a wall, like the portfolio's pinboard:
@@ -311,7 +312,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
     // Arriving from another wall: come in from the side it left by, slowing down.
     // The note is cleared once the trip ends (React may set this up twice in
     // development), and one more than a few seconds old is ignored.
-    const came = sessionStorage.getItem(ARRIVE);
+    const came = session.get(ARRIVE);
     if (came) {
       try {
         const { x, y, at } = JSON.parse(came) as Point & { at: number };
@@ -320,10 +321,10 @@ export function useCamera({ enabled, box, onMove }: Options) {
         if (!still && Date.now() - at < 4000) {
           const from = { x: end.x - x / z, y: end.y - y / z };
           aim(from, true, false);
-          run(from, end, (k) => 1 - (1 - k) ** 3, () => sessionStorage.removeItem(ARRIVE));
-        } else sessionStorage.removeItem(ARRIVE);
+          run(from, end, (k) => 1 - (1 - k) ** 3, () => session.remove(ARRIVE));
+        } else session.remove(ARRIVE);
       } catch {
-        sessionStorage.removeItem(ARRIVE);
+        session.remove(ARRIVE);
       }
     }
     // Leaving for another wall: speed up off this one, in some direction, then go.
@@ -344,7 +345,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
       const from = { ...camRef.current };
       frame.classList.add("is-travelling");
       run(from, { x: from.x + d.x / z, y: from.y + d.y / z }, (k) => k ** 3, () => {
-        sessionStorage.setItem(ARRIVE, JSON.stringify({ ...d, at: Date.now() }));
+        session.set(ARRIVE, JSON.stringify({ ...d, at: Date.now() }));
         go();
         // Until the next wall is up, keep going at the speed reached (k³ ends at 3× the
         // average), so there's no stop between the two halves.
@@ -360,7 +361,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
         glideRef.current = requestAnimationFrame(drift);
         stuck = window.setTimeout(() => {
           cancelAnimationFrame(glideRef.current);
-          sessionStorage.removeItem(ARRIVE);
+          session.remove(ARRIVE);
           frame.classList.remove("is-travelling");
           leaving = false;
           glide(from, undefined, 600);

@@ -6,6 +6,7 @@ import { ADMIN_ACCOUNT, ADMIN_IDLE_MS, type AdminSession } from "./session";
 import { logOnly, useAdminState, type AuditEntry } from "./store";
 import { Badge, Card, Chips, Empty, PageHead, SearchBox, toast, type Tone } from "./ui";
 import "./audit.css";
+import { session } from "../storage";
 
 /*
  * The audit log: everything the admin did, newest first, grouped by day.
@@ -93,7 +94,7 @@ const noSubscribe = () => () => {};
 function useSessionSince(): number | null {
   const raw = useSyncExternalStore(
     noSubscribe,
-    () => sessionStorage.getItem(SESSION_KEY),
+    () => session.get(SESSION_KEY),
     () => null,
   );
   return useMemo(() => {

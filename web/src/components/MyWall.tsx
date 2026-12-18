@@ -18,6 +18,7 @@ import { MyWallInfo } from "./wall/WallStats";
 import { snapshotWall } from "./wall/snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
 import { makeRoom, type Rect, type Spot } from "./wall/makeRoom";
+import { session } from "./storage";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -130,7 +131,7 @@ export function MyWall() {
   // The wall from sign-up. Read once the page is in the browser, before it's first
   // drawn (a layout effect), so arriving from log-in never shows an empty page.
   useLayoutEffect(() => {
-    const raw = sessionStorage.getItem(NEW_WALL);
+    const raw = session.get(NEW_WALL);
     let parsed: NewWall | null = null;
     try {
       parsed = raw ? (JSON.parse(raw) as NewWall) : null;
@@ -138,15 +139,15 @@ export function MyWall() {
       parsed = null;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
-    if (parsed && sessionStorage.getItem(SEEN)) setPhase("done"); // seen once this visit: straight to it
+    if (parsed && session.get(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
     // Just logged in: a note to greet you, once.
     // A new wall builds under its own sheet; one seen before (Log in) just lifts the cover.
-    const cover = !!parsed && !!sessionStorage.getItem(ARRIVE_BRAND) && !!sessionStorage.getItem(SEEN);
-    sessionStorage.removeItem(ARRIVE_BRAND);
+    const cover = !!parsed && !!session.get(ARRIVE_BRAND) && !!session.get(SEEN);
+    session.remove(ARRIVE_BRAND);
     if (cover) setArriving("loading");
-    if (parsed && sessionStorage.getItem(WELCOME_BACK)) {
-      sessionStorage.removeItem(WELCOME_BACK);
+    if (parsed && session.get(WELCOME_BACK)) {
+      session.remove(WELCOME_BACK);
       const first = parsed.name.split(" ")[0] || parsed.username;
       // Under the cover, it waits for the cover to lift.
       if (cover) welcomeRef.current = first;
@@ -317,12 +318,12 @@ export function MyWall() {
 
   // Once the wall has been shown, coming back to it skips the build-up.
   useEffect(() => {
-    if (phase !== "preparing" && phase !== "reveal") sessionStorage.setItem(SEEN, "1");
+    if (phase !== "preparing" && phase !== "reveal") session.set(SEEN, "1");
   }, [phase]);
 
   // Preparing: the lines tick through, then the sheet lifts.
   useEffect(() => {
-    if (!wall || sessionStorage.getItem(SEEN)) return;
+    if (!wall || session.get(SEEN)) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // The last line ("ready!") lets Pako turn back into the P; then the sheet lifts (see built).
     const ids = STEPS.map((_, i) => window.setTimeout(() => setStep(i), still ? 0 : i * STEP_MS));

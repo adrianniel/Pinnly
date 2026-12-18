@@ -9,6 +9,7 @@ import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
 import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
+import { session } from "./storage";
 
 /*
  * Where "Get started" leads: one note pinned flat to the wall, still (it does
@@ -60,7 +61,7 @@ export function JoinRegion() {
   useEffect(() => () => pending.current.forEach(clearTimeout), []);
   /** Up comes the cover; once it's in, on to the wall. */
   const toWall = (wait = 0) => {
-    sessionStorage.setItem(ARRIVE_BRAND, "1");
+    session.set(ARRIVE_BRAND, "1");
     router.prefetch("/wall");
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     after(() => setCover(true), still ? 0 : wait);
@@ -83,13 +84,13 @@ export function JoinRegion() {
       t = window.setTimeout(() => (window.location.hash = "join"), 600);
     };
     if (by) {
-      sessionStorage.setItem(INVITED_BY, by);
+      session.set(INVITED_BY, by);
       window.history.replaceState(null, "", "/");
       if (document.documentElement.dataset.revealed !== undefined) open();
       else window.addEventListener("pinnly:revealed", open, { once: true });
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address and sessionStorage exist only after mount
-    setInvitedBy(by || sessionStorage.getItem(INVITED_BY) || "");
+    setInvitedBy(by || session.get(INVITED_BY) || "");
     return () => {
       window.removeEventListener("pinnly:revealed", open);
       clearTimeout(t);
@@ -284,8 +285,8 @@ export function JoinRegion() {
                 if (leaving) return;
                 signIn(account);
                 // Straight to the wall (no first-time tour), and it greets you back.
-                sessionStorage.setItem("pinnly:wall-seen", "1");
-                sessionStorage.setItem(WELCOME_BACK, "1");
+                session.set("pinnly:wall-seen", "1");
+                session.set(WELCOME_BACK, "1");
                 setLeaving(true);
                 pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
                 // The wall carries the cover on, and lifts it.

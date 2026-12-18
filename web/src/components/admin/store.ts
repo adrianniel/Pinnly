@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { ANNOUNCEMENTS, SETTINGS, type Announcement, type ReportStatus, type SiteSettings, type UserStatus } from "./data";
 import type { Feedback } from "../wall/Feedback";
+import { local } from "../storage";
 
 /*
  * What the admin has changed, on top of the sample data: kept on this device
@@ -66,7 +67,7 @@ let cache: AdminState | null = null;
 let cacheRaw: string | null = null;
 
 function read(): AdminState {
-  const raw = localStorage.getItem(KEY);
+  const raw = local.get(KEY);
   if (cache && raw === cacheRaw) return cache;
   cacheRaw = raw;
   try {
@@ -79,7 +80,7 @@ function read(): AdminState {
 
 function write(next: AdminState) {
   const raw = JSON.stringify(next);
-  localStorage.setItem(KEY, raw);
+  local.set(KEY, raw);
   cache = next;
   cacheRaw = raw;
   window.dispatchEvent(new Event(EVENT));

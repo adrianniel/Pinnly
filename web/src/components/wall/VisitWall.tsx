@@ -18,6 +18,7 @@ import { snapshotWall } from "./snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
 import { hereText, useWallStats } from "./WallStats";
+import { local } from "../storage";
 
 /*
  * Someone else's wall, as you visit it. Their border shows how big their
@@ -399,13 +400,13 @@ function WallInfo({
   const { here, visits } = useWallStats(wall.username);
   // Hidden or shown, as you last left it; on a phone, hidden to start with, to keep the screen clear.
   useEffect(() => {
-    const kept = localStorage.getItem(INFO_TUCKED);
+    const kept = local.get(INFO_TUCKED);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
     setTucked(kept ? kept === "1" : window.innerWidth < 640);
   }, []);
   const tuck = (on: boolean) => {
     setTucked(on);
-    localStorage.setItem(INFO_TUCKED, on ? "1" : "0");
+    local.set(INFO_TUCKED, on ? "1" : "0");
   };
 
   const inside = notes.filter((n) => insideWall(wall.extensions, n.x, n.y)).length;
