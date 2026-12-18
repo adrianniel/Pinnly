@@ -1,6 +1,6 @@
 import 'dotenv/config'
 import cors from 'cors'
-import express from 'express'
+import express, { type NextFunction, type Request, type Response } from 'express'
 import { db } from './db.js'
 
 const app = express()
@@ -28,6 +28,33 @@ app.get('/health/db', async (_req, res) => {
   }
 })
 
-app.listen(port, () => {
+// Anything else: JSON, not Express's HTML page.
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ ok: false, error: 'not found' })
+})
+
+// A handler that threw: logged here, never sent to the client.
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('request failed:', err)
+  if (res.headersSent) return
+  res.status(500).json({ ok: false, error: 'server error' })
+})
+
+const server = app.listen(port, () => {
   console.log(`pinnly-api listening on http://localhost:${port}`)
 })
+
+// Restarts and redeploys: finish the requests in flight, then let the database go.
+let stopping = false
+const stop = (signal: string) => {
+  if (stopping) return
+  stopping = true
+  console.log(`${signal}: shutting down`)
+  // If something hangs, don't wait forever.
+  setTimeout(() => process.exit(1), 10_000).unref()
+  server.close(() => {
+    db.$disconnect().finally(() => process.exit(0))
+  })
+}
+process.on('SIGTERM', () => stop('SIGTERM'))
+process.on('SIGINT', () => stop('SIGINT'))
