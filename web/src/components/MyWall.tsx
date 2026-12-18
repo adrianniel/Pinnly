@@ -520,7 +520,9 @@ export function MyWall() {
     if (!wall || (!photoAt.x && !photoAt.y)) return;
     const raf = requestAnimationFrame(() => {
       const moved = roomFor(notes);
-      if (moved?.size) setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
+      // No room for them there any more: the photo goes back to the middle rather than cover notes.
+      if (!moved) return setAccount({ photoAt: { x: 0, y: 0 } });
+      if (moved.size) setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
     });
     return () => cancelAnimationFrame(raf);
     // Only when the photo's spot is read or changes.
