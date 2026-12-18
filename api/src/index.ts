@@ -10,7 +10,10 @@ const origins = (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
   .map((o) => o.trim())
   .filter(Boolean)
 
-app.use(cors({ origin: origins }))
+// Behind Hostinger's reverse proxy: the client's address and https come from it (one hop).
+app.set('trust proxy', 1)
+// Only the listed web origins, and with cookies: sign-in sessions ride on them.
+app.use(cors({ origin: origins, credentials: true }))
 app.use(express.json())
 
 app.get('/health', (_req, res) => {
