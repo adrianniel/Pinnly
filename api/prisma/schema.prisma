@@ -12,33 +12,53 @@ datasource db {
 //
 // Plans (keep in step with the Pricing section on the web):
 //   Free:   a 1,200 × 1,200 px square wall (about 30 notes); delete up to 5 notes.
-//   Wall+:  ₱59 one-time per extension, each adds another 1,200 × 1,200 px on a side;
+//   Wall+:  ₱49 one-time per extension, each adds another 1,200 × 1,200 px on a side;
 //           unlimited delete, see anonymous hints, reactions, topics.
 //   Reveal: ₱99 per note: the wall's owner sees who pinned it.
 //   Add friends: every plan.
 //
-// Money is kept in centavos (₱59 = 5900), never as a decimal.
+// Money is kept in centavos (₱49 = 4900), never as a decimal.
 
 // ─── People and signing in ──────────────────────────────────────────────────
 
+/// ADMIN is the team account that runs Pinnly; the API checks it on every admin request.
+enum UserRole {
+  USER
+  ADMIN
+}
+
+/// Set by the team: WARNED is a note on the account; SUSPENDED can't pin until
+/// suspendedUntil; BANNED can't sign in.
+enum UserStatus {
+  ACTIVE
+  WARNED
+  SUSPENDED
+  BANNED
+}
+
 model User {
-  id              String    @id @default(cuid()) @db.VarChar(30)
-  email           String    @unique @db.VarChar(254)
+  id              String     @id @default(cuid()) @db.VarChar(30)
+  email           String     @unique @db.VarChar(254)
   emailVerifiedAt DateTime?
   // Null for accounts that only sign in with Google.
-  passwordHash    String?   @db.VarChar(100)
-  googleId        String?   @unique @db.VarChar(64)
-  name            String    @db.VarChar(60)
+  passwordHash    String?    @db.VarChar(100)
+  googleId        String?    @unique @db.VarChar(64)
+  name            String     @db.VarChar(60)
   // The wall's address: pinnly.app/@username. Lowercase a-z, 0-9, . and _, 3 to 20.
-  username        String    @unique @db.VarChar(20)
+  username        String     @unique @db.VarChar(20)
   // Where the profile photo is stored (the full-quality crop from sign-up).
-  photoKey        String?   @db.VarChar(255)
+  photoKey        String?    @db.VarChar(255)
   // Which terms they agreed to, and when; and that they said they're 13 or older.
-  termsVersion    String?   @db.VarChar(20)
+  termsVersion    String?    @db.VarChar(20)
   termsAcceptedAt DateTime?
   ageConfirmedAt  DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  role            UserRole   @default(USER)
+  status          UserStatus @default(ACTIVE)
+  suspendedUntil  DateTime?
+  // The blue tick: a public figure or brand checked by the team.
+  verifiedAt      DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
   // Deleted: the API scrubs the name, email, password, Google id and photo and
   // signs them out, but the row stays, so the notes they pinned and the reports
   // they sent stay whole (reports, the law, Reveal). Never hard-delete a user
@@ -55,6 +75,9 @@ model User {
   friendsAsked   Friendship[] @relation("FriendRequester")
   friendsAskedBy Friendship[] @relation("FriendAddressee")
   reports        Report[]
+  reportsDecided Report[]     @relation("ReportDecidedBy")
+
+  @@index([status])
 }
 
 /// A signed-in browser. The cookie holds the token; only its hash is kept.
@@ -149,6 +172,7 @@ model Note {
   reactions Reaction[]
   reveal    Reveal?
   reports   Report[]
+  purchases Purchase[]
 
   @@index([wallId, deletedAt])
   @@index([authorId])
@@ -234,13 +258,21 @@ model Purchase {
   // Which wall a Wall+ extension is for.
   wallId         String?        @db.VarChar(30)
   wall           Wall?          @relation(fields: [wallId], references: [id], onDelete: SetNull)
+  // Which note a Reveal is for: known from the start, so a payment that comes
+  // in later (the provider's webhook) knows what to reveal.
+  noteId         String?        @db.VarChar(30)
+  note           Note?          @relation(fields: [noteId], references: [id], onDelete: SetNull)
   createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
   paidAt         DateTime?
+  refundedAt     DateTime?
 
   reveal Reveal?
 
   @@index([userId])
   @@index([wallId])
+  @@index([noteId])
+  @@index([status, createdAt])
 }
 
 /// A note whose sender the wall's owner paid to see (₱99): their username,
@@ -256,18 +288,32 @@ model Reveal {
 
 // ─── Keeping it kind ────────────────────────────────────────────────────────
 
+enum ReportStatus {
+  OPEN
+  ESCALATED
+  REMOVED
+  DISMISSED
+}
+
 /// A note someone reported as breaking the rules.
 model Report {
-  id         String    @id @default(cuid()) @db.VarChar(30)
-  noteId     String    @db.VarChar(30)
-  note       Note      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  id           String       @id @default(cuid()) @db.VarChar(30)
+  noteId       String       @db.VarChar(30)
+  note         Note         @relation(fields: [noteId], references: [id], onDelete: Cascade)
   // Null once the reporter's account is gone: the report stays in the queue.
-  reporterId String?   @db.VarChar(30)
-  reporter   User?     @relation(fields: [reporterId], references: [id], onDelete: SetNull)
-  reason     String    @db.VarChar(500)
-  createdAt  DateTime  @default(now())
-  resolvedAt DateTime?
+  reporterId   String?      @db.VarChar(30)
+  reporter     User?        @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  reason       String       @db.VarChar(500)
+  status       ReportStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+  // The team's call: who made it, when, and what they did or why.
+  resolvedAt   DateTime?
+  resolvedById String?      @db.VarChar(30)
+  resolvedBy   User?        @relation("ReportDecidedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  action       String?      @db.VarChar(500)
 
   @@unique([noteId, reporterId])
   @@index([resolvedAt])
+  @@index([status, createdAt])
+  @@index([resolvedById])
 }
