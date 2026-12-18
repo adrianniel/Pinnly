@@ -5,6 +5,7 @@ import { Avatar } from "./Avatar";
 import { FRIENDS, PINNED_BY_ME, REQUESTS_IN } from "./sample";
 import type { Account } from "./account";
 import type { NewWall } from "../newWall";
+import { local } from "../storage";
 
 /*
  * A wall's live numbers: how many people are on it right now (you included)
@@ -70,13 +71,13 @@ export function MyWallInfo({
   const [tucked, setTucked] = useState(false);
   // As you last left it; on a phone, hidden to start with, to keep the screen clear.
   useEffect(() => {
-    const kept = localStorage.getItem(MINE_TUCKED);
+    const kept = local.get(MINE_TUCKED);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
     setTucked(kept ? kept === "1" : window.innerWidth < 640);
   }, []);
   const tuck = (on: boolean) => {
     setTucked(on);
-    localStorage.setItem(MINE_TUCKED, on ? "1" : "0");
+    local.set(MINE_TUCKED, on ? "1" : "0");
   };
   const out = tucked || hidden;
   const person = { name: wall.name, username: wall.username, tint: "#e9e0cc" };

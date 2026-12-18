@@ -6,6 +6,7 @@
  */
 
 import type { Feedback } from "../wall/Feedback";
+import { local } from "../storage";
 
 export const PRICES = { extension: 49, reveal: 99 } as const;
 
@@ -182,7 +183,7 @@ export const FEEDBACK: AdminFeedback[] = (
 export function allFeedback(): AdminFeedback[] {
   let sent: AdminFeedback[] = [];
   try {
-    sent = JSON.parse(localStorage.getItem("pinnly:feedback") ?? "[]") as AdminFeedback[];
+    sent = JSON.parse(local.get("pinnly:feedback") ?? "[]") as AdminFeedback[];
   } catch {}
   return [...sent, ...FEEDBACK].sort((a, b) => b.at - a.at);
 }

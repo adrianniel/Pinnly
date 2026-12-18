@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadPhoto, NEW_WALL, type NewWall } from "../newWall";
 import { DEFAULT_TOPICS, type Plan } from "./sample";
+import { local, session } from "../storage";
 
 /*
  * The signed-in account, kept in this browser until accounts are real: the
@@ -30,7 +31,7 @@ const EVENT = "pinnly-account";
 
 const read = (): Account => {
   try {
-    return { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Account>) };
+    return { ...START, ...(JSON.parse(local.get(KEY) ?? "{}") as Partial<Account>) };
   } catch {
     return START;
   }
@@ -51,7 +52,7 @@ export function useAccount(): [Account, (change: Partial<Account>) => void] {
     };
   }, []);
   const change = useCallback((part: Partial<Account>) => {
-    localStorage.setItem(KEY, JSON.stringify({ ...read(), ...part }));
+    local.set(KEY, JSON.stringify({ ...read(), ...part }));
     window.dispatchEvent(new Event(EVENT));
   }, []);
   return [account, change];
@@ -63,7 +64,7 @@ export function useMe(): NewWall | null | undefined {
   useEffect(() => {
     let parsed: NewWall | null = null;
     try {
-      const raw = sessionStorage.getItem(NEW_WALL);
+      const raw = session.get(NEW_WALL);
       parsed = raw ? (JSON.parse(raw) as NewWall) : null;
     } catch {
       parsed = null;

@@ -1,3 +1,5 @@
+import { session } from "../storage";
+
 /*
  * The admin account: one, for the person who runs Pinnly. There's no sign-up
  * for it. Log in (the same form everyone uses) checks the name first: the
@@ -32,30 +34,30 @@ export const ADMIN_IDLE_MS = 30 * 60 * 1000;
 
 export type AdminSession = { username: string; since: number; seen: number };
 
-export const startAdminLogin = () => sessionStorage.setItem(PENDING, String(Date.now()));
+export const startAdminLogin = () => session.set(PENDING, String(Date.now()));
 export const adminPending = () => {
-  const at = Number(sessionStorage.getItem(PENDING) ?? 0);
+  const at = Number(session.get(PENDING) ?? 0);
   // The code step waits 10 minutes, then Log in again.
   return at > 0 && Date.now() - at < 10 * 60 * 1000;
 };
 
 export function openAdminSession() {
-  sessionStorage.removeItem(PENDING);
+  session.remove(PENDING);
   const now = Date.now();
-  sessionStorage.setItem(SESSION, JSON.stringify({ username: ADMIN_ACCOUNT.username, since: now, seen: now } satisfies AdminSession));
+  session.set(SESSION, JSON.stringify({ username: ADMIN_ACCOUNT.username, since: now, seen: now } satisfies AdminSession));
 }
 
 /** The admin session, if open and not idle too long (each read counts as activity). */
 export function adminSession(): AdminSession | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(SESSION) ?? "null") as AdminSession | null;
+    const s = JSON.parse(session.get(SESSION) ?? "null") as AdminSession | null;
     if (!s) return null;
     if (Date.now() - s.seen > ADMIN_IDLE_MS) {
-      sessionStorage.removeItem(SESSION);
+      session.remove(SESSION);
       return null;
     }
     const next = { ...s, seen: Date.now() };
-    sessionStorage.setItem(SESSION, JSON.stringify(next));
+    session.set(SESSION, JSON.stringify(next));
     return next;
   } catch {
     return null;
@@ -63,6 +65,6 @@ export function adminSession(): AdminSession | null {
 }
 
 export function closeAdminSession() {
-  sessionStorage.removeItem(SESSION);
-  sessionStorage.removeItem(PENDING);
+  session.remove(SESSION);
+  session.remove(PENDING);
 }

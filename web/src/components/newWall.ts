@@ -1,3 +1,5 @@
+import { local, session } from "./storage";
+
 /** A wall made at sign-up, kept in the tab until accounts open. */
 export type NewWall = { name: string; username: string; hasPhoto: boolean };
 
@@ -19,7 +21,7 @@ export const DEMO_ACCOUNT: SampleAccount = { email: "juan@sample.ph", name: "Jua
 
 const accounts = (): SampleAccount[] => {
   try {
-    return JSON.parse(localStorage.getItem(ACCOUNTS) ?? "[]") as SampleAccount[];
+    return JSON.parse(local.get(ACCOUNTS) ?? "[]") as SampleAccount[];
   } catch {
     return [];
   }
@@ -28,7 +30,7 @@ const accounts = (): SampleAccount[] => {
 /** Remember a wall made at sign-up, replacing one with the same username or email. */
 export function rememberAccount(a: SampleAccount) {
   const same = (b: SampleAccount) => b.username === a.username || (!!a.email && b.email?.toLowerCase() === a.email.toLowerCase());
-  localStorage.setItem(ACCOUNTS, JSON.stringify([a, ...accounts().filter((b) => !same(b))]));
+  local.set(ACCOUNTS, JSON.stringify([a, ...accounts().filter((b) => !same(b))]));
 }
 
 /** The account for an email or username (with or without @), if this device has one. */
@@ -41,7 +43,7 @@ export function findAccount(login: string): SampleAccount | null {
 
 /** Signed in as this wall, for this tab. */
 export function signIn(a: NewWall) {
-  sessionStorage.setItem(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
+  session.set(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
 }
 
 /** The signed-in wall has a photo now: this tab and the remembered account both know. */
@@ -49,7 +51,7 @@ export function markPhoto(a: NewWall) {
   signIn({ ...a, hasPhoto: true });
   const list = accounts();
   if (list.some((b) => b.username === a.username))
-    localStorage.setItem(ACCOUNTS, JSON.stringify(list.map((b) => (b.username === a.username ? { ...b, hasPhoto: true } : b))));
+    local.set(ACCOUNTS, JSON.stringify(list.map((b) => (b.username === a.username ? { ...b, hasPhoto: true } : b))));
 }
 
 /** Set by Log in for the wall to greet you back (and skip its first-time tour). */
@@ -57,8 +59,8 @@ export const WELCOME_BACK = "pinnly:welcome-back";
 
 /** Signed out: this tab forgets the wall. */
 export function signOut() {
-  sessionStorage.removeItem(NEW_WALL);
-  sessionStorage.removeItem("pinnly:wall-seen");
+  session.remove(NEW_WALL);
+  session.remove("pinnly:wall-seen");
 }
 
 /*

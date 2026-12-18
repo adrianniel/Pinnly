@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { local } from "../storage";
 
 /*
  * Feedback and suggestions, sent from inside Pinnly to the Pinnly team. Each
@@ -36,7 +37,7 @@ const KINDS: [FeedbackKind, string, string][] = [
 
 const load = (): Feedback[] => {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "[]") as Feedback[];
+    return JSON.parse(local.get(KEY) ?? "[]") as Feedback[];
   } catch {
     return [];
   }
@@ -63,7 +64,7 @@ export function FeedbackPanel({ username }: { username: string }) {
       status: "new",
     };
     const list = [item, ...load()];
-    localStorage.setItem(KEY, JSON.stringify(list));
+    local.set(KEY, JSON.stringify(list));
     setSent(list.filter((f) => f.username === username));
     setMessage("");
     setThanks(true);
