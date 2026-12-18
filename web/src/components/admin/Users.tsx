@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { Avatar } from "../wall/Avatar";
 import { NOTES, PAYMENTS, REPORTS, USERS, agoHours, agoMs, peso, type AdminUser, type UserStatus } from "./data";
 import { act, logOnly, useAdminState, userOverride, withUser, type AdminState } from "./store";
-import { Badge, Card, Chips, Confirm, Drawer, Empty, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useUsers } from "./ui";
+import { Badge, Card, Chips, Confirm, Drawer, Empty, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useLayer, useUsers } from "./ui";
 import "./users.css";
 
 /*
@@ -975,16 +975,15 @@ function DeleteDialog({ username, onConfirm, onClose }: { username: string; onCo
   const [typed, setTyped] = useState("");
   const id = useId();
   const typeId = useId();
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  const ref = useRef<HTMLFormElement>(null);
+  useLayer(ref, onClose);
   const ok = typed.trim().replace(/^@/, "").toLowerCase() === username.toLowerCase() && why.trim().length > 0;
 
   return (
     <div className="adm-layer is-center" onClick={onClose}>
       <form
+        ref={ref}
+        tabIndex={-1}
         className="adm-confirm"
         role="alertdialog"
         aria-modal

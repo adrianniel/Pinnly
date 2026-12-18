@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Avatar } from "../wall/Avatar";
 import { USERS, type AdminUser, type UserStatus } from "./data";
 import { useAdminState } from "./store";
@@ -152,16 +152,65 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 /* ------------------------------------------------------------ Panels */
 
+/** Layers open now, the top one last: only it answers Escape and Tab. */
+const layers: object[] = [];
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * A layer over the page (drawer, confirm step): focus goes into it and back to
+ * what opened it when it closes, Tab and Shift+Tab stay inside it, and Escape
+ * closes the top layer only, not a drawer behind a confirm step.
+ */
+export function useLayer(ref: RefObject<HTMLElement | null>, onClose: () => void) {
+  // Callers pass a new onClose each render: keep the latest without re-running the effect.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const me = {};
+    layers.push(me);
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = ref.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
+    const key = (e: KeyboardEvent) => {
+      if (layers[layers.length - 1] !== me) return;
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !panel) return;
+      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+      const at = document.activeElement;
+      if (!items.length) {
+        e.preventDefault();
+        panel.focus();
+      } else if (!panel.contains(at)) {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.shiftKey && (at === items[0] || at === panel)) {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (!e.shiftKey && at === items[items.length - 1]) {
+        e.preventDefault();
+        items[0].focus();
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      layers.splice(layers.indexOf(me), 1);
+      if (back?.isConnected) back.focus();
+    };
+  }, [ref]);
+}
+
 /** A panel from the right (a bottom sheet on phones), for one record's details. */
 export function Drawer({ title, kicker, onClose, children, footer }: { title: string; kicker?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    ref.current?.focus();
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  useLayer(ref, onClose);
   return (
     <div className="adm-layer" onClick={onClose}>
       <div ref={ref} className="adm-drawer" role="dialog" aria-modal aria-labelledby={id} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
@@ -210,20 +259,14 @@ export function Confirm({
 }) {
   const [why, setWhy] = useState(reasons?.[0] ?? "");
   const id = useId();
-  // Capture phase, and stop there: Escape closes this step only, not a drawer behind it.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [onClose]);
+  const ref = useRef<HTMLFormElement>(null);
+  useLayer(ref, onClose);
   const ok = !reason || why.trim().length > 0;
   return (
     <div className="adm-layer is-center" onClick={onClose}>
       <form
+        ref={ref}
+        tabIndex={-1}
         className="adm-confirm"
         role="alertdialog"
         aria-modal
