@@ -54,13 +54,17 @@ export function JoinRegion() {
   const [leaving, setLeaving] = useState(false);
   /** On the way to the wall: the Pinnly cover, Pako flying in the P's place. The wall lifts it. */
   const [cover, setCover] = useState(false);
+  /** Timers on the way out: gone with the page, so leaving it first doesn't pull you back. */
+  const pending = useRef<number[]>([]);
+  const after = (fn: () => void, ms: number) => pending.current.push(window.setTimeout(fn, ms));
+  useEffect(() => () => pending.current.forEach(clearTimeout), []);
   /** Up comes the cover; once it's in, on to the wall. */
   const toWall = (wait = 0) => {
     sessionStorage.setItem(ARRIVE_BRAND, "1");
     router.prefetch("/wall");
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(() => setCover(true), still ? 0 : wait);
-    window.setTimeout(() => router.push("/wall"), still ? 0 : wait + 420);
+    after(() => setCover(true), still ? 0 : wait);
+    after(() => router.push("/wall"), still ? 0 : wait + 420);
   };
   const [wall, setWall] = useState<NewWall | null>(null);
   /** The photo as framed in the setup step, if one was picked. */
@@ -74,15 +78,22 @@ export function JoinRegion() {
   // and once the site is in view, glide straight to "Create account".
   useEffect(() => {
     const by = cleanInviter(new URLSearchParams(window.location.search).get("invite"));
+    let t = 0;
+    const open = () => {
+      t = window.setTimeout(() => (window.location.hash = "join"), 600);
+    };
     if (by) {
       sessionStorage.setItem(INVITED_BY, by);
       window.history.replaceState(null, "", "/");
-      const open = () => window.setTimeout(() => (window.location.hash = "join"), 600);
       if (document.documentElement.dataset.revealed !== undefined) open();
       else window.addEventListener("pinnly:revealed", open, { once: true });
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address and sessionStorage exist only after mount
     setInvitedBy(by || sessionStorage.getItem(INVITED_BY) || "");
+    return () => {
+      window.removeEventListener("pinnly:revealed", open);
+      clearTimeout(t);
+    };
   }, []);
 
   const go = (s: Step) => {
@@ -265,7 +276,7 @@ export function JoinRegion() {
                   pakoSay("Oh, it's the boss! One more step.");
                   router.prefetch("/admin");
                   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                  window.setTimeout(() => router.push("/admin"), still ? 0 : 820);
+                  after(() => router.push("/admin"), still ? 0 : 820);
                   return;
                 }
                 const account = findAccount(login);
@@ -394,10 +405,20 @@ function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => voi
     setReached((r) => Math.max(r, n));
   };
 
-  // A screen tall enough to show it all at once has nothing to scroll.
+  // A screen tall enough to show it all at once has nothing to scroll; and if
+  // the box grows later (window resized, phone turned, zoom), measure again.
   useEffect(() => {
     const t = window.setTimeout(track, 60);
-    return () => clearTimeout(t);
+    const box = boxRef.current;
+    const seen = box && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => track()) : null;
+    if (box && seen) {
+      seen.observe(box);
+      if (box.firstElementChild) seen.observe(box.firstElementChild);
+    }
+    return () => {
+      clearTimeout(t);
+      seen?.disconnect();
+    };
   }, []);
 
   useEffect(() => {
