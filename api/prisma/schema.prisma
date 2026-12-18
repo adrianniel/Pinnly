@@ -39,6 +39,11 @@ model User {
   ageConfirmedAt  DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  // Deleted: the API scrubs the name, email, password, Google id and photo and
+  // signs them out, but the row stays, so the notes they pinned and the reports
+  // they sent stay whole (reports, the law, Reveal). Never hard-delete a user
+  // who pinned notes: Note.author refuses it.
+  deletedAt       DateTime?
 
   // A wall is opt-in: you can sign up just to pin on other people's.
   wall           Wall?
@@ -119,7 +124,7 @@ model Note {
   wall        Wall      @relation(fields: [wallId], references: [id], onDelete: Cascade)
   // Always kept, even when anonymous: for reports, the law, and Reveal.
   authorId    String    @db.VarChar(30)
-  author      User      @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  author      User      @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   anonymous   Boolean   @default(false)
   // A clue an anonymous sender may leave; Wall+ owners can see it.
   hint        String?   @db.VarChar(80)
@@ -256,8 +261,9 @@ model Report {
   id         String    @id @default(cuid()) @db.VarChar(30)
   noteId     String    @db.VarChar(30)
   note       Note      @relation(fields: [noteId], references: [id], onDelete: Cascade)
-  reporterId String    @db.VarChar(30)
-  reporter   User      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  // Null once the reporter's account is gone: the report stays in the queue.
+  reporterId String?   @db.VarChar(30)
+  reporter   User?     @relation(fields: [reporterId], references: [id], onDelete: SetNull)
   reason     String    @db.VarChar(500)
   createdAt  DateTime  @default(now())
   resolvedAt DateTime?
