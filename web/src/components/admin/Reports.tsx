@@ -120,11 +120,15 @@ function decide(kind: Kind, r: Report, why: string, senderStatus: UserStatus) {
 /** Back in the queue; a removed note goes back on the wall. */
 function reopen(r: Report, from: ReportStatus) {
   act(
-    (s) => ({
-      ...s,
-      reports: { ...s.reports, [r.id]: "open" },
-      hiddenNotes: from === "removed" ? s.hiddenNotes.filter((n) => n !== r.noteId) : s.hiddenNotes,
-    }),
+    (s) => {
+      // Another report on the same note still has it removed: it stays off the wall.
+      const stillRemoved = REPORTS.some((o) => o.id !== r.id && o.noteId === r.noteId && (s.reports[o.id] ?? o.status) === "removed");
+      return {
+        ...s,
+        reports: { ...s.reports, [r.id]: "open" },
+        hiddenNotes: from === "removed" && !stillRemoved ? s.hiddenNotes.filter((n) => n !== r.noteId) : s.hiddenNotes,
+      };
+    },
     { action: "Reopened report", target: target(r), detail: from === "removed" ? "Back in the queue, note back on the wall" : `Back in the queue (was ${from})`, area: "reports" },
   );
 }
