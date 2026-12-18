@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { local } from "../storage";
+import { isRecord, local, readJSON } from "../storage";
 
 /*
  * Feedback and suggestions, sent from inside Pinnly to the Pinnly team. Each
@@ -35,12 +35,10 @@ const KINDS: [FeedbackKind, string, string][] = [
   ["other", "Other", "Anything else on your mind"],
 ];
 
+/** What was sent from this device; anything stored that isn't feedback is left out. */
 const load = (): Feedback[] => {
-  try {
-    return JSON.parse(local.get(KEY) ?? "[]") as Feedback[];
-  } catch {
-    return [];
-  }
+  const v = readJSON(local, KEY);
+  return Array.isArray(v) ? (v.filter((f) => isRecord(f) && typeof f.id === "string" && typeof f.message === "string") as Feedback[]) : [];
 };
 
 export function FeedbackPanel({ username }: { username: string }) {

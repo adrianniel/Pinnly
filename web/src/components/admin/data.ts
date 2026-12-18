@@ -6,7 +6,7 @@
  */
 
 import type { Feedback } from "../wall/Feedback";
-import { local } from "../storage";
+import { isRecord, local, readJSON } from "../storage";
 
 export const PRICES = { extension: 49, reveal: 99 } as const;
 
@@ -181,10 +181,10 @@ export const FEEDBACK: AdminFeedback[] = (
 
 /** Sample feedback plus anything sent from this device's Feedback & suggestions. */
 export function allFeedback(): AdminFeedback[] {
-  let sent: AdminFeedback[] = [];
-  try {
-    sent = JSON.parse(local.get("pinnly:feedback") ?? "[]") as AdminFeedback[];
-  } catch {}
+  const v = readJSON(local, "pinnly:feedback");
+  const sent = Array.isArray(v)
+    ? (v.filter((f) => isRecord(f) && typeof f.id === "string" && typeof f.message === "string" && Number.isFinite(f.at)) as AdminFeedback[])
+    : [];
   return [...sent, ...FEEDBACK].sort((a, b) => b.at - a.at);
 }
 

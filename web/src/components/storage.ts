@@ -36,6 +36,20 @@ const area = (pick: () => Storage): Area => ({
   },
 });
 
+/** What's stored under a key, parsed; null when there's nothing or it isn't JSON. Check its shape before use. */
+export function readJSON(where: Area, key: string): unknown {
+  const raw = where.get(key);
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** A plain object (not null, not an array). */
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
 /** Kept on this device (localStorage). */
 export const local = area(() => window.localStorage);
 /** Kept for this tab (sessionStorage). */

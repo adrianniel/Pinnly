@@ -1,4 +1,4 @@
-import { local, session } from "./storage";
+import { isRecord, local, readJSON, session } from "./storage";
 
 /** A wall made at sign-up, kept in the tab until accounts open. */
 export type NewWall = { name: string; username: string; hasPhoto: boolean };
@@ -19,12 +19,15 @@ const ACCOUNTS = "pinnly:sample-accounts";
 /** Always there, so the design can be tried without signing up first. */
 export const DEMO_ACCOUNT: SampleAccount = { email: "juan@sample.ph", name: "Juan dela Cruz", username: "juan", hasPhoto: false };
 
+/** The remembered accounts; anything stored that isn't one is left out. */
 const accounts = (): SampleAccount[] => {
-  try {
-    return JSON.parse(local.get(ACCOUNTS) ?? "[]") as SampleAccount[];
-  } catch {
-    return [];
-  }
+  const v = readJSON(local, ACCOUNTS);
+  if (!Array.isArray(v)) return [];
+  return v.filter(isRecord).flatMap((a) =>
+    typeof a.username === "string" && typeof a.name === "string"
+      ? [{ username: a.username, name: a.name, hasPhoto: a.hasPhoto === true, email: typeof a.email === "string" ? a.email : null }]
+      : [],
+  );
 };
 
 /** Remember a wall made at sign-up, replacing one with the same username or email. */

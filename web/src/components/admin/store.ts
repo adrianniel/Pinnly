@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { ANNOUNCEMENTS, SETTINGS, type Announcement, type ReportStatus, type SiteSettings, type UserStatus } from "./data";
 import type { Feedback } from "../wall/Feedback";
-import { local } from "../storage";
+import { isRecord, local } from "../storage";
 
 /*
  * What the admin has changed, on top of the sample data: kept on this device
@@ -70,12 +70,35 @@ function read(): AdminState {
   const raw = local.get(KEY);
   if (cache && raw === cacheRaw) return cache;
   cacheRaw = raw;
+  let parsed: unknown = null;
   try {
-    cache = raw ? { ...START, ...(JSON.parse(raw) as Partial<AdminState>) } : START;
-  } catch {
-    cache = START;
-  }
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {}
+  cache = isRecord(parsed) ? merge(parsed) : START;
   return cache;
+}
+
+/** Saved state over the defaults, field by field: a wrong type falls back, and settings added later get their default. */
+function merge(s: Record<string, unknown>): AdminState {
+  const rec = <T,>(v: unknown, d: T): T => (isRecord(v) ? (v as T) : d);
+  const list = <T,>(v: unknown, d: T[]): T[] => (Array.isArray(v) ? (v as T[]) : d);
+  const set = rec<Partial<SiteSettings>>(s.settings, {});
+  return {
+    users: rec(s.users, START.users),
+    reports: rec(s.reports, START.reports),
+    feedback: rec(s.feedback, START.feedback),
+    hiddenNotes: list(s.hiddenNotes, START.hiddenNotes),
+    refunds: list(s.refunds, START.refunds),
+    settings: {
+      ...SETTINGS,
+      ...set,
+      blockedWords: list(set.blockedWords, SETTINGS.blockedWords),
+      prices: { ...SETTINGS.prices, ...rec(set.prices, {}) },
+      rewards: { ...SETTINGS.rewards, ...rec(set.rewards, {}) },
+    },
+    announcements: list(s.announcements, START.announcements),
+    audit: list(s.audit, START.audit),
+  };
 }
 
 function write(next: AdminState) {
