@@ -183,7 +183,13 @@ export function MyWall() {
     };
   }, [wall]);
 
-  const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
+  const later = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current = timers.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timers.current.push(id);
+  };
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];

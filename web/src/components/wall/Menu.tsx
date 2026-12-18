@@ -51,9 +51,17 @@ export function Menu(props: MenuProps) {
   const [leaving, setLeaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // The latest onClose, for the listeners added once below; and the close under way, if any.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  const closing = useRef(0);
+  useEffect(() => () => clearTimeout(closing.current), []);
   const close = () => {
+    if (closing.current) return;
     setLeaving(true);
-    window.setTimeout(onClose, 220);
+    closing.current = window.setTimeout(() => closeRef.current(), 220);
   };
 
   useEffect(() => {
@@ -65,7 +73,6 @@ export function Menu(props: MenuProps) {
       window.removeEventListener("keydown", key);
       window.removeEventListener(TRAVEL, close);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => panelRef.current?.focus(), [view]);
   // While it's open, Pako steps out of the way (see PakoBuddy).
