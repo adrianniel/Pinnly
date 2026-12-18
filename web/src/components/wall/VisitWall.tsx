@@ -37,7 +37,7 @@ type Spot = "inside" | "outside" | "border" | "overlap";
 export function VisitWall({ username }: { username: string }) {
   const router = useRouter();
   const me = useMe();
-  const photo = usePhoto(me?.hasPhoto);
+  const photo = usePhoto(me?.hasPhoto, me?.username);
   const [account, setAccount] = useAccount();
   const wall = WALLS[username];
 

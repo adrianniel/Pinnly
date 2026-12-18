@@ -63,13 +63,14 @@ export function signOut() {
 
 /*
  * The wall's photo is kept at full quality, cut from the photo as uploaded,
- * so it's too big for sessionStorage: it waits in IndexedDB instead.
+ * so it's too big for sessionStorage: it waits in IndexedDB instead, one per
+ * username, since several sample accounts can live on one device.
  */
 const DB = "pinnly";
 const STORE = "photos";
-const KEY = "new-wall";
+const photoKey = (username: string) => `photo:${username}`;
 /** The photo as uploaded and how it was framed, so it can be framed again. */
-const SOURCE = "new-wall-source";
+const sourceKey = (username: string) => `source:${username}`;
 
 /** A photo as uploaded, and where its square was cut (in the crop box's px). */
 export type PhotoSource = { file: Blob; type: string; crop: { x: number; y: number; zoom: number } };
@@ -82,16 +83,16 @@ const open = () =>
     req.onerror = () => reject(req.error);
   });
 
-/** Keep the new wall's photo and what it was cut from (or forget both, given null). */
-export async function savePhoto(photo: Blob | null, source: PhotoSource | null = null) {
+/** Keep a wall's photo and what it was cut from (or forget both, given null). Rejects if it couldn't be kept. */
+export async function savePhoto(username: string, photo: Blob | null, source: PhotoSource | null = null) {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
-    if (photo) store.put(photo, KEY);
-    else store.delete(KEY);
-    if (photo && source) store.put(source, SOURCE);
-    else store.delete(SOURCE);
+    if (photo) store.put(photo, photoKey(username));
+    else store.delete(photoKey(username));
+    if (photo && source) store.put(source, sourceKey(username));
+    else store.delete(sourceKey(username));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -109,8 +110,8 @@ const read = async <T>(key: string): Promise<T | null> => {
   return value;
 };
 
-/** The new wall's photo, if it has one. */
-export const loadPhoto = () => read<Blob>(KEY);
+/** A wall's photo, if it has one. */
+export const loadPhoto = (username: string) => read<Blob>(photoKey(username));
 
-/** What the wall's photo was cut from, to frame it again. */
-export const loadPhotoSource = () => read<PhotoSource>(SOURCE);
+/** What a wall's photo was cut from, to frame it again. */
+export const loadPhotoSource = (username: string) => read<PhotoSource>(sourceKey(username));

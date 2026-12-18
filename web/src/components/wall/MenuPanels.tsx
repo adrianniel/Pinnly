@@ -23,8 +23,8 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
   /** What your photo was cut from, so it opens framed as you left it. */
   const [source, setSource] = useState<PhotoSource | null>(null);
   useEffect(() => {
-    if (photo) loadPhotoSource().then(setSource, () => undefined);
-  }, [photo]);
+    if (photo) loadPhotoSource(me.username).then(setSource, () => undefined);
+  }, [photo, me.username]);
   const [saved, setSaved] = useState(false);
   /** Bumped once a photo is saved: the field closes, showing it as your photo now. */
   const [picKey, setPicKey] = useState(0);

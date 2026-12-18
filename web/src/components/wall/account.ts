@@ -75,15 +75,16 @@ export function useMe(): NewWall | null | undefined {
 }
 
 /** Your photo from sign-up, at full quality, as an object URL. */
-export function usePhoto(has: boolean | undefined): string | null {
+export function usePhoto(has: boolean | undefined, username: string | undefined): string | null {
   const [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => {
-    if (!has) return;
+    if (!has || !username) return;
     let url = "";
     let live = true;
-    loadPhoto()
+    loadPhoto(username)
       .then((blob) => {
-        if (!blob || !live) return;
+        if (!live) return;
+        if (!blob) return setPhoto(null);
         url = URL.createObjectURL(blob);
         setPhoto(url);
       })
@@ -92,6 +93,7 @@ export function usePhoto(has: boolean | undefined): string | null {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [has]);
-  return photo;
+  }, [has, username]);
+  // Its URL is revoked once there's no photo to show: never hand that one out.
+  return has && username ? photo : null;
 }
