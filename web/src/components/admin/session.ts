@@ -47,21 +47,28 @@ export function openAdminSession() {
   session.set(SESSION, JSON.stringify({ username: ADMIN_ACCOUNT.username, since: now, seen: now } satisfies AdminSession));
 }
 
-/** The admin session, if open and not idle too long (each read counts as activity). */
+/** The admin session, if open and not idle too long. Only reads: checking doesn't count as activity. */
 export function adminSession(): AdminSession | null {
   try {
     const s = JSON.parse(session.get(SESSION) ?? "null") as AdminSession | null;
-    if (!s) return null;
+    if (!s || !Number.isFinite(s.seen)) return null;
     if (Date.now() - s.seen > ADMIN_IDLE_MS) {
       session.remove(SESSION);
       return null;
     }
-    const next = { ...s, seen: Date.now() };
-    session.set(SESSION, JSON.stringify(next));
-    return next;
+    return s;
   } catch {
     return null;
   }
+}
+
+/** The admin did something: the idle clock starts again. Null if the session had already ended. */
+export function touchAdminSession(): AdminSession | null {
+  const s = adminSession();
+  if (!s) return null;
+  const next = { ...s, seen: Date.now() };
+  session.set(SESSION, JSON.stringify(next));
+  return next;
 }
 
 export function closeAdminSession() {

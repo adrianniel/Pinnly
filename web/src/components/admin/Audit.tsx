@@ -88,7 +88,7 @@ function span(ms: number) {
 
 /* ------------------------------------------------------------ Session */
 
-// This tab's admin session, read as-is (reading through adminSession() would count as activity).
+// This tab's admin session, read as-is, kept in step with the store.
 const SESSION_KEY = "pinnly:admin-session";
 const noSubscribe = () => () => {};
 function useSessionSince(): number | null {
