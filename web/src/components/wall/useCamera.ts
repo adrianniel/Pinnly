@@ -328,6 +328,8 @@ export function useCamera({ enabled, box, onMove }: Options) {
     }
     // Leaving for another wall: speed up off this one, in some direction, then go.
     let leaving = false;
+    /** If the page is still here well after go() (same wall, or the navigation failed), come back. */
+    let stuck = 0;
     const travel = (e: Event) => {
       const { go } = (e as CustomEvent<{ go: () => void }>).detail;
       e.preventDefault();
@@ -356,6 +358,13 @@ export function useCamera({ enabled, box, onMove }: Options) {
           glideRef.current = requestAnimationFrame(drift);
         };
         glideRef.current = requestAnimationFrame(drift);
+        stuck = window.setTimeout(() => {
+          cancelAnimationFrame(glideRef.current);
+          sessionStorage.removeItem(ARRIVE);
+          frame.classList.remove("is-travelling");
+          leaving = false;
+          glide(from, undefined, 600);
+        }, 4000);
       });
     };
     window.addEventListener(TRAVEL, travel);
@@ -371,6 +380,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
       cancelAnimationFrame(coast);
       cancelAnimationFrame(glideRef.current);
       clearTimeout(wheelEnd);
+      clearTimeout(stuck);
       frame.removeEventListener("pointerdown", down);
       frame.removeEventListener("pointermove", move);
       frame.removeEventListener("pointerup", up);
