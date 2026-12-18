@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadPhoto, NEW_WALL, type NewWall } from "../newWall";
 import { DEFAULT_TOPICS, type Plan } from "./sample";
-import { local, session } from "../storage";
+import { isRecord, local, readJSON, session } from "../storage";
 
 /*
  * The signed-in account, kept in this browser until accounts are real: the
@@ -26,15 +26,23 @@ export type Account = {
 };
 
 const KEY = "pinnly:account";
-const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: DEFAULT_TOPICS, photoAt: { x: 0, y: 0 } };
+const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } };
 const EVENT = "pinnly-account";
 
+/** The saved account, field by field: anything missing or of the wrong type is the default. */
 const read = (): Account => {
-  try {
-    return { ...START, ...(JSON.parse(local.get(KEY) ?? "{}") as Partial<Account>) };
-  } catch {
-    return START;
-  }
+  const v = readJSON(local, KEY);
+  const s = isRecord(v) ? v : {};
+  const at = s.photoAt;
+  return {
+    bio: typeof s.bio === "string" ? s.bio : START.bio,
+    plan: s.plan === "plus" ? "plus" : "free",
+    private: typeof s.private === "boolean" ? s.private : START.private,
+    closed: typeof s.closed === "boolean" ? s.closed : START.closed,
+    deletesUsed: Number.isFinite(s.deletesUsed) ? Number(s.deletesUsed) : START.deletesUsed,
+    topics: Array.isArray(s.topics) && s.topics.every((t) => typeof t === "string") ? (s.topics as string[]) : [...DEFAULT_TOPICS],
+    photoAt: isRecord(at) && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Number(at.x), y: Number(at.y) } : { ...START.photoAt },
+  };
 };
 
 /** The account, and a way to change part of it: every page that uses it updates. */
