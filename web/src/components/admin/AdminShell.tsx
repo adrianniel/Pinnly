@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Logo } from "../Logo";
 import { REPORTS } from "./data";
-import { adminPending, adminSession, ADMIN_ACCOUNT, closeAdminSession, openAdminSession, type AdminSession } from "./session";
+import { adminPending, adminSession, ADMIN_ACCOUNT, closeAdminSession, openAdminSession, touchAdminSession, type AdminSession } from "./session";
 import { logOnly, useAdminState } from "./store";
 import { Toasts } from "./ui";
 import "./admin.css";
@@ -149,7 +149,7 @@ function Frame({ children, onSignOut }: { children: ReactNode; onSignOut: () => 
     const touch = () => {
       if (Date.now() - last.current < 30_000) return;
       last.current = Date.now();
-      if (!adminSession()) onSignOut();
+      if (!touchAdminSession()) onSignOut();
     };
     const tick = window.setInterval(() => !adminSession() && onSignOut(), 60_000);
     window.addEventListener("pointerdown", touch);
