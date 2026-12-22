@@ -162,7 +162,7 @@ export function PhotoField({
     <div className="join-field">
       <span className="join-label">{label}</span>
       {img ? (
-        <div className="join-crop-wrap">
+        <div key="crop" className="join-crop-wrap">
           <div
             className="join-crop"
             role="img"
@@ -219,7 +219,7 @@ export function PhotoField({
           </div>
         </div>
       ) : (
-        <div className="join-photo">
+        <div key="pick" className="join-photo">
           <span className="join-photo-frame">
             {current ? (
               // eslint-disable-next-line @next/next/no-img-element
