@@ -3,9 +3,13 @@ import { closeSession } from '../auth/session.js'
 import { db } from '../db.js'
 import { bad, text } from '../http.js'
 import { limit } from '../limit.js'
-import { log, logView, seenLog } from './log.js'
+import { content } from './content.js'
+import { inbox } from './feedback.js'
+import { log, logView, seenLog, type Entry } from './log.js'
+import { income, overview } from './overview.js'
 import { reports } from './reports.js'
 import { adminState, enterCode, IDLE, mustAdmin, type Admin } from './session.js'
+import { announcements, settings } from './site.js'
 import { users } from './users.js'
 
 /* The admin side. Everything here but the way in asks mustAdmin first. */
@@ -59,9 +63,10 @@ admin.get('/log', async (req, res) => {
 })
 
 /** A copy saved to a file, which leaves no other trace. */
-const EXPORTS: Record<string, { area: 'users' | 'site'; action: string; target: string }> = {
+const EXPORTS: Record<string, { area: Entry['area']; action: string; target: string }> = {
   users: { area: 'users', action: 'Exported user list', target: 'users' },
   log: { area: 'site', action: 'Exported audit log', target: 'audit log' },
+  income: { area: 'income', action: 'Exported transactions', target: 'income' },
   data: { area: 'users', action: 'Exported data', target: '' },
 }
 admin.post('/exported', async (req, res) => {
@@ -75,5 +80,11 @@ admin.post('/exported', async (req, res) => {
   res.json({ ok: true })
 })
 
+admin.use('/announcements', announcements)
+admin.use('/content', content)
+admin.use('/feedback', inbox)
+admin.use('/income', income)
+admin.use('/overview', overview)
 admin.use('/reports', reports)
+admin.use('/settings', settings)
 admin.use('/users', users)

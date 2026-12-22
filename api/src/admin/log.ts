@@ -6,7 +6,7 @@ import type { Admin } from './session.js'
 /* What every admin action leaves behind: a line in the log, and word to the person it's about. */
 
 export type Entry = {
-  area: 'users' | 'reports' | 'site' | 'session'
+  area: 'users' | 'reports' | 'content' | 'feedback' | 'income' | 'site' | 'session'
   action: string
   target: string
   detail?: string

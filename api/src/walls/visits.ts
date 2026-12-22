@@ -5,6 +5,8 @@ import { areFriends, HERE } from '../friends/pair.js'
 import type { ReportReason, User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
+import { blockedWord, getSite } from '../site/settings.js'
+import { isClosed } from './closed.js'
 import { photoPath } from './photos.js'
 import { heightFrom, NOTE_WIDTH, problem, px } from './space.js'
 import { inOrder } from './topics.js'
@@ -14,6 +16,7 @@ import { COLORS, lockWall, notesOf, noteView } from './view.js'
 export const visits = Router()
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const REASONS = new Map<string, ReportReason>([['hurtful', 'HURTFUL'], ['private', 'PRIVATE_INFO'], ['spam', 'SPAM'], ['other', 'OTHER']])
 
 async function wallOf(username: string) {
@@ -46,7 +49,7 @@ async function shown(wall: Found, viewer: User | null) {
       bio: open ? wall.bio : '',
       plan: plus ? 'plus' : 'free',
       private: wall.friendsOnly,
-      closed: wall.closed,
+      closed: isClosed(wall),
       locked: !open,
       topics: open && plus ? inOrder(wall.topics) : [],
       photoAt: { x: wall.photoX, y: wall.photoY },
@@ -81,7 +84,7 @@ visits.get('/', async (req, res) => {
       username: w.owner.username,
       photo: w.friendsOnly ? null : photoPath(w.owner.photoKey),
       private: w.friendsOnly,
-      closed: w.closed,
+      closed: isClosed(w),
     })),
   })
 })
@@ -111,6 +114,12 @@ visits.post('/:username/notes', async (req, res) => {
   if (signedAs !== null && (!signedAs || signedAs.length > 30)) throw bad('name', 'Sign with 1 to 30 characters.')
   const hint = sign === 'anonymous' ? text(req, 'hint').replace(/\s+/g, ' ') : ''
   if (hint.length > 60) throw bad('hint', 'Keep the hint to 60 characters.')
+  const site = await getSite()
+  if (sign !== 'account' && !site.anonymous) throw new HttpError(403, 'anonymous', 'Notes are signed with your account for now. Choose your @username.')
+  const wait = user.createdAt.getTime() + site.newAccountWait * HOUR - Date.now()
+  if (wait > 0) throw new HttpError(403, 'new_account', `New accounts can pin after ${site.newAccountWait} hour${site.newAccountWait === 1 ? '' : 's'}. Yours can in ${wait > HOUR ? `about ${Math.ceil(wait / HOUR)} hours` : 'less than an hour'}.`)
+  // The team looks at it first: it isn't on the wall until they say so.
+  const heldFor = blockedWord(site.blockedWords, message, signedAs, hint)
   const topic = text(req, 'topic')
   const topicId = topic ? wall.topics.find((t) => t.name === topic)?.id : null
   if (topicId === undefined) throw bad('topic', "This wall doesn't have that topic.")
@@ -121,17 +130,18 @@ visits.post('/:username/notes', async (req, res) => {
     await lockWall(tx, wall.id)
     // As it is now: it may have been closed, or the spot taken, since the page was loaded.
     const now = await tx.wall.findUniqueOrThrow({ where: { id: wall.id } })
-    if (now.closed) throw new HttpError(403, 'closed', 'This wall is closed to new notes.')
+    if (isClosed(now)) throw new HttpError(403, 'closed', 'This wall is closed to new notes.')
     if (now.friendsOnly && !wall.friendsOnly) throw new HttpError(403, 'friends', "Only this wall's friends can pin on it.")
+    if ((await tx.note.count({ where: { authorId: user.id, createdAt: { gt: new Date(Date.now() - HOUR) } } })) >= site.pinsPerHour) throw new HttpError(429, 'too_many', `You can pin ${site.pinsPerHour} note${site.pinsPerHour === 1 ? '' : 's'} an hour. Take a little break, then pin more.`)
     const others = await tx.note.findMany({ where: { wallId: wall.id, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
     const wrong = problem([...others, { id: 'new', ...box }], new Set(['new']), { x: now.photoX, y: now.photoY }, now.bio)
     if (wrong) throw new HttpError(409, wrong, wrong === 'overlap' ? 'Someone just pinned there. Pick another spot.' : "That's outside the wall.")
     const note = await tx.note.create({
-      data: { wallId: wall.id, authorId: user.id, message, color, anonymous: sign === 'anonymous', signedAs, hint: hint || null, topicId, ...box },
+      data: { wallId: wall.id, authorId: user.id, message, color, anonymous: sign === 'anonymous', signedAs, hint: hint || null, topicId, ...box, ...(heldFor ? { heldFor, deletedAt: new Date() } : {}) },
     })
     return note.id
   })
-  res.status(201).json({ ...(await shown(await wallOf(req.params.username), user)), id })
+  res.status(201).json({ ...(await shown(await wallOf(req.params.username), user)), id, held: !!heldFor })
 })
 
 /**

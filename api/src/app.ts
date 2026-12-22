@@ -5,6 +5,8 @@ import { auth } from './auth/routes.js'
 import { db } from './db.js'
 import { friends } from './friends/routes.js'
 import { HttpError, ownOrigin } from './http.js'
+import { feedback, site } from './site/routes.js'
+import { openForAll } from './site/settings.js'
 import { photos } from './walls/photos.js'
 import { mine } from './walls/mine.js'
 import { visits } from './walls/visits.js'
@@ -39,9 +41,13 @@ app.get('/health/db', async (_req, res) => {
 })
 
 app.use('/admin', admin)
-app.use('/auth', auth)
-app.use('/friends', friends)
 app.use('/photos', photos)
+app.use('/site', site)
+// From here on, maintenance lets only the team through.
+app.use(openForAll)
+app.use('/auth', auth)
+app.use('/feedback', feedback)
+app.use('/friends', friends)
 app.use('/wall', mine)
 app.use('/walls', visits)
 

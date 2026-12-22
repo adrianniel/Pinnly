@@ -4,6 +4,7 @@ import { Prisma, type User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit, unlimit } from '../limit.js'
 import { sendMail } from '../mail.js'
+import { backSoon, getSite } from '../site/settings.js'
 import { photoPath } from '../walls/photos.js'
 import { startTopics } from '../walls/topics.js'
 import { checkCode, findCode, newCode, spend } from './codes.js'
@@ -67,6 +68,12 @@ auth.get('/me', async (req, res) => {
 auth.get('/username/:name', async (req, res) => {
   limit(`name:${req.ip}`, 120, MINUTE)
   res.json({ ok: true, free: await isFree(usernameFrom(req.params.name)) })
+})
+
+/** The team can pause sign-ups: every step of it, for everyone. */
+auth.use('/signup', async (_req, _res, next) => {
+  if (!(await getSite()).signups) throw new HttpError(403, 'signups', 'New sign-ups are paused for now. Please try again later.')
+  next()
 })
 
 // Step 1: email and password. Also "Resend code".
@@ -139,6 +146,7 @@ auth.post('/login', async (req, res) => {
   const right = await checkPassword(password, user?.passwordHash)
   if (!user || !right || user.deletedAt) throw new HttpError(401, 'login', "That email or username and password don't match.")
   if (user.status === 'BANNED') throw new HttpError(403, 'banned', 'This account was closed for breaking the rules.')
+  if (user.role !== 'ADMIN' && (await getSite()).maintenance) throw backSoon()
   unlimit(`login:${req.ip}:${login}`)
   await openSession(req, res, user.id)
   res.json(welcome(user))
