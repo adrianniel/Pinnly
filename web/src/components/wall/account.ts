@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, photoUrl, type Answer } from "../api";
 import { checkWall, savePhotoSource, signIn, tabWall, type NewWall, type PhotoSource } from "../newWall";
 import { tell } from "./Notice";
-import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type WallNote } from "./model";
+import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type Side, type WallNote } from "./model";
 
 /*
  * Your own wall, shared by everything on the page that shows it: its settings
@@ -16,6 +16,10 @@ import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type WallNote } from "./mod
 export type Account = {
   bio: string;
   plan: Plan;
+  /** The squares added to it, each past the last on its side. */
+  extensions: Side[];
+  /** Friends' rewards used already. */
+  claimed: ("extension" | "reveal")[];
   /** Friends only: only friends see the wall and pin on it. */
   private: boolean;
   /** Closed: people can still look, but no one can pin. */
@@ -42,7 +46,7 @@ type ApiMine = { wall: Account & NewWall; notes: ApiNote[] };
 
 const START: Mine = {
   me: null,
-  account: { bio: "", plan: "free", private: false, closed: false, teamClosed: null, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } },
+  account: { bio: "", plan: "free", extensions: [], claimed: [], private: false, closed: false, teamClosed: null, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } },
   notes: [],
 };
 
@@ -58,7 +62,7 @@ const subscribe = (l: () => void) => {
 };
 
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
-export const toNote = (n: ApiNote): WallNote => ({ ...n, fromPhoto: photoUrl(n.fromPhoto) ?? undefined });
+export const toNote = (n: ApiNote): WallNote => ({ ...n, fromPhoto: photoUrl(n.fromPhoto) ?? undefined, revealed: n.revealed && { ...n.revealed, photo: photoUrl(n.revealed.photo) ?? undefined } });
 
 const same = (a: NewWall | null | undefined, b: NewWall | null | undefined) =>
   a === b || (!!a && !!b && a.username === b.username && a.name === b.name && a.photo === b.photo);
@@ -84,6 +88,14 @@ export function loadMine(): Promise<void> {
     else if (!answer.ok && answer.error !== "signed_out") tell(answer.message);
   });
   return loading;
+}
+
+/** The wall as it is from now on: an answer already on its way may be from before. */
+export async function reloadMine(): Promise<WallNote[]> {
+  await loading;
+  await queue;
+  await loadMine();
+  return mine.notes;
 }
 
 /** Changes sent or about to be. */

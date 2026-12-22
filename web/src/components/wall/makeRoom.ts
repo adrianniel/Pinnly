@@ -29,9 +29,9 @@ const hits = (a: Rect, b: Rect, gap = GAP) => a.l < b.r + gap && a.r > b.l - gap
 /**
  * Where the notes covered by `keep` go. Returns their new centres by id, or
  * null when there isn't room for all of them (the wall is too full there).
- * `half` is half the wall's width: the wall runs from -half to half.
+ * `inside` says whether a box stays on the wall; `far` is as far as it's worth looking.
  */
-export function makeRoom(notes: Spot[], keep: Rect, half: number): Map<string, { x: number; y: number }> | null {
+export function makeRoom(notes: Spot[], keep: Rect, inside: (r: Rect) => boolean, far: number): Map<string, { x: number; y: number }> | null {
   const moved = new Map<string, { x: number; y: number }>();
   const covered = notes.filter((n) => hits(rectOf(n), keep));
   if (!covered.length) return moved;
@@ -39,7 +39,6 @@ export function makeRoom(notes: Spot[], keep: Rect, half: number): Map<string, {
   // Everything that stays put: the photo, and the notes it doesn't touch.
   const taken: Rect[] = [keep, ...notes.filter((n) => !covered.includes(n)).map(rectOf)];
   const mid = { x: (keep.l + keep.r) / 2, y: (keep.t + keep.b) / 2 };
-  const inside = (r: Rect) => r.l >= -half + 8 && r.r <= half - 8 && r.t >= -half + 8 && r.b <= half - 8;
 
   // The nearest to the photo's middle first: they have the furthest to go.
   const order = [...covered].sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
@@ -47,7 +46,7 @@ export function makeRoom(notes: Spot[], keep: Rect, half: number): Map<string, {
     // Away from the photo first, then round both ways from there.
     const away = Math.atan2(n.y - mid.y, n.x - mid.x);
     let found: { x: number; y: number } | null = null;
-    for (let d = STEP; d <= half * 2 && !found; d += STEP) {
+    for (let d = STEP; d <= far && !found; d += STEP) {
       for (let k = 0; k < TURNS && !found; k++) {
         const turn = Math.ceil(k / 2) * (k % 2 ? 1 : -1);
         const a = away + (turn * 2 * Math.PI) / TURNS;

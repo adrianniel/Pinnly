@@ -1,6 +1,7 @@
 "use client";
 
-import { Price } from "../site";
+import { api } from "../api";
+import { peso, Price } from "../site";
 import { isReserved } from "../admin/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadPhotoSource, type PhotoSource } from "../newWall";
@@ -8,15 +9,15 @@ import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
 import { acceptFriend, removeFriend, useFriends } from "./friends";
-import { agoText, DEFAULT_TOPICS, FREE_DELETES, type Person, type PinnedByMe } from "./model";
+import { agoText, dateOf, DEFAULT_TOPICS, FREE_DELETES, sizeText, type Person, type PinnedByMe } from "./model";
 import { LockIcon } from "./LockIcon";
 import type { ReactNode } from "react";
+import type { Payment } from "./pay";
 import { TravelLink } from "./TravelLink";
 
 /*
- * The menu's pages. Profile, topics, pinned notes, friends and closing the
- * wall are real; payments, and the username, password and delete cards in
- * Settings still only show how they will work.
+ * The menu's pages. All of it is real but the username, password and delete
+ * cards in Settings, which still only show how they will work.
  */
 
 type PanelProps = Omit<MenuProps, "onClose">;
@@ -330,12 +331,13 @@ function Row({ p, sub, children }: { p: Person; sub?: string; children: React.Re
 
 export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
   const plus = account.plan === "plus";
+  const count = account.extensions.length;
   return (
     <div className="menu-body">
       <div className="menu-card">
         <div className="flex items-center justify-between">
           <p className="font-display text-xl font-bold">{plus ? "Wall+" : "Free"}</p>
-          <em className={`plan-chip is-${account.plan}`}>{plus ? "1 extension" : "₱0"}</em>
+          <em className={`plan-chip is-${account.plan}`}>{plus ? `${count} extension${count === 1 ? "" : "s"}` : "₱0"}</em>
         </div>
         <p className="meter flex justify-between text-sm">
           <span>Notes</span>
@@ -345,7 +347,7 @@ export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
         </p>
         <p className="mt-1 text-xs text-ink-soft">As many as fit on your wall, close together but never overlapping.</p>
         {plus ? <p className="mt-2 text-sm text-ink-soft">Deletes: no limit</p> : <Meter label="Deletes" used={account.deletesUsed} of={FREE_DELETES} />}
-        <p className="mt-2 text-sm text-ink-soft">Wall: {plus ? "2 squares, 2,400 × 1,200 px" : "1,200 × 1,200 px"}</p>
+        <p className="mt-2 text-sm text-ink-soft">Wall: {sizeText(account.extensions)}</p>
       </div>
 
       <div className="menu-card is-plus">
@@ -369,9 +371,38 @@ export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
 
       <div>
         <p className="join-label">Purchases</p>
-        <p className="mt-1 text-sm text-ink-soft">None yet.</p>
+        <Purchases />
       </div>
     </div>
+  );
+}
+
+/** What you paid for, and the free ones from friends. */
+function Purchases() {
+  const [list, setList] = useState<Payment[] | string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ payments: Payment[] }>("/pay").then((a) => live && setList(a.ok ? a.payments : a.message));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!list || typeof list === "string" || !list.length) return <p className="mt-1 text-sm text-ink-soft">{typeof list === "string" ? list : list ? "None yet." : "Loading…"}</p>;
+  return (
+    <ul className="mt-1 text-sm">
+      {list.map((p) => (
+        <li key={p.id} className="flex items-baseline justify-between gap-3 border-b border-ink/10 py-2">
+          <span>
+            {p.what === "reveal" ? "Reveal" : `Extension, ${p.side}`}
+            <small className="block text-ink-soft">
+              {dateOf(p.at)}
+              {p.status === "refunded" ? " · money sent back" : p.given ? "" : " · couldn't be added; the team will send your money back"}
+            </small>
+          </span>
+          <b className={p.status === "refunded" ? "line-through opacity-60" : ""}>{p.amount ? peso(p.amount) : "Free"}</b>
+        </li>
+      ))}
+    </ul>
   );
 }
 

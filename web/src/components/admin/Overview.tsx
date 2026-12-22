@@ -97,6 +97,16 @@ function Page({ data }: { data: Today }) {
       href: "/admin/content?filter=held",
       cta: "Check",
     });
+  if (counts.payments)
+    todos.push({
+      key: "payments",
+      tone: "bad",
+      tag: "Money",
+      title: `${counts.payments} ${counts.payments === 1 ? "payment needs" : "payments need"} a look`,
+      sub: "Paid but not given, or a refund that didn't go through.",
+      href: "/admin/income?filter=trouble",
+      cta: "Check",
+    });
   for (const r of openReports)
     todos.push({
       key: `r-${r.id}`,

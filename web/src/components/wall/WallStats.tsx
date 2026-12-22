@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { useFriends } from "./friends";
+import { sizeText } from "./model";
 import { usePinned, type Account } from "./account";
 import type { NewWall } from "../newWall";
 import { local } from "../storage";
@@ -151,7 +152,7 @@ export function MyWallInfo({
         </div>
         <div>
           <dt>Size</dt>
-          <dd>1,200 × 1,200 px</dd>
+          <dd>{sizeText(account.extensions)}</dd>
         </div>
         <div>
           <dt>Who can pin</dt>

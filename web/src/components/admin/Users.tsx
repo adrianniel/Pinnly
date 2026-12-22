@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import type { MouseEvent, ReactNode } from "react";
 import { Avatar } from "../wall/Avatar";
 import { agoHours, agoMs, peso, type UserStatus } from "./data";
-import { ask, send, toDetail, toUsers, useLive, type LiveUser, type RawDetail, type UserDetail } from "./live";
+import { ask, methodName, send, toDetail, toUsers, useLive, type LiveUser, type RawDetail, type UserDetail } from "./live";
 import { Badge, Card, Chips, Confirm, Drawer, Empty, Loading, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useLayer } from "./ui";
 import "./users.css";
 
@@ -742,7 +742,7 @@ function UserDrawer({ person, onClose, onChanged }: { person: LiveUser; onClose:
                       <span className="min-w-0">
                         <b>{p.product === "extension" ? "Wall+ extension" : "Reveal"}</b>
                         <small>
-                          {[p.provider, p.ref, agoMs(p.at)].filter(Boolean).join(" · ")}
+                          {[methodName(p.provider), p.ref, agoMs(p.at)].filter(Boolean).join(" · ")}
                         </small>
                       </span>
                       <span className="adm-users-row-end">

@@ -755,6 +755,8 @@ function Terms({ boxRef, onScroll }: { boxRef: React.RefObject<HTMLDivElement | 
         </li>
         <li>
           <b>Paying.</b> Wall+ is a one-time <Price of="extension" /> per wall extension, not a subscription. Reveal is <Price of="reveal" /> per note.
+          You pay on our payment provider&apos;s page, so we never see your card or wallet details. If what you paid for
+          doesn&apos;t arrive, tell us through Feedback: we&apos;ll add it or send your money back.
         </li>
         <li>
           <b>Changes.</b> If these terms change, we&apos;ll tell you here before they take effect.
