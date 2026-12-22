@@ -16,6 +16,8 @@ const ZOOM_MAX = 3;
 const MAX_SIDE = 2048;
 /** Photos bigger than this aren't opened. */
 const MAX_BYTES = 20 * 1024 * 1024;
+/** The API takes photos up to 16 MB: a cut bigger than this is sent as a JPEG. */
+const MAX_CUT = 15 * 1024 * 1024;
 
 type Crop = { x: number; y: number; zoom: number };
 
@@ -27,21 +29,23 @@ export const sourceOf = ({ file, crop, type }: Frame): PhotoSource => ({ file, c
 
 /**
  * What's in the box, cut from the photo itself at its own resolution, up to
- * MAX_SIDE px a side. PNG and WebP stay as they are; anything else is a JPEG
- * at near-full quality.
+ * MAX_SIDE px a side. PNG and WebP stay as they are, unless too big to send;
+ * anything else is a JPEG at near-full quality.
  */
-export function cut({ img, crop, type }: Frame): Promise<Blob | null> {
+export async function cut({ img, crop, type }: Frame): Promise<Blob | null> {
   const k = (CROP / Math.min(img.naturalWidth, img.naturalHeight)) * crop.zoom;
   const from = Math.round(CROP / k);
   const side = Math.min(from, MAX_SIDE);
   const c = document.createElement("canvas");
   c.width = c.height = side;
   const g = c.getContext("2d");
-  if (!g) return Promise.resolve(null);
+  if (!g) return null;
   g.imageSmoothingQuality = "high";
   g.drawImage(img, Math.round(-crop.x / k), Math.round(-crop.y / k), from, from, 0, 0, side, side);
   const keep = type === "image/png" || type === "image/webp";
-  return new Promise((resolve) => c.toBlob(resolve, keep ? type : "image/jpeg", 0.95));
+  const as = (t: string) => new Promise<Blob | null>((resolve) => c.toBlob(resolve, t, 0.95));
+  const blob = await as(keep ? type : "image/jpeg");
+  return blob && blob.size > MAX_CUT ? as("image/jpeg") : blob;
 }
 
 /*
