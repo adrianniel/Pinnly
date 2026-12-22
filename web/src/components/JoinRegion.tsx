@@ -708,7 +708,11 @@ function Terms({ boxRef, onScroll }: { boxRef: React.RefObject<HTMLDivElement | 
         </li>
         <li>
           <b>Your rights.</b> Under the Philippine Data Privacy Act of 2012, you can see, correct, or delete your data.
-          Delete your account any time, and your wall and its notes go with it.
+        </li>
+        <li>
+          <b>Deleting your account.</b> You can do it any time. Your wall is taken down, and your name, email and photo are
+          removed. Notes you pinned on other walls stay there, without your name. We keep a record of the notes, and
+          of payments, to handle reports and when the law requires it.
         </li>
         <li>
           <b>Cookies.</b> Only to keep you signed in.

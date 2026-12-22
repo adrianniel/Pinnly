@@ -59,10 +59,11 @@ model User {
   verifiedAt      DateTime?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
-  // Deleted: the API scrubs the name, email, password, Google id and photo and
-  // signs them out, but the row stays, so the notes they pinned and the reports
-  // they sent stay whole (reports, the law, Reveal). Never hard-delete a user
-  // who pinned notes: Note.author refuses it.
+  // Deleted: the API scrubs the name, email, password, Google id and photo, signs
+  // them out, takes their wall down and shows the notes they pinned without a
+  // name. The row stays, as the Terms say, so those notes and the reports they
+  // sent stay whole (reports, the law, Reveal). Never hard-delete a user who
+  // pinned notes: Note.author refuses it.
   deletedAt       DateTime?
 
   // A wall is opt-in: you can sign up just to pin on other people's.
@@ -243,7 +244,7 @@ enum PurchaseStatus {
   REFUNDED
 }
 
-/// Each payment: a Wall+ extension (₱59) or a Reveal (₱99). One-time, no subscriptions.
+/// Each payment: a Wall+ extension (₱49) or a Reveal (₱99). One-time, no subscriptions.
 model Purchase {
   id             String         @id @default(cuid()) @db.VarChar(30)
   // Kept for the books when the account is deleted, without who paid.

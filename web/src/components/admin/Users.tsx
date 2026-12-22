@@ -1000,7 +1000,7 @@ function DeleteDialog({ username, onConfirm, onClose }: { username: string; onCo
           Delete @{username}?
         </h2>
         <div className="mt-1 text-sm text-ink-soft">
-          Their wall, notes, friends and photo are erased for good. Their payment records stay, for the books. This can&rsquo;t be undone.
+          Their wall is taken down for good, and their name, email, photo and friends are removed. Their notes stay on record, for reports and the law, and their payments, for the books. This can&rsquo;t be undone.
         </div>
         <div className="mt-4 flex flex-col gap-2">
           <span className="adm-label">Why?</span>
