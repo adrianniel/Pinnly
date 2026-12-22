@@ -5,6 +5,7 @@ import { auth } from './auth/routes.js'
 import { db } from './db.js'
 import { friends } from './friends/routes.js'
 import { HttpError, ownOrigin } from './http.js'
+import { pay, payHook } from './pay/routes.js'
 import { feedback, site } from './site/routes.js'
 import { openForAll } from './site/settings.js'
 import { photos } from './walls/photos.js'
@@ -23,6 +24,8 @@ app.set('trust proxy', 1)
 // Only the listed web origins, and with cookies: sign-in sessions ride on them.
 app.use(cors({ origin: origins, credentials: true }))
 app.use(ownOrigin(origins))
+// Reads its own body, and still listens during maintenance: money may be on its way.
+app.use('/pay/webhook', payHook)
 app.use(express.json())
 
 app.get('/health', (_req, res) => {
@@ -48,6 +51,7 @@ app.use(openForAll)
 app.use('/auth', auth)
 app.use('/feedback', feedback)
 app.use('/friends', friends)
+app.use('/pay', pay)
 app.use('/wall', mine)
 app.use('/walls', visits)
 

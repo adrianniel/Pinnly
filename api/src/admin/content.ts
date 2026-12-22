@@ -4,6 +4,7 @@ import { Prisma, type Note } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { getSite } from '../site/settings.js'
 import { teamClosing } from '../walls/closed.js'
+import { sidesOf } from '../pay/deliver.js'
 import { nearestSpot } from '../walls/space.js'
 import { lockWall } from '../walls/view.js'
 import { log, short } from './log.js'
@@ -89,7 +90,7 @@ content.get('/notes', async (req, res) => {
 /** Put a note that's down back up: where it was, or as near as there's room. Its wall must be locked. */
 export async function putUp(tx: Prisma.TransactionClient, note: Prisma.NoteGetPayload<{ include: { wall: true } }>) {
   const others = await tx.note.findMany({ where: { wallId: note.wallId, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
-  const at = nearestSpot(others, note, { x: note.wall.photoX, y: note.wall.photoY }, note.wall.bio)
+  const at = nearestSpot(others, note, { x: note.wall.photoX, y: note.wall.photoY }, note.wall.bio, await sidesOf(tx, note.wallId))
   if (!at) throw new HttpError(409, 'full', "There's no room left on that wall to put the note back.")
   await tx.note.update({ where: { id: note.id }, data: { ...at, deletedAt: null, deletedById: null, removedByTeam: false, ...(note.heldFor ? { approvedAt: note.approvedAt ?? new Date() } : {}) } })
 }
