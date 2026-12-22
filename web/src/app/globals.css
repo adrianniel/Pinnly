@@ -4547,7 +4547,36 @@ fieldset.menu-card legend {
 @keyframes announce-in {
   from {
     opacity: 0;
-    translate: -50% -8px;
+    translate: var(--from, -50%) -8px;
+  }
+}
+
+/* On a phone, clear of the buttons down the right side. */
+@media (max-width: 639px) {
+  .announce {
+    --from: 0;
+    left: 14px;
+    width: calc(100vw - 84px);
+    translate: none;
+  }
+
+  .editbar.is-quiet:not(.is-static) {
+    left: 12px;
+    max-width: calc(100vw - 80px);
+    translate: none;
+  }
+
+  /* The tab that opens the wall's card waits below them. */
+  .mywall:has(> .editbar) .wall-info.is-tucked {
+    top: 164px;
+  }
+
+  .mywall:has(> .announce) .wall-info.is-tucked {
+    top: 280px;
+  }
+
+  .mywall:has(> .announce.is-low) .wall-info.is-tucked {
+    top: 350px;
   }
 }
 

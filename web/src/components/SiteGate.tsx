@@ -9,11 +9,15 @@ import { useSite } from "./site";
 
 /** Around every page: "back soon" while the team has the site in maintenance. The admin side stays open, and so does the way in to it. */
 export function SiteGate({ children }: { children: ReactNode }) {
-  const { maintenance } = useSite();
+  return useSite().maintenance ? <Down>{children}</Down> : children;
+}
+
+/** Apart, as the address is only known in the browser: asking for it above would keep every page from being made ahead. */
+function Down({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [team, setTeam] = useState(false);
-  if (!maintenance || path.startsWith("/admin") || (team && path === "/")) return children;
+  if (path.startsWith("/admin") || (team && path === "/")) return children;
   return (
     <main className="mywall grid place-items-center p-6">
       <div className="join-card max-w-sm text-center">
