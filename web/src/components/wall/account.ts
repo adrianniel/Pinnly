@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadPhoto, NEW_WALL, type NewWall } from "../newWall";
+import { checkWall, loadPhoto, tabWall, type NewWall } from "../newWall";
 import { DEFAULT_TOPICS, type Plan } from "./sample";
-import { isRecord, local, readJSON, session } from "../storage";
+import { isRecord, local, readJSON } from "../storage";
 
 /*
  * The signed-in account, kept in this browser until accounts are real: the
@@ -66,19 +66,23 @@ export function useAccount(): [Account, (change: Partial<Account>) => void] {
   return [account, change];
 }
 
-/** Who's signed in: the wall from sign-up in this tab, or undefined before the page is in the browser. */
+const same = (a: NewWall | null | undefined, b: NewWall | null) =>
+  a === b || (!!a && !!b && a.username === b.username && a.name === b.name && a.hasPhoto === b.hasPhoto);
+
+/** Who's signed in: the tab's wall at once, then what the API says. Undefined until either is known. */
 export function useMe(): NewWall | null | undefined {
   const [me, setMe] = useState<NewWall | null | undefined>(undefined);
   useEffect(() => {
-    let parsed: NewWall | null = null;
-    try {
-      const raw = session.get(NEW_WALL);
-      parsed = raw ? (JSON.parse(raw) as NewWall) : null;
-    } catch {
-      parsed = null;
-    }
+    let live = true;
+    const kept = tabWall();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
-    setMe(parsed);
+    if (kept) setMe(kept);
+    checkWall().then((wall) => {
+      if (live) setMe((was) => (same(was, wall) ? was : wall));
+    });
+    return () => {
+      live = false;
+    };
   }, []);
   return me;
 }

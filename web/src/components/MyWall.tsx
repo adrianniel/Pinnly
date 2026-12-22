@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { ARRIVE_BRAND, loadPhoto, markPhoto, NEW_WALL, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
+import { ARRIVE_BRAND, checkWall, loadPhoto, markPhoto, savePhoto, tabWall, WELCOME_BACK, type NewWall } from "./newWall";
 import { BrandLoader } from "./BrandLoader";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
@@ -128,31 +128,41 @@ export function MyWall() {
   /** The "Welcome back" waiting for the arrival cover to lift. */
   const welcomeRef = useRef("");
 
-  // The wall from sign-up. Read once the page is in the browser, before it's first
+  // The signed-in wall, as this tab remembers it. Read once the page is in the browser, before it's first
   // drawn (a layout effect), so arriving from log-in never shows an empty page.
   useLayoutEffect(() => {
-    const raw = session.get(NEW_WALL);
-    let parsed: NewWall | null = null;
-    try {
-      parsed = raw ? (JSON.parse(raw) as NewWall) : null;
-    } catch {
-      parsed = null;
-    }
+    const parsed = tabWall();
+    let live = true;
+    // The API has the last word: signed in from another tab, or signed out since.
+    checkWall().then((found) => {
+      if (!live) return;
+      if (!parsed && found) {
+        // Not new, just a new tab: no building up, no tour.
+        session.set(SEEN, "1");
+        setPhase("done");
+      }
+      setWall((was) => (was && found && was.username === found.username && was.name === found.name ? was : found));
+    });
+    const off = () => {
+      live = false;
+    };
+    if (!parsed) return off;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
-    if (parsed && session.get(SEEN)) setPhase("done"); // seen once this visit: straight to it
+    if (session.get(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
     // Just logged in: a note to greet you, once.
     // A new wall builds under its own sheet; one seen before (Log in) just lifts the cover.
-    const cover = !!parsed && !!session.get(ARRIVE_BRAND) && !!session.get(SEEN);
+    const cover = !!session.get(ARRIVE_BRAND) && !!session.get(SEEN);
     session.remove(ARRIVE_BRAND);
     if (cover) setArriving("loading");
-    if (parsed && session.get(WELCOME_BACK)) {
+    if (session.get(WELCOME_BACK)) {
       session.remove(WELCOME_BACK);
       const first = parsed.name.split(" ")[0] || parsed.username;
       // Under the cover, it waits for the cover to lift.
       if (cover) welcomeRef.current = first;
       else setWelcome(first);
     }
+    return off;
   }, []);
 
   // "Edit my wall" from another page lands here with ?edit=1; a topic with ?topic=.
@@ -618,8 +628,8 @@ export function MyWall() {
     return (
       <div className="mywall grid place-items-center p-6">
         <div className="join-card max-w-sm text-center">
-          <h1 className="font-display text-2xl font-bold tracking-tight">No wall here yet</h1>
-          <p className="mt-2 text-ink-soft">Make one first. It only takes a minute.</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight">You&apos;re not logged in</h1>
+          <p className="mt-2 text-ink-soft">Log in to see your wall, or make one. It only takes a minute.</p>
           <Link href="/" className="join-submit mt-5 inline-block">
             Back to Pinnly
           </Link>
