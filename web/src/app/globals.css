@@ -3942,6 +3942,13 @@ fieldset.menu-card legend {
   pointer-events: none;
 }
 
+/* On a phone they'd sit on the welcome card: away until it's answered. */
+@media (max-width: 639px) {
+  .mywall.is-asking .zoom-controls {
+    visibility: hidden;
+  }
+}
+
 .zoom-controls button {
   display: grid;
   place-items: center;
