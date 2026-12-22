@@ -49,6 +49,8 @@ export type WallNote = {
   fromName?: string;
   fromPhoto?: string;
   hasHint?: boolean;
+  /** Who really pinned it, once you've revealed it. No username: they've deleted their account. */
+  revealed?: { username: string | null; name: string; photo?: string };
 };
 
 /** How a note is signed. */
@@ -123,6 +125,13 @@ export const wallBox = (extensions: Side[]) => {
     bottom: Math.max(...sq.map((s) => s.gy)) * WALL + WALL / 2,
   };
 };
+
+/** Whether a box on the wall stays inside its squares, this far from the edge. The corners tell: the wall is a cross. */
+export const boxInside = (extensions: Side[], { l, t, r, b }: { l: number; t: number; r: number; b: number }, gap = 8) =>
+  [l - gap, r + gap].every((x) => [t - gap, b + gap].every((y) => insideWall(extensions, x, y)));
+
+/** How big the wall is, in words. */
+export const sizeText = (extensions: Side[]) => `${extensions.length ? `${extensions.length + 1} × ` : ""}1,200 × 1,200 px`;
 
 /** When a note was pinned or a wall made, numbers only: 12/10/26. */
 export const dateOf = (iso: string) => {

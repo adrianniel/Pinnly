@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../api";
 import { Logo } from "../Logo";
+import { Avatar } from "./Avatar";
+import { FriendButton } from "./FriendButton";
+import { tell } from "./Notice";
+import { addedText, useFree, usePay } from "./pay";
 import { Sheet } from "./Sheet";
+import { TravelLink } from "./TravelLink";
 import { download, fitsStory, photoStyle, storyImage, type StoryPhoto } from "./storyImage";
 import { FREE_DELETES, signedBy, type Plan, type Side, type WallNote } from "./model";
 
 /*
  * What opens from a note or the menu: share a note as a story, reveal who
- * pinned it, delete it, report it, and get Wall+. Payments aren't open yet,
- * so buying ends on a "soon" note for now.
+ * pinned it, delete it, report it, and get Wall+. Buying leads to the
+ * payment page and back (see pay.ts).
  */
 
 const linkTo = (username: string) => (typeof window === "undefined" ? "" : `${window.location.origin}/w/${username}`);
@@ -315,36 +320,75 @@ export function ShareSheet({
   );
 }
 
-/** Reveal: paid for one note, anonymous or not. */
+/** Reveal: paid for one note that doesn't say whose it is; then, who pinned it. */
 export function RevealSheet({ note, onClose }: { note: WallNote; onClose: () => void }) {
-  const [soon, setSoon] = useState(false);
+  const { busy, error, buy, claim } = usePay();
+  const free = useFree().reveal;
+  if (note.revealed) return <Revealed note={note} who={note.revealed} onClose={onClose} />;
+  const want = { what: "reveal", note: note.id } as const;
   return (
     <Sheet title="Who pinned this?" onClose={onClose}>
       <p className="join-label">Reveal · add-on</p>
       <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Who pinned this?</h2>
       <blockquote className="sheet-quote">“{note.message}”</blockquote>
       <ul className="sheet-list">
-        <li>See their username</li>
-        <li>Visit their wall and see their photo</li>
+        <li>See their name and username</li>
+        <li>Visit their wall</li>
         <li>Add them as a friend</li>
       </ul>
-      <p className="mt-2 text-sm text-ink-soft">They won&apos;t be told. Senders agree to this when they pin.</p>
+      <p className="mt-2 text-sm text-ink-soft">They won&apos;t be told. Senders agree to this when they pin. If their wall is friends only, you&apos;ll see it once they accept you.</p>
       <p className="mt-3 flex items-baseline gap-2">
-        <span className="font-display text-3xl font-bold tracking-tight">
-          <Price of="reveal" />
-        </span>
-        <span className="text-sm text-ink-soft">this note, one-time</span>
+        <span className="font-display text-3xl font-bold tracking-tight">{free ? "Free" : <Price of="reveal" />}</span>
+        <span className="text-sm text-ink-soft">{free ? "your reward for bringing friends, once" : "this note, one-time"}</span>
       </p>
-      <button type="button" className="join-submit mt-3 w-full" onClick={() => setSoon(true)}>
-        Reveal for <Price of="reveal" />
+      <button type="button" className="join-submit mt-3 w-full" disabled={busy} onClick={() => void (free ? claim(want) : buy(want))}>
+        {free ? busy ? "Revealing…" : "Use my free Reveal" : busy ? "Opening the payment page…" : <>Reveal for <Price of="reveal" /></>}
       </button>
-      {soon && (
-        <p className="join-note mt-3" role="status">
-          Payments open soon. Pako is still setting up the till!
-        </p>
+      <PayNote error={error} free={free} />
+    </Sheet>
+  );
+}
+
+function Revealed({ note, who, onClose }: { note: WallNote; who: NonNullable<WallNote["revealed"]>; onClose: () => void }) {
+  const person = who.username ? { name: who.name, username: who.username, photo: who.photo } : null;
+  return (
+    <Sheet title="Who pinned this" onClose={onClose}>
+      <p className="join-label">Revealed</p>
+      <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">{person ? `${who.name} pinned this` : "They've left Pinnly"}</h2>
+      <blockquote className="sheet-quote">“{note.message}”</blockquote>
+      {person ? (
+        <>
+          <div className="mt-3 flex items-center gap-3">
+            <Avatar person={person} size={48} />
+            <p className="min-w-0 leading-tight">
+              <b className="block truncate">{who.name}</b>
+              <small className="text-ink-soft">@{who.username}</small>
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <TravelLink href={`/w/${who.username}`} className="join-submit">
+              Visit their wall
+            </TravelLink>
+            <FriendButton person={person} on="wall" />
+          </div>
+          <p className="mt-3 text-sm text-ink-soft">Only you can see this. They weren&apos;t told.</p>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-ink-soft">They deleted their account since, so their name is gone.</p>
       )}
     </Sheet>
   );
+}
+
+/** Under a button to pay: what went wrong, or where it leads. */
+function PayNote({ error, free }: { error: string; free: boolean }) {
+  if (error)
+    return (
+      <p className="join-note is-error mt-3" role="alert">
+        {error}
+      </p>
+    );
+  return free ? null : <p className="mt-2 text-center text-xs text-ink-soft">You pay on a secure page, then come right back here.</p>;
 }
 
 /** Deleting a note: free walls have 5 deletes, Wall+ has no limit. */
@@ -451,13 +495,20 @@ export function ReportSheet({ note, owner, signedIn, onClose }: { note: WallNote
 }
 
 /** Wall+: pick the side to extend, paid for each, one-time. */
-export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Side, number>>; onClose: () => void }) {
-  const [side, setSide] = useState<Side>("right");
-  const [soon, setSoon] = useState(false);
+export function UpgradeSheet({ waiting, from = "right", onClose }: { waiting: Partial<Record<Side, number>>; from?: Side; onClose: () => void }) {
+  const [side, setSide] = useState<Side>(from);
+  const { busy, error, buy, claim } = usePay();
+  const free = useFree().extension;
   const sides: Side[] = ["top", "right", "bottom", "left"];
+  const get = async () => {
+    if (!free) return buy({ what: "extension", side });
+    if (!(await claim({ what: "extension", side }))) return;
+    onClose();
+    tell(addedText(side), true);
+  };
   return (
     <Sheet title="Wall+" onClose={onClose}>
-      <p className="join-label">Wall+ · <Price of="extension" /> one-time</p>
+      <p className="join-label">Wall+ · {free ? "free, your reward for bringing friends" : <><Price of="extension" /> one-time</>}</p>
       <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Extend your wall</h2>
       <p className="mt-1 text-sm text-ink-soft">Another 1,200 × 1,200 px on the side you pick, room for many more notes. Every extension also unlocks:</p>
       <ul className="sheet-list">
@@ -476,14 +527,10 @@ export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Sid
           </button>
         ))}
       </div>
-      <button type="button" className="join-submit mt-4 w-full" onClick={() => setSoon(true)}>
-        Extend {side} · <Price of="extension" />
+      <button type="button" className="join-submit mt-4 w-full" disabled={busy} onClick={() => void get()}>
+        {free ? busy ? "Adding it…" : `Add it ${side === "top" || side === "bottom" ? "at" : "on"} the ${side}, free` : busy ? "Opening the payment page…" : <>Extend {side} · <Price of="extension" /></>}
       </button>
-      {soon && (
-        <p className="join-note mt-3" role="status">
-          Payments open soon. Pako is still building the extra walls!
-        </p>
-      )}
+      <PayNote error={error} free={free} />
     </Sheet>
   );
 }

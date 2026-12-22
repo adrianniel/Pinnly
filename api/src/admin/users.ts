@@ -21,7 +21,7 @@ const PEOPLE = { role: 'USER' } satisfies Prisma.UserWhereInput
 const seen = {
   wall: { select: { extensions: true, friendsOnly: true, closed: true, _count: { select: { notes: { where: { deletedAt: null } } } } } },
   sessions: { select: { expiresAt: true }, orderBy: { expiresAt: 'desc' }, take: 1 },
-  purchases: { where: { status: 'PAID' }, select: { kind: true, amountCentavos: true } },
+  purchases: { where: { status: 'PAID', amountCentavos: { gt: 0 } }, select: { kind: true, amountCentavos: true } },
   _count: {
     select: {
       reports: true,
@@ -81,7 +81,7 @@ async function whole(id: string) {
   return {
     ok: true,
     user: userView(u, against),
-    payments: payments.map((p) => ({ id: p.id, product: p.kind === 'REVEAL' ? 'reveal' : 'extension', amount: p.amountCentavos / 100, provider: p.provider, ref: p.providerRef, at: p.createdAt.getTime(), status: p.status.toLowerCase() })),
+    payments: payments.map((p) => ({ id: p.id, product: p.kind === 'REVEAL' ? 'reveal' : 'extension', amount: p.amountCentavos / 100, provider: p.method ?? p.provider, ref: p.paymentRef ?? (p.amountCentavos ? p.providerRef : null), at: p.createdAt.getTime(), status: p.status.toLowerCase() })),
     reports: reports.map((r) => ({ id: r.id, message: r.note.message, wall: r.note.wall.owner.username, anonymous: r.note.anonymous, reason: r.reason, status: r.status.toLowerCase(), at: r.createdAt.getTime() })),
     pinned: pinned.map((n) => ({ id: n.id, message: n.message, wall: n.wall.owner.username, anonymous: n.anonymous, hidden: !!n.deletedAt, reports: n._count.reports, at: n.createdAt.getTime() })),
     messages: messages.map((m) => ({ id: m.id, text: m.text, at: m.createdAt.getTime() })),

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LockIcon } from "./LockIcon";
-import type { WallNote } from "./model";
+import { sizeText, squares as squaresOf, type Side, type WallNote } from "./model";
 
 /*
  * What both walls (your own and someone else's) share beyond the camera:
@@ -29,6 +29,38 @@ export function OutsideDim({ squares, zoom }: { squares: { gx: number; gy: numbe
   );
 }
 
+/** A wall's border: each square dashed, with no line where two squares meet. */
+export function Border({ extensions, plan, look, note = "" }: { extensions: Side[]; plan: "free" | "plus"; look: string; note?: string }) {
+  const sq = squaresOf(extensions);
+  const has = (gx: number, gy: number) => sq.some((s) => s.gx === gx && s.gy === gy);
+  return (
+    <>
+      {sq.map(({ gx, gy }, i) => (
+        <div
+          key={`${gx},${gy}`}
+          className={look}
+          style={{
+            left: gx * WALL - WALL / 2,
+            top: gy * WALL - WALL / 2,
+            borderTopStyle: has(gx, gy - 1) ? "none" : undefined,
+            borderBottomStyle: has(gx, gy + 1) ? "none" : undefined,
+            borderLeftStyle: has(gx - 1, gy) ? "none" : undefined,
+            borderRightStyle: has(gx + 1, gy) ? "none" : undefined,
+          }}
+          aria-hidden
+        >
+          {i === 0 && (
+            <span className="mywall-edge-tag">
+              {plan === "plus" ? "Wall+" : "Free wall"} · {sizeText(extensions)}
+              {note}
+            </span>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** Above the photo: where a topic's label sits while its notes are gathered. */
 export const TOPIC_LABEL_Y = -400;
 
@@ -40,10 +72,10 @@ export function gather(notes: WallNote[], topic: string | null): Map<string, { x
   const at = new Map<string, { x: number; y: number; tilt: number }>();
   if (!topic) return at;
   const mine = notes.filter((n) => n.topic === topic);
-  // Rows of two, nearest first; then a column further out.
+  // Rows of two, nearest first; then a column further out, as many as it takes.
   const rows = [-90, 150, -330, 390];
   const slots: { x: number; y: number }[] = [];
-  for (const x of [370, 640, 910]) for (const y of rows) slots.push({ x: -x, y }, { x, y });
+  for (let x = 370; slots.length < mine.length; x += 270) for (const y of rows) slots.push({ x: -x, y }, { x, y });
   const odd = mine.length % 2 === 1;
   mine.forEach((n, i) => {
     const last = odd && i === mine.length - 1;

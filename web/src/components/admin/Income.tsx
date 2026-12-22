@@ -3,18 +3,18 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { MouseEvent } from "react";
 import { agoMs, peso } from "./data";
-import { ask, short, toTill, useLive, type LivePayment, type LivePerson, type PaymentStatus, type Product, type Till } from "./live";
-import { Badge, Bars, Card, Chips, Drawer, Empty, Loading, PageHead, Person, SearchBox, Spark, Stat, toast, type Tone } from "./ui";
+import { ask, methodName, send, short, toTill, useLive, type LivePayment, type LivePerson, type PaymentStatus, type Product, type Till } from "./live";
+import { Badge, Bars, Card, Chips, Confirm, Drawer, Empty, Loading, PageHead, Person, SearchBox, Spark, Stat, toast, type Tone } from "./ui";
 import "./income.css";
 
 /*
  * Income: money in from Wall+ extensions and Reveals. One range at the top
  * scopes everything below it (stats, charts, top spenders, transactions).
- * Refunding from here comes with real payments.
+ * Open a payment to refund it. Friends' rewards are free, so they aren't here.
  */
 
 type Range = "7" | "30" | "90" | "all";
-type StatusFilter = "all" | PaymentStatus;
+type StatusFilter = "all" | "trouble" | PaymentStatus;
 
 const RANGES: { value: Range; label: string; days: number }[] = [
   { value: "7", label: "7 days", days: 7 },
@@ -34,7 +34,7 @@ const SLOTS = ["adm-income-c1", "adm-income-c2", "adm-income-c3"];
 
 /** A payment, and which day it falls on. */
 type Tx = LivePayment & { day: number };
-const methodOf = (t: LivePayment) => t.provider ?? "Not known";
+const methodOf = (t: LivePayment) => methodName(t.method) ?? t.provider ?? "Not known";
 /** Whose it is: payments of deleted accounts can't be told apart, so each counts alone. */
 const payer = (t: LivePayment) => t.from?.username ?? `gone:${t.id}`;
 
@@ -153,18 +153,23 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 
 /* ------------------------------------------------------------ Page */
 
+/** From the overview: straight to the ones that need a look. It's drawn only once the data is in, so there's an address by then. */
+const asked = () => new URLSearchParams(window.location.search).get("filter") === "trouble";
+
 export function Income() {
   const { data, error, load } = useLive("/income", toTill);
-  return data ? <Page data={data} /> : <Loading error={error} onRetry={load} />;
+  return data ? <Page data={data} load={load} /> : <Loading error={error} onRetry={load} />;
 }
 
-function Page({ data }: { data: Till }) {
+function Page({ data, load }: { data: Till; load: () => Promise<void> }) {
   const now = useNow();
-  const [range, setRange] = useState<Range>("30");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [range, setRange] = useState<Range>(() => (asked() ? "all" : "30"));
+  const [status, setStatus] = useState<StatusFilter>(() => (asked() ? "trouble" : "all"));
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState<Tx | null>(null);
+  const [keep, setKeep] = useState(false);
 
   const days = RANGES.find((r) => r.value === range)?.days ?? Infinity;
   const rangeLabel = RANGES.find((r) => r.value === range)?.label ?? "All";
@@ -212,7 +217,8 @@ function Page({ data }: { data: Till }) {
     if (!q) return inRange;
     return inRange.filter((t) => [t.from?.username, t.from?.name, t.ref, t.id].some((v) => v?.toLowerCase().includes(q)));
   }, [inRange, query]);
-  const visible = status === "all" ? searched : searched.filter((t) => t.status === status);
+  const troubled = searched.filter((t) => t.trouble);
+  const visible = status === "all" ? searched : status === "trouble" ? troubled : searched.filter((t) => t.status === status);
   const count = (st: PaymentStatus) => searched.filter((t) => t.status === st).length;
 
   const open = openId ? all.find((t) => t.id === openId) : undefined;
@@ -239,6 +245,12 @@ function Page({ data }: { data: Till }) {
     if ((e.target as HTMLElement).closest("a, button")) return;
     setOpenId(t.id);
   };
+
+  async function giveBack(t: Tx, why: string) {
+    setRefunding(null);
+    if (await send(`/income/${t.id}/refund`, { why, keep })) toast(`${peso(t.amount)} is on its way back`);
+    await load();
+  }
 
   const changeRange = (r: Range) => {
     setRange(r);
@@ -368,6 +380,7 @@ function Page({ data }: { data: Till }) {
             }}
             options={[
               { value: "all", label: "All", count: searched.length },
+              ...(troubled.length || status === "trouble" ? [{ value: "trouble" as const, label: "Needs you", count: troubled.length }] : []),
               { value: "paid", label: "Paid", count: count("paid") },
               { value: "refunded", label: "Refunded", count: count("refunded") },
               { value: "failed", label: "Failed", count: count("failed") },
@@ -452,7 +465,20 @@ function Page({ data }: { data: Till }) {
               >
                 Copy ref
               </button>
-              <button type="button" className="adm-btn is-quiet ml-auto" onClick={closeDrawer}>
+              {open.status === "paid" && (
+                <button
+                  type="button"
+                  className="adm-btn is-quiet ml-auto"
+                  onClick={() => {
+                    setKeep(false);
+                    setRefunding(open);
+                    closeDrawer();
+                  }}
+                >
+                  Refund
+                </button>
+              )}
+              <button type="button" className={`adm-btn is-quiet ${open.status === "paid" ? "" : "ml-auto"}`} onClick={closeDrawer}>
                 Close
               </button>
             </>
@@ -462,6 +488,30 @@ function Page({ data }: { data: Till }) {
         </Drawer>
       )}
 
+      {refunding && (
+        <Confirm
+          title={`Refund ${peso(refunding.amount)}?`}
+          body={
+            <>
+              <p>
+                The whole amount goes back to {refunding.from ? `@${refunding.from.username}` : "whoever paid"}, by {methodOf(refunding)}. This can&apos;t be undone.
+              </p>
+              {refunding.given && (
+                <label className="mt-3 flex items-start gap-2">
+                  <input type="checkbox" className="mt-1" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                  <span>Let them keep the {refunding.product === "extension" ? "extension" : "Reveal"}</span>
+                </label>
+              )}
+            </>
+          }
+          confirm="Refund it"
+          tone="bad"
+          reason="Why"
+          reasons={["They asked for it", "Paid twice", "Didn't get what they paid for"]}
+          onConfirm={(why) => void giveBack(refunding, why)}
+          onClose={() => setRefunding(null)}
+        />
+      )}
     </>
   );
 }
@@ -517,9 +567,15 @@ function PaymentDetails({ t, when, all }: { t: Tx; when: string; all: Tx[] }) {
         <dt>Amount</dt>
         <dd>{peso(t.amount)}</dd>
         <dt>Product</dt>
-        <dd>{PRODUCT_NAME[t.product]}</dd>
+        <dd>
+          {PRODUCT_NAME[t.product]}
+          {t.side ? `, ${t.side}` : ""}
+          {t.status === "refunded" && t.given ? " (they kept it)" : ""}
+        </dd>
         <dt>Paid with</dt>
         <dd>{methodOf(t)}</dd>
+        <dt>Through</dt>
+        <dd>{t.provider ?? "Not known"}</dd>
         <dt>When</dt>
         <dd>{when}</dd>
         <dt>Provider ref</dt>
@@ -529,8 +585,8 @@ function PaymentDetails({ t, when, all }: { t: Tx; when: string; all: Tx[] }) {
       </dl>
       {t.status === "failed" && <p className="text-sm text-ink-soft">This payment didn&apos;t go through, so nothing was charged and nothing was given.</p>}
       {t.status === "pending" && <p className="text-sm text-ink-soft">They started this payment but it hasn&apos;t gone through. It doesn&apos;t count in revenue.</p>}
-      {t.status === "paid" && <p className="text-sm text-ink-soft">Refunds from here come with real payments. Until then, refund it on the payment provider&apos;s site.</p>}
-      {t.status === "refunded" && <p className="text-sm text-ink-soft">The money went back to them. It doesn&apos;t count in revenue.</p>}
+      {t.trouble && <p className="text-sm font-semibold">{t.trouble}</p>}
+      {t.status === "refunded" && !t.trouble && <p className="text-sm text-ink-soft">The money went back to them. It doesn&apos;t count in revenue.</p>}
 
       <section>
         <p className="adm-label">All their payments</p>

@@ -130,8 +130,8 @@ model Wall {
   id           String   @id @default(cuid()) @db.VarChar(30)
   ownerId      String   @unique @db.VarChar(30)
   owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  // Wall+ extensions bought, each another 1,200 × 1,200 px square beside the wall.
-  // Which side each goes on is still to be designed.
+  // How many Wall+ extensions it has, each another 1,200 × 1,200 px square beside
+  // the wall. Which side each is on: see its purchases (pay/deliver.ts keeps both).
   extensions   Int      @default(0)
   // Notes taken down so far: Free walls may take down 5, Wall+ any number.
   deletedCount Int      @default(0)
@@ -276,7 +276,16 @@ enum PurchaseStatus {
   REFUNDED
 }
 
-/// Each payment: a Wall+ extension (₱49) or a Reveal (₱99). One-time, no subscriptions.
+enum WallSide {
+  TOP
+  RIGHT
+  BOTTOM
+  LEFT
+}
+
+/// Each payment: a Wall+ extension or a Reveal. One-time, no subscriptions. A
+/// friends reward is one too, for ₱0 (provider "Reward"); its providerRef is
+/// made from the account, so each can be claimed only once.
 model Purchase {
   id             String         @id @default(cuid()) @db.VarChar(30)
   // Kept for the books when the account is deleted, without who paid.
@@ -285,10 +294,17 @@ model Purchase {
   kind           PurchaseKind
   amountCentavos Int
   status         PurchaseStatus @default(PENDING)
-  // The payment provider and its reference for this payment.
+  // The payment provider and its reference for the checkout.
   provider       String?        @db.VarChar(30)
   providerRef    String?        @unique @db.VarChar(100)
-  // Which wall a Wall+ extension is for.
+  // Where they pay; its references for the payment itself and for the refund.
+  checkoutUrl    String?        @db.VarChar(1000)
+  paymentRef     String?        @db.VarChar(100)
+  refundRef      String?        @unique @db.VarChar(100)
+  // What they paid with: gcash, card, paymaya…
+  method         String?        @db.VarChar(30)
+  // Which wall a Wall+ extension is for, and on which side.
+  side           WallSide?
   wallId         String?        @db.VarChar(30)
   wall           Wall?          @relation(fields: [wallId], references: [id], onDelete: SetNull)
   // Which note a Reveal is for: known from the start, so a payment that comes
@@ -299,6 +315,11 @@ model Purchase {
   updatedAt      DateTime       @updatedAt
   paidAt         DateTime?
   refundedAt     DateTime?
+  // They got what they paid for; and it was taken back, with a refund.
+  deliveredAt    DateTime?
+  takenBackAt    DateTime?
+  // Something the team has to look at: paid but not given, a refund that failed.
+  trouble        String?        @db.VarChar(200)
 
   reveal Reveal?
 

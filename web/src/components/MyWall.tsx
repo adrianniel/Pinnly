@@ -8,17 +8,18 @@ import { ARRIVE_BRAND, checkWall, PHOTO_LOST, tabWall, WELCOME_BACK, type NewWal
 import { BrandLoader } from "./BrandLoader";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
-import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, useMine } from "./wall/account";
+import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, reloadMine, useMine } from "./wall/account";
 import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, ReportSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
 import { Notice, tell } from "./wall/Notice";
-import { MY_WAITING, OUTSIDE, type WallNote } from "./wall/model";
+import { boxInside, MY_WAITING, OUTSIDE, squares, wallBox, type WallNote } from "./wall/model";
+import { addedText, backFromPaying, useFree } from "./wall/pay";
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
 import { MyWallInfo } from "./wall/WallStats";
 import { snapshotWall } from "./wall/snapshot";
-import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
+import { Border, gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
 import { makeRoom, type Rect, type Spot } from "./wall/makeRoom";
 import { session } from "./storage";
 import { Announcement } from "./wall/Announcement";
@@ -61,7 +62,7 @@ const STEP_MS = 950;
 const PAKO = 46;
 const talkFor = (text: string) => 1500 + text.length * 48;
 
-/** A free wall, in wall px, square and centred on the photo. Each Wall+ extension adds another beside it. */
+/** Half of it is as far as the first square goes: it's centred on the start. Each Wall+ extension adds another beside it. */
 const WALL = 1200;
 /** How far past the wall's edge the view goes: just enough to see the border. */
 const REACH = 80;
@@ -75,11 +76,7 @@ const SIDES: Side[] = ["top", "right", "bottom", "left"];
 
 /** Notes pinned past each side, waiting for you to extend that way. */
 const WAITING: Partial<Record<Side, number>> = MY_WAITING.reduce<Partial<Record<Side, number>>>((m, w) => ({ ...m, [w.side]: (m[w.side] ?? 0) + 1 }), {});
-/** How far past the border each side's view goes: out to the notes waiting there, if any. */
-const OUT: Record<Side, number> = { top: 0, right: 0, bottom: 0, left: 0 };
-for (const s of Object.keys(WAITING) as Side[]) OUT[s] = OUTSIDE;
-
-type Sheet = { kind: "share" | "reveal" | "delete" | "report"; note: WallNote } | { kind: "upgrade" } | null;
+type Sheet = { kind: "share" | "reveal" | "delete" | "report"; note: WallNote } | { kind: "upgrade"; side?: Side } | null;
 
 type Point = { x: number; y: number };
 
@@ -109,6 +106,16 @@ export function MyWall() {
     photoAtRef.current = photoAt;
   }, [photoAt]);
   const centerRef = useRef<HTMLDivElement>(null);
+  const sides = account.extensions;
+  const freeReveal = useFree().reveal;
+  /** How much further than a free wall it goes on each side: the extensions, and any notes waiting past them. */
+  const ends = wallBox(sides);
+  const OUT: Record<Side, number> = {
+    top: -ends.top - WALL / 2 + (WAITING.top ? OUTSIDE : 0),
+    right: ends.right - WALL / 2 + (WAITING.right ? OUTSIDE : 0),
+    bottom: ends.bottom - WALL / 2 + (WAITING.bottom ? OUTSIDE : 0),
+    left: -ends.left - WALL / 2 + (WAITING.left ? OUTSIDE : 0),
+  };
   /** Notes are stepping aside for the photo: they glide instead of jumping. */
   const [settling, setSettling] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -176,13 +183,31 @@ export function MyWall() {
     return off;
   }, []);
 
-  // "Edit my wall" from another page lands here with ?edit=1; a topic with ?topic=.
+  /** Back from the payment page. */
+  const paid = async (id: string, cancelled: boolean) => {
+    const p = await backFromPaying(id, cancelled);
+    if (!p) return tell("We couldn't check your payment just now. If it went through, it shows up here by itself.");
+    if (p.status === "paid" && !p.given) return tell("We got your payment, but couldn't add it to your wall. The team will send your money back.");
+    if (p.status === "paid" && p.what === "extension") return tell(addedText(p.side), true);
+    if (p.status === "paid") {
+      const note = (await reloadMine()).find((n) => n.id === p.note);
+      return note && setSheet({ kind: "reveal", note });
+    }
+    if (p.status === "refunded") return;
+    tell(cancelled || p.status === "failed" ? "No payment was made." : "Your payment is still going through. It shows up here once it does.", true);
+  };
+
+  // "Edit my wall" from another page lands here with ?edit=1; a topic with ?topic=; extending with ?extend=1.
+  // Back from paying, it's ?pay= and which payment.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (!q.has("edit") && !q.has("topic")) return;
+    if (!["edit", "topic", "extend", "pay"].some((k) => q.has(k))) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address exists only after mount
     if (q.has("edit")) setEditing(true);
     setTopic(q.get("topic"));
+    if (q.has("extend")) setSheet({ kind: "upgrade" });
+    const pay = q.get("pay");
+    if (pay) void paid(pay, q.has("cancel"));
     window.history.replaceState(null, "", "/wall");
   }, []);
 
@@ -441,7 +466,7 @@ export function MyWall() {
     later(() => run(0), 120);
   };
 
-  const extend = () => setSheet({ kind: "upgrade" });
+  const extend = (side?: Side) => setSheet({ kind: "upgrade", side });
 
   /**
    * Edit mode: drag a note to move it. It stays inside your wall, off the
@@ -475,7 +500,7 @@ export function MyWall() {
       };
       const others = [...document.querySelectorAll(".pnote, .mywall-photo, .mywall-plate, .mywall-share")].filter((o) => o !== el);
       const half = { w: r.width / 2 / z, h: r.height / 2 / z };
-      const inside = Math.abs(at.x) + half.w <= WALL / 2 - 8 && Math.abs(at.y) + half.h <= WALL / 2 - 8;
+      const inside = boxInside(sides, { l: at.x - half.w, r: at.x + half.w, t: at.y - half.h, b: at.y + half.h });
       const ok = inside && !others.some(hits);
       const to = ok ? at : start;
       el.style.left = `${to.x}px`;
@@ -518,7 +543,7 @@ export function MyWall() {
   /** Notes the photo covers step aside; null when there's no room for them. */
   const roomFor = (list: WallNote[]) => {
     const keep = photoRect();
-    return keep ? makeRoom(spots(list), keep, WALL / 2) : new Map<string, { x: number; y: number }>();
+    return keep ? makeRoom(spots(list), keep, (r) => boxInside(sides, r), WALL * squares(sides).length) : new Map<string, { x: number; y: number }>();
   };
   const settle = (moved: Map<string, { x: number; y: number }>, photoTo?: Point) => {
     if (!moved.size && !photoTo) return;
@@ -558,7 +583,6 @@ export function MyWall() {
     const from = { x: e.clientX, y: e.clientY };
     const z = zoomRef.current;
     const box = photoRect();
-    const lim = WALL / 2 - 8;
     // How far the photo's box reaches from its pin, each way: it stays inside the wall.
     const reach = box ? { l: box.l - start.x, r: box.r - start.x, t: box.t - start.y, b: box.b - start.y } : { l: 0, r: 0, t: 0, b: 0 };
     const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
@@ -568,10 +592,13 @@ export function MyWall() {
       el.style.top = `${p.y}px`;
     };
     const move = (ev: PointerEvent) => {
-      at = {
-        x: clamp(start.x + (ev.clientX - from.x) / z, -lim - reach.l, lim - reach.r),
-        y: clamp(start.y + (ev.clientY - from.y) / z, -lim - reach.t, lim - reach.b),
+      const to = {
+        x: clamp(start.x + (ev.clientX - from.x) / z, ends.left + 8 - reach.l, ends.right - 8 - reach.r),
+        y: clamp(start.y + (ev.clientY - from.y) / z, ends.top + 8 - reach.t, ends.bottom - 8 - reach.b),
       };
+      // Round a corner of an extended wall it slides along the edge.
+      const fits = (p: Point) => boxInside(sides, { l: p.x + reach.l, r: p.x + reach.r, t: p.y + reach.t, b: p.y + reach.b }, 7);
+      at = [to, { x: to.x, y: at.y }, { x: at.x, y: to.y }].find(fits) ?? at;
       place(at);
     };
     const up = () => {
@@ -700,18 +727,14 @@ export function MyWall() {
 
       <div ref={frameRef} className="mywall-frame">
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
-          <OutsideDim squares={[{ gx: 0, gy: 0 }]} zoom={zoom} />
-          {/* The free wall's edge. Past it, dimmed, is the rest of the board. */}
-          <div className="mywall-edge" aria-hidden>
-            <span className="mywall-edge-tag">
-              {plus ? "Wall+" : "Free wall"} · 1,200 × 1,200 px{account.private ? " · Friends only" : ""}
-            </span>
-          </div>
+          <OutsideDim squares={squares(sides)} zoom={zoom} />
+          {/* The wall's edge. Past it, dimmed, is the rest of the board. */}
+          <Border extensions={sides} plan={account.plan} look={`mywall-edge ${sides.length ? "is-part" : ""}`} note={account.private ? " · Friends only" : ""} />
 
           {/* Notes pinned past the border, where they were put: blurred until you extend that way. */}
           {MY_WAITING.map((w, i) => (
             <div key={w.id} className="mywall-pin" style={{ "--i": notes.length + i } as CSSProperties}>
-              <NoteCard note={w} viewer="owner" plan={account.plan} owner={wall.username} waiting sealed onUpgrade={extend} />
+              <NoteCard note={w} viewer="owner" plan={account.plan} owner={wall.username} waiting sealed onUpgrade={() => extend(w.side)} />
             </div>
           ))}
 
@@ -744,7 +767,7 @@ export function MyWall() {
                 </span>
                 <span className="text-sm text-ink-soft">one-time</span>
               </p>
-              <button type="button" className="join-submit mt-3 w-full" onClick={extend}>
+              <button type="button" className="join-submit mt-3 w-full" onClick={() => extend(side)}>
                 Extend
               </button>
               <button type="button" className="mywall-invite-close" aria-label="Close" onClick={hidePeek}>
@@ -771,6 +794,7 @@ export function MyWall() {
                 onReact={(note, emoji) => reactTo(note.id, emoji)}
                 onShare={(note) => setSheet({ kind: "share", note })}
                 onReveal={(note) => setSheet({ kind: "reveal", note })}
+                freeReveal={freeReveal}
                 onReport={(note) => setSheet({ kind: "report", note })}
                 onUpgrade={() => setSheet({ kind: "upgrade" })}
                 onDelete={(note) => setSheet({ kind: "delete", note })}
@@ -826,7 +850,7 @@ export function MyWall() {
           snapshotWall({
             canvas: canvasRef.current as HTMLElement,
             zoom: zoomRef.current,
-            squares: [{ gx: 0, gy: 0 }],
+            squares: squares(sides),
             name: wall.name,
             username: wall.username,
             topic: only,
@@ -846,8 +870,8 @@ export function MyWall() {
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} onUpgrade={() => setSheet({ kind: "upgrade" })} />}
       {sheet?.kind === "report" && <ReportSheet note={sheet.note} owner={wall.username} signedIn onClose={closeSheet} />}
-      {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}
-      {sheet?.kind === "upgrade" && <UpgradeSheet waiting={WAITING} onClose={closeSheet} />}
+      {sheet?.kind === "reveal" && <RevealSheet note={notes.find((n) => n.id === sheet.note.id) ?? sheet.note} onClose={closeSheet} />}
+      {sheet?.kind === "upgrade" && <UpgradeSheet waiting={WAITING} from={sheet.side} onClose={closeSheet} />}
       {sheet?.kind === "delete" && (
         <DeleteSheet
           note={sheet.note}

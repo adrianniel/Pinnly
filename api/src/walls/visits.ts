@@ -5,6 +5,7 @@ import { areFriends, HERE } from '../friends/pair.js'
 import type { ReportReason, User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
+import { itsSides, sidesFrom, sidesOf } from '../pay/deliver.js'
 import { blockedWord, getSite } from '../site/settings.js'
 import { isClosed } from './closed.js'
 import { photoPath } from './photos.js'
@@ -22,7 +23,7 @@ const REASONS = new Map<string, ReportReason>([['hurtful', 'HURTFUL'], ['private
 async function wallOf(username: string) {
   const wall = await db.wall.findFirst({
     where: { owner: { ...HERE, username: username.toLowerCase() } },
-    include: { owner: true, topics: true },
+    include: { owner: true, topics: true, purchases: itsSides },
   })
   if (!wall) throw new HttpError(404, 'wall', 'There is no wall by that name.')
   return wall
@@ -48,6 +49,7 @@ async function shown(wall: Found, viewer: User | null) {
       photo: open ? photoPath(wall.owner.photoKey) : null,
       bio: open ? wall.bio : '',
       plan: plus ? 'plus' : 'free',
+      extensions: open ? sidesFrom(wall.purchases) : [],
       private: wall.friendsOnly,
       closed: isClosed(wall),
       locked: !open,
@@ -134,7 +136,7 @@ visits.post('/:username/notes', async (req, res) => {
     if (now.friendsOnly && !wall.friendsOnly) throw new HttpError(403, 'friends', "Only this wall's friends can pin on it.")
     if ((await tx.note.count({ where: { authorId: user.id, createdAt: { gt: new Date(Date.now() - HOUR) } } })) >= site.pinsPerHour) throw new HttpError(429, 'too_many', `You can pin ${site.pinsPerHour} note${site.pinsPerHour === 1 ? '' : 's'} an hour. Take a little break, then pin more.`)
     const others = await tx.note.findMany({ where: { wallId: wall.id, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
-    const wrong = problem([...others, { id: 'new', ...box }], new Set(['new']), { x: now.photoX, y: now.photoY }, now.bio)
+    const wrong = problem([...others, { id: 'new', ...box }], new Set(['new']), { x: now.photoX, y: now.photoY }, now.bio, await sidesOf(tx, wall.id))
     if (wrong) throw new HttpError(409, wrong, wrong === 'overlap' ? 'Someone just pinned there. Pick another spot.' : "That's outside the wall.")
     const note = await tx.note.create({
       data: { wallId: wall.id, authorId: user.id, message, color, anonymous: sign === 'anonymous', signedAs, hint: hint || null, topicId, ...box, ...(heldFor ? { heldFor, deletedAt: new Date() } : {}) },

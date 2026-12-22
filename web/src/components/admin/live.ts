@@ -199,10 +199,19 @@ export type LivePayment = {
   amount: number;
   status: PaymentStatus;
   provider: string | null;
+  method: string | null;
   ref: string | null;
+  side: string | null;
+  /** They have what they paid for. */
+  given: boolean;
+  /** Why the team has to look at it. */
+  trouble: string | null;
   at: number;
   from: LivePerson | null;
 };
+const METHODS: Record<string, string> = { gcash: "GCash", paymaya: "Maya", card: "Card", grab_pay: "GrabPay", shopee_pay: "ShopeePay", qrph: "QR Ph", billease: "BillEase", dob: "Online banking" };
+/** What they paid with, as people call it. */
+export const methodName = (m: string | null) => (m ? (METHODS[m] ?? m) : null);
 export type Till = { total: number; people: number; payments: LivePayment[] };
 export const toTill = (a: Till): Till => ({ ...a, payments: a.payments.map(withFrom) });
 
@@ -212,7 +221,7 @@ export type Today<R = ReportReason> = {
   signupsOpen: boolean;
   /** `on`: in about the last day. */
   users: { total: number; week: number; before: number; on: number; paying: number };
-  counts: { open: number; escalated: number; feedback: number; problems: number; held: number };
+  counts: { open: number; escalated: number; feedback: number; problems: number; held: number; payments: number };
   open: TodoReport<R>[];
   escalated: TodoReport<R>[];
   feedback: LiveFeedback[];

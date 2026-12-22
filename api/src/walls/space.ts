@@ -5,8 +5,9 @@ import { bad } from '../http.js'
  * the photo. The web checks the same before it asks; this is what decides.
  */
 
-/** A free wall is a square this size, (0, 0) in its middle. */
+/** A free wall is a square this size, (0, 0) in its middle; each extension is another, past the last on its side. */
 const WALL = 1200
+export type Side = 'top' | 'right' | 'bottom' | 'left'
 /** Every note is this wide (.pnote on the web); its height depends on its words. */
 export const NOTE_WIDTH = 200
 /** Positions are whole px, and browsers measure text a hair differently. */
@@ -30,15 +31,27 @@ function photoRect(at: { x: number; y: number }, bio: string): Rect {
 }
 
 const hit = (a: Rect, b: Rect) => a.l < b.r - SLACK && a.r > b.l + SLACK && a.t < b.b - SLACK && a.b > b.t + SLACK
-const inside = (r: Rect) => Math.max(-r.l, -r.t, r.r, r.b) <= WALL / 2 + SLACK
+/** How far the wall goes each way from its middle. */
+function reach(sides: Side[]) {
+  const far = (s: Side) => WALL / 2 + WALL * sides.filter((x) => x === s).length + SLACK
+  return { l: far('left'), t: far('top'), r: far('right'), b: far('bottom') }
+}
+/** The wall is a cross: extensions go straight out from the first square, never round its corners. */
+function inside(r: Rect, sides: Side[]) {
+  const far = reach(sides)
+  const half = WALL / 2 + SLACK
+  const across = r.l >= -far.l && r.r <= far.r && r.t >= -half && r.b <= half
+  const down = r.t >= -far.t && r.b <= far.b && r.l >= -half && r.r <= half
+  return across || down
+}
 
 /** Why these notes can't sit on the wall like this, if they can't. Only `moved` ones are checked, against everything. */
-export function problem(notes: (Box & { id: string })[], moved: Set<string>, photo: { x: number; y: number }, bio: string): 'outside' | 'overlap' | null {
+export function problem(notes: (Box & { id: string })[], moved: Set<string>, photo: { x: number; y: number }, bio: string, sides: Side[]): 'outside' | 'overlap' | null {
   const all = notes.map((n) => ({ id: n.id, rect: rectOf(n) }))
   const face = photoRect(photo, bio)
   for (const n of all) {
     if (!moved.has(n.id)) continue
-    if (!inside(n.rect)) return 'outside'
+    if (!inside(n.rect, sides)) return 'outside'
     if (hit(n.rect, face)) return 'overlap'
     if (all.some((o) => o !== n && hit(n.rect, o.rect))) return 'overlap'
   }
@@ -46,17 +59,24 @@ export function problem(notes: (Box & { id: string })[], moved: Set<string>, pho
 }
 
 /** The free spot nearest to where a note was, for putting it back up; null when the wall is full. `others` are the notes up now. */
-export function nearestSpot(others: (Box & { id: string })[], note: Box, photo: { x: number; y: number }, bio: string) {
-  const fits = (at: { x: number; y: number }) => !problem([...others, { ...note, ...at, id: '' }], new Set(['']), photo, bio)
+export function nearestSpot(others: (Box & { id: string })[], note: Box, photo: { x: number; y: number }, bio: string, sides: Side[]) {
+  const fits = (at: { x: number; y: number }) => !problem([...others, { ...note, ...at, id: '' }], new Set(['']), photo, bio, sides)
   if (fits(note)) return { x: note.x, y: note.y }
   const spots: { x: number; y: number }[] = []
-  for (let x = -WALL / 2; x <= WALL / 2; x += 20) for (let y = -WALL / 2; y <= WALL / 2; y += 20) spots.push({ x, y })
+  const { l, t, r, b } = reach(sides)
+  for (let x = -l; x <= r; x += 20) for (let y = -t; y <= b; y += 20) if (Math.abs(x) <= WALL / 2 || Math.abs(y) <= WALL / 2) spots.push({ x: Math.round(x), y: Math.round(y) })
   const far = (p: { x: number; y: number }) => (p.x - note.x) ** 2 + (p.y - note.y) ** 2
   return spots.sort((a, b) => far(a) - far(b)).find(fits) ?? null
 }
 
 /** The photo itself stays on the wall. */
-export const photoFits = (at: { x: number; y: number }, bio: string) => inside(photoRect(at, bio))
+export const photoFits = (at: { x: number; y: number }, bio: string, sides: Side[]) => inside(photoRect(at, bio), sides)
+
+/** What wouldn't fit on the wall with only these extensions, in words; "" when all of it does. */
+export function outside(notes: Box[], photo: { x: number; y: number }, bio: string, sides: Side[]) {
+  const n = notes.filter((b) => !inside(rectOf(b), sides)).length
+  return [n && `${n} ${n === 1 ? 'note' : 'notes'}`, !photoFits(photo, bio, sides) && 'their photo'].filter(Boolean).join(' and ')
+}
 
 /** A whole number of wall px from the request. */
 export function px(v: unknown): number {

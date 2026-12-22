@@ -10,7 +10,7 @@ import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
 import { Notice, tell } from "./Notice";
-import { dateOf, OUTSIDE, squares, WALL, wallBox, insideWall, type OwnedWall, type WallNote } from "./model";
+import { dateOf, OUTSIDE, sizeText, squares, wallBox, insideWall, type OwnedWall, type WallNote } from "./model";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
@@ -18,7 +18,7 @@ import { useCamera, type Point } from "./useCamera";
 import { FriendButton } from "./FriendButton";
 import { settled, useFriendship } from "./friends";
 import { snapshotWall } from "./snapshot";
-import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
+import { Border, gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
 import { hereText, useWallStats } from "./WallStats";
 import { local } from "../storage";
@@ -40,12 +40,10 @@ import { useSite } from "../site";
 const MARGIN = 60;
 
 /** The API's answer about a wall. */
-type ApiWall = { wall: Omit<OwnedWall, "extensions" | "notes">; notes: ApiNote[] };
+type ApiWall = { wall: Omit<OwnedWall, "notes">; notes: ApiNote[] };
 const toWall = ({ wall, notes }: ApiWall): OwnedWall => ({
   ...wall,
   photo: photoUrl(wall.photo),
-  // Which side each extension goes on comes with paying for them.
-  extensions: [],
   notes: notes.map(toNote),
 });
 
@@ -111,7 +109,7 @@ export function VisitWall({ username }: { username: string }) {
           account={account}
           setAccount={changeAccount}
           noteCount={myNotes.length}
-          onUpgrade={() => router.push("/wall")}
+          onUpgrade={() => router.push("/wall?extend=1")}
         />
       )}
       <Notice />
@@ -285,7 +283,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
       <div ref={frameRef} className={`mywall-frame ${placing ? "is-placing" : ""}`}>
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
           <OutsideDim squares={squares(wall.extensions)} zoom={zoom} />
-          <Border wall={wall} />
+          <Border extensions={wall.extensions} plan={wall.plan} look="visit-edge" />
           {only && <TopicLabel at={photoAt} topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
           {placing && (
             <div
@@ -434,37 +432,6 @@ const SPOT_TEXT: Record<Spot, (u: string) => string> = {
   overlap: () => "Something's already there. Notes can't overlap.",
 };
 
-/** Their wall's border: each square dashed, with no line where two squares meet. */
-function Border({ wall }: { wall: OwnedWall }) {
-  const sq = squares(wall.extensions);
-  const has = (gx: number, gy: number) => sq.some((s) => s.gx === gx && s.gy === gy);
-  return (
-    <>
-      {sq.map(({ gx, gy }, i) => (
-        <div
-          key={`${gx},${gy}`}
-          className="visit-edge"
-          style={{
-            left: gx * WALL - WALL / 2,
-            top: gy * WALL - WALL / 2,
-            borderTopStyle: has(gx, gy - 1) ? "none" : undefined,
-            borderBottomStyle: has(gx, gy + 1) ? "none" : undefined,
-            borderLeftStyle: has(gx - 1, gy) ? "none" : undefined,
-            borderRightStyle: has(gx + 1, gy) ? "none" : undefined,
-          }}
-          aria-hidden
-        >
-          {i === 0 && (
-            <span className="mywall-edge-tag">
-              {wall.plan === "plus" ? `Wall+ · ${sq.length} × 1,200 × 1,200 px` : "Free wall · 1,200 × 1,200 px"}
-            </span>
-          )}
-        </div>
-      ))}
-    </>
-  );
-}
-
 /**
  * On someone else's wall: a small note under the Pinnly name, out from the
  * left, saying whose wall this is, with Add friend and the wall's details.
@@ -499,8 +466,6 @@ function WallInfo({
   const inside = notes.filter((n) => insideWall(wall.extensions, n.x, n.y)).length;
   const waiting = notes.length - inside;
   const mine = notes.filter((n) => n.mine).length;
-  const b = wallBox(wall.extensions);
-  const px = (n: number) => n.toLocaleString("en-US");
   const first = wall.name.split(" ")[0];
   const out = tucked || forced;
 
@@ -568,13 +533,11 @@ function WallInfo({
         )}
         <div>
           <dt>Plan</dt>
-          <dd>{wall.plan === "plus" ? `Wall+ · ${wall.extensions.length} extension${wall.extensions.length === 1 ? "" : "s"}` : "Free"}</dd>
+          <dd>{wall.extensions.length ? `Wall+ · ${wall.extensions.length} extension${wall.extensions.length === 1 ? "" : "s"}` : wall.plan === "plus" ? "Wall+" : "Free"}</dd>
         </div>
         <div>
           <dt>Size</dt>
-          <dd>
-            {px(b.right - b.left)} × {px(b.bottom - b.top)} px
-          </dd>
+          <dd>{sizeText(wall.extensions)}</dd>
         </div>
         <div>
           <dt>Who can pin</dt>

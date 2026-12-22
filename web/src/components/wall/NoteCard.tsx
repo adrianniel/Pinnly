@@ -13,7 +13,7 @@ import { TravelLink } from "./TravelLink";
  * of the way: they show on hover, or when you tap the note on a phone.
  *
  * The owner sees: reactions (Wall+), share as a story, report, and for
- * anonymous notes the sender's hint (Wall+) and Reveal (₱99 a note).
+ * notes that don't say whose they are the sender's hint (Wall+) and Reveal.
  * A visitor sees: the owner's reaction, share, and report.
  *
  * Signed with their account (not anonymous, not another name), the author's
@@ -42,15 +42,19 @@ type Props = {
   onReact?: (note: WallNote, emoji: string | null) => void;
   onShare?: (note: WallNote) => void;
   onReveal?: (note: WallNote) => void;
+  /** They have a free Reveal to use. */
+  freeReveal?: boolean;
   onUpgrade?: () => void;
   onDelete?: (note: WallNote) => void;
   onGrab?: (note: WallNote, e: ReactPointerEvent<HTMLElement>) => void;
   onReport?: (note: WallNote) => void;
 };
 
-export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic, editing, waiting, sealed, onReact, onShare, onReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
+export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic, editing, waiting, sealed, onReact, onShare, onReveal, freeReveal, onUpgrade, onDelete, onGrab, onReport }: Props) {
   const plus = plan === "plus";
   const anon = !note.from && !note.name;
+  /** Doesn't say whose it is: it can be revealed. */
+  const unknown = anon || (!note.from && note.name !== "Deleted account");
   const by = note.mine ? "You" : signedBy(note);
   /** Signed with their account: the note shows who they are. */
   const author = !note.mine && !note.name && note.from && note.from !== me && !sealed ? note.from : null;
@@ -129,9 +133,9 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
             </div>
           )}
 
-          {viewer === "owner" && anon && (
+          {viewer === "owner" && unknown && (
             <div className="pnote-anon">
-              <p>
+              {anon && <p>
                 {note.hint || note.hasHint ? (
                   plus ? (
                     <>
@@ -145,9 +149,15 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
                 ) : (
                   <span className="pnote-anon-label">No hint left</span>
                 )}
-              </p>
+              </p>}
               <button type="button" className="pnote-btn is-reveal" onClick={() => onReveal?.(note)}>
-                Who pinned this? <b><Price of="reveal" /></b>
+                {note.revealed ? (
+                  <>Pinned by {note.revealed.username ? `@${note.revealed.username}` : "someone who left"}</>
+                ) : (
+                  <>
+                    Who pinned this? <b>{freeReveal ? "Free" : <Price of="reveal" />}</b>
+                  </>
+                )}
               </button>
             </div>
           )}

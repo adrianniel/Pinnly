@@ -2,16 +2,19 @@
 
 import { useState } from "react";
 import { inviteLink, inviteMessage } from "./invite";
+import { useAccount } from "./account";
 import { useFriends } from "./friends";
 import { peso, useSite } from "../site";
 
 /*
  * Rewards for bringing friends to Pinnly, once each: a free wall extension at
  * your first friends, a free Reveal at more (how many is the team's to set). A
- * friend counts once they accept. The count is real; claiming isn't kept yet: it comes with paying.
+ * friend counts once they accept. The extension is claimed on the side you
+ * pick, the Reveal on the note you pick (NoteSheets); the API checks both.
  */
 
 export type Reward = {
+  kind: "extension" | "reveal";
   /** Friends it takes. */
   at: number;
   title: string;
@@ -28,6 +31,7 @@ export function useRewards(): Reward[] {
   const { prices, rewards } = useSite();
   return [
     {
+      kind: "extension" as const,
       at: rewards.extension,
       title: "1 free extension",
       short: "a free extension",
@@ -36,6 +40,7 @@ export function useRewards(): Reward[] {
       tilt: -1.2,
     },
     {
+      kind: "reveal" as const,
       at: rewards.reveal,
       title: "1 free Reveal",
       short: "a free Reveal",
@@ -46,9 +51,9 @@ export function useRewards(): Reward[] {
   ].sort((a, b) => a.at - b.at);
 }
 
-export function RewardsPanel({ username, onFind }: { username: string; onFind: () => void }) {
+export function RewardsPanel({ username, onFind, onExtend }: { username: string; onFind: () => void; onExtend: () => void }) {
   const friends = useFriends().friends.length;
-  const [claimed, setClaimed] = useState<string[]>([]);
+  const [{ claimed }] = useAccount();
   const rewards = useRewards();
   const goal = rewards[rewards.length - 1].at;
   const next = rewards.find((r) => friends < r.at);
@@ -76,7 +81,7 @@ export function RewardsPanel({ username, onFind }: { username: string; onFind: (
       <ul className="rewards-list">
         {rewards.map((r) => {
           const reached = friends >= r.at;
-          const got = claimed.includes(r.title);
+          const got = claimed.includes(r.kind);
           return (
             <li key={r.title} className={`reward ${reached ? "is-reached" : ""}`} style={{ background: r.paper, rotate: `${r.tilt}deg` }}>
               <span className="locked-pin" aria-hidden />
@@ -85,8 +90,10 @@ export function RewardsPanel({ username, onFind }: { username: string; onFind: (
               <p className="text-sm text-ink-soft">{r.what}</p>
               {got ? (
                 <p className="reward-state is-done">✓ Claimed</p>
+              ) : reached && r.kind === "reveal" ? (
+                <p className="mt-2 text-sm font-semibold">It&apos;s yours! Open a note on your wall and tap “Who pinned this?” to use it.</p>
               ) : reached ? (
-                <button type="button" className="join-submit mt-2" onClick={() => setClaimed((c) => [...c, r.title])}>
+                <button type="button" className="join-submit mt-2" onClick={onExtend}>
                   Claim it
                 </button>
               ) : (

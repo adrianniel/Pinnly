@@ -4,6 +4,8 @@ import { db, transact } from '../db.js'
 import { Prisma, type User, type Wall } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
+import { itsSides, sidesFrom, sidesOf } from '../pay/deliver.js'
+import { claimedBy } from '../pay/routes.js'
 import { teamClosing } from './closed.js'
 import { dropPhoto, keepPhoto, MAX_PHOTO, photoPath } from './photos.js'
 import { photoFits, problem, px } from './space.js'
@@ -34,7 +36,7 @@ async function mineOf(req: Request, res: Response): Promise<{ user: User; wall: 
 }
 
 async function whole(tx: Tx, userId: string) {
-  const wall = await tx.wall.findUniqueOrThrow({ where: { ownerId: userId }, include: { topics: true, owner: true } })
+  const wall = await tx.wall.findUniqueOrThrow({ where: { ownerId: userId }, include: { topics: true, owner: true, purchases: itsSides } })
   const plus = isPlus(wall)
   return {
     ok: true,
@@ -44,6 +46,8 @@ async function whole(tx: Tx, userId: string) {
       photo: photoPath(wall.owner.photoKey),
       bio: wall.bio,
       plan: plus ? 'plus' : 'free',
+      extensions: sidesFrom(wall.purchases),
+      claimed: await claimedBy(tx, userId),
       private: wall.friendsOnly,
       closed: wall.closed,
       teamClosed: teamClosing(wall),
@@ -117,10 +121,11 @@ mine.put('/layout', async (req, res) => {
     const notes = await tx.note.findMany({ where: { wallId: wall.id, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
     const known = new Set(notes.map((n) => n.id))
     for (const id of to.keys()) if (!known.has(id)) throw new HttpError(409, 'changed', 'Your wall changed. Here it is as it is now.')
+    const sides = await sidesOf(tx, wall.id)
     const photo = at ?? { x: now.photoX, y: now.photoY }
-    if (at && !photoFits(at, now.bio)) throw new HttpError(409, 'outside', "That's past your wall's edge.")
+    if (at && !photoFits(at, now.bio, sides)) throw new HttpError(409, 'outside', "That's past your wall's edge.")
     // The photo moved: every note has to be clear of it.
-    const wrong = problem(notes.map((n) => ({ ...n, ...to.get(n.id) })), at ? known : new Set(to.keys()), photo, now.bio)
+    const wrong = problem(notes.map((n) => ({ ...n, ...to.get(n.id) })), at ? known : new Set(to.keys()), photo, now.bio, sides)
     if (wrong) throw new HttpError(409, wrong, wrong === 'overlap' ? "Something's already there. Notes can't overlap." : "That's past your wall's edge.")
     if (at) await tx.wall.update({ where: { id: wall.id }, data: { photoX: at.x, photoY: at.y } })
     for (const [id, p] of to) await tx.note.update({ where: { id }, data: p })
