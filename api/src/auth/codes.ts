@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto'
-import { db } from '../db.js'
+import { db, transact } from '../db.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { HttpError } from '../http.js'
 
@@ -21,10 +21,11 @@ const hash = (email: string, purpose: Purpose, code: string) => createHash('sha2
 export async function newCode(email: string, purpose: Purpose) {
   const code = String(randomInt(1_000_000)).padStart(6, '0')
   const now = new Date()
-  await db.$transaction([
-    db.emailCode.updateMany({ where: { email, purpose, usedAt: null }, data: { usedAt: now } }),
-    db.emailCode.create({ data: { email, purpose, codeHash: hash(email, purpose, code), expiresAt: new Date(now.getTime() + LASTS) } }),
-  ])
+  // Read committed: marking codes that aren't there would otherwise lock out everyone else's new ones.
+  await transact(async (tx) => {
+    await tx.emailCode.updateMany({ where: { email, purpose, usedAt: null }, data: { usedAt: now } })
+    await tx.emailCode.create({ data: { email, purpose, codeHash: hash(email, purpose, code), expiresAt: new Date(now.getTime() + LASTS) } })
+  }, 'ReadCommitted')
   return code
 }
 

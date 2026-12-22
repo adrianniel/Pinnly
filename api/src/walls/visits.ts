@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { mustActive, mustUser, userOf } from '../auth/session.js'
-import { db } from '../db.js'
+import { db, transact } from '../db.js'
 import { areFriends, HERE } from '../friends/pair.js'
 import type { User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
@@ -116,7 +116,7 @@ visits.post('/:username/notes', async (req, res) => {
   const tilt = typeof body.tilt === 'number' && Math.abs(body.tilt) <= 3 ? Math.round(body.tilt * 10) / 10 : 0
   const box = { x: px(body.x), y: px(body.y), width: NOTE_WIDTH, height: heightFrom(body.height, message), tilt }
 
-  const id = await db.$transaction(async (tx) => {
+  const id = await transact(async (tx) => {
     await lockWall(tx, wall.id)
     // As it is now: it may have been closed, or the spot taken, since the page was loaded.
     const now = await tx.wall.findUniqueOrThrow({ where: { id: wall.id } })

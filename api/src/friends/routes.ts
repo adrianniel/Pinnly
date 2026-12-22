@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { mustActive, mustUser } from '../auth/session.js'
-import { db } from '../db.js'
+import { db, transact } from '../db.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { HttpError } from '../http.js'
 import { limit } from '../limit.js'
@@ -68,13 +68,15 @@ friends.post('/:username', async (req, res) => {
   mustActive(user, 'add friends')
   const them = await other(req.params.username, user.id)
   limit(`ask:${user.id}`, 60, 60 * MINUTE)
-  await db.$transaction(async (tx) => {
+  let counted = false
+  await transact(async (tx) => {
     await lockPair(tx, user.id, them)
     const pair = await tx.friendship.findFirst({ where: between(user.id, them) })
     if (pair?.requesterId === them && pair.status === 'PENDING') await accept(tx, pair.id)
     if (pair) return
-    // Taken back or declined, then asked again: a few times a day, not forever.
-    limit(`ask:${user.id}:${them}`, 3, DAY)
+    // Taken back or declined, then asked again: a few times a day, not forever. Counted once, even if this runs again.
+    if (!counted) limit(`ask:${user.id}:${them}`, 3, DAY)
+    counted = true
     await tx.friendship.create({ data: { requesterId: user.id, addresseeId: them } })
   })
   res.json(await whole(user.id, user.username))
@@ -87,7 +89,7 @@ friends.post('/:username/accept', async (req, res) => {
   const user = await mustUser(req, res)
   mustActive(user, 'add friends')
   const them = await other(req.params.username, user.id)
-  await db.$transaction(async (tx) => {
+  await transact(async (tx) => {
     await lockPair(tx, user.id, them)
     const pair = await tx.friendship.findFirst({ where: between(user.id, them) })
     if (pair?.status === 'ACCEPTED') return

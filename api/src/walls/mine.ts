@@ -1,6 +1,6 @@
 import express, { Router, type Request, type Response } from 'express'
 import { mustUser } from '../auth/session.js'
-import { db } from '../db.js'
+import { db, transact } from '../db.js'
 import { Prisma, type User, type Wall } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
@@ -109,7 +109,7 @@ mine.put('/layout', async (req, res) => {
   if (list.length > 500) throw bad('place', 'Too many notes at once.')
   const to = new Map(list.map((n) => [String(n?.id), { x: px(n?.x), y: px(n?.y) }]))
   const at = body.photo ? { x: px(body.photo.x), y: px(body.photo.y) } : null
-  await db.$transaction(async (tx) => {
+  await transact(async (tx) => {
     await lockWall(tx, wall.id)
     const now = await tx.wall.findUniqueOrThrow({ where: { id: wall.id } })
     const notes = await tx.note.findMany({ where: { wallId: wall.id, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
@@ -135,7 +135,7 @@ mine.patch('/notes/:id', async (req, res) => {
   const { reaction, topic } = (req.body ?? {}) as Record<string, unknown>
   if (reaction !== undefined) {
     if (reaction !== null && !REACTIONS.includes(reaction as string)) throw bad('reaction', 'Pick one of the reactions.')
-    await db.$transaction(async (tx) => {
+    await transact(async (tx) => {
       await tx.reaction.deleteMany({ where: { noteId: note.id, userId: user.id } })
       if (reaction) await tx.reaction.create({ data: { noteId: note.id, userId: user.id, emoji: reaction as string } })
     })
@@ -151,7 +151,7 @@ mine.patch('/notes/:id', async (req, res) => {
 // Take a note down. It's hidden, not erased (reports, the law).
 mine.delete('/notes/:id', async (req, res) => {
   const { user, wall } = await mineOf(req, res)
-  await db.$transaction(async (tx) => {
+  await transact(async (tx) => {
     await lockWall(tx, wall.id)
     const now = await tx.wall.findUniqueOrThrow({ where: { id: wall.id } })
     if (!isPlus(now) && now.deletedCount >= FREE_DELETES) throw new HttpError(403, 'plus', `You've used all ${FREE_DELETES} deletes on your free wall.`)
@@ -167,7 +167,7 @@ mine.post('/topics', async (req, res) => {
   plusOnly(wall)
   const name = text(req, 'name').replace(/\s+/g, ' ')
   if (!name || name.length > 20) throw bad('topic', 'Use 1 to 20 letters.')
-  await db.$transaction(async (tx) => {
+  await transact(async (tx) => {
     await lockWall(tx, wall.id)
     const have = await tx.topic.findMany({ where: { wallId: wall.id }, select: { name: true } })
     if (have.length >= MAX_TOPICS) throw new HttpError(409, 'full', `${MAX_TOPICS} topics is the most a wall can have.`)
