@@ -471,7 +471,7 @@ export function SettingsPanel({ me, account, setAccount }: PanelProps) {
           <p className="join-note mt-2">This is where your account would be deleted. (Design only.)</p>
         ) : !deleting ? (
           <>
-            <p className="mt-1 text-sm text-ink-soft">Your wall, its notes and the notes you pinned elsewhere go for good.</p>
+            <p className="mt-1 text-sm text-ink-soft">Your wall is taken down for good, and your name, email and photo are removed. Notes you pinned on other walls stay, without your name. We keep a record of the notes and payments, for reports and the law.</p>
             <button type="button" className="pill is-danger mt-2" onClick={() => setDeleting(true)}>
               Delete my account
             </button>
