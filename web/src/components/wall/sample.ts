@@ -46,7 +46,15 @@ export type WallNote = {
   mine?: boolean;
   /** Days ago. */
   ago: number;
+  /** On real notes: when, exactly; the author's name and photo; and that an anonymous sender left a clue (free walls aren't told what it is). */
+  pinnedAt?: string;
+  fromName?: string;
+  fromPhoto?: string;
+  hasHint?: boolean;
 };
+
+/** How a note is signed. */
+export const signedBy = (n: WallNote) => n.name ?? (n.from ? `@${n.from}` : "Anonymous");
 
 /** Every wall starts with these topics; Wall+ owners can add their own. */
 export const DEFAULT_TOPICS = ["Personality", "Messages", "Confessions", "Memories", "Thank you"];
@@ -66,6 +74,16 @@ export type OwnedWall = Person & {
   notes: WallNote[];
   /** How many days ago the wall was made. */
   since: number;
+  /** A real wall, from the API. The rest are samples. */
+  real?: {
+    /** Friends only, and you aren't one: just their name. */
+    locked: boolean;
+    photo: string | null;
+    /** Where their photo is pinned. */
+    photoAt: { x: number; y: number };
+    topics: string[];
+    madeAt: string;
+  };
 };
 
 export const PEOPLE: Person[] = [
@@ -87,15 +105,6 @@ export const REQUESTS_IN: Person[] = ["carlo.m", "pao_reyes"].map((u) => who(u) 
 /** You asked; waiting on them. */
 export const REQUESTS_OUT: Person[] = ["kenuy"].map((u) => who(u) as Person);
 
-/** Notes friends pinned on your own wall. */
-export const MY_NOTES: WallNote[] = [
-  { id: "n1", message: "Best groupmate ever. You carry the team and still make everyone laugh.", from: "jepoy", topic: "Personality", color: "paper", x: -420, y: -40, tilt: -3, ago: 2 },
-  { id: "n2", message: "You always know what to say when I'm down. Thank you for being you.", from: "andeng", topic: "Thank you", color: "butter", x: 430, y: 10, tilt: 2.5, reaction: "🫶", ago: 1 },
-  { id: "n3", message: "I never said it out loud, but you're the reason I didn't quit.", from: null, hint: "we sat together in Math 11", topic: "Confessions", color: "kraft", x: -60, y: -450, tilt: 1.5, ago: 4 },
-  { id: "n4", message: "Your laugh fixes bad days. Don't ever change.", from: "mikav", topic: "Personality", color: "ink", x: 30, y: 440, tilt: -2, ago: 6 },
-  { id: "n5", message: "Thank you for the notes you lent me before finals. Lifesaver!", from: null, topic: "Memories", color: "paper", x: 400, y: -380, tilt: -1.5, ago: 9 },
-];
-
 /**
  * Notes past your border, waiting for you to extend that way. None: a note
  * can only be pinned inside the wall, so this stays empty.
@@ -113,14 +122,6 @@ export type PinnedByMe = {
   /** Outside their border, waiting for them to extend. */
   waiting?: boolean;
 };
-
-/** Notes you pinned on other people's walls. */
-export const PINNED_BY_ME: PinnedByMe[] = [
-  { id: "a3", wall: "andeng", message: "Happy birthday! Thanks for always saving me a seat.", anonymous: false, color: "butter", ago: 1 },
-  { id: "j4", wall: "jepoy", message: "You make every group project feel easy. Salamat!", anonymous: false, color: "paper", ago: 3 },
-  { id: "t2", wall: "trish", message: "I admire how brave you are. You inspire me more than you know.", anonymous: true, color: "kraft", ago: 6 },
-  { id: "m2", wall: "mikav", message: "Kape again soon? I miss our long talks.", anonymous: false, color: "ink", ago: 12 },
-];
 
 const notes = (prefix: string, list: Omit<WallNote, "id">[]): WallNote[] => list.map((n, i) => ({ ...n, id: `${prefix}${i + 1}` }));
 
@@ -271,5 +272,11 @@ export const pinnedOn = (days: number) => {
   const d = new Date(SAMPLE_TODAY - days * 86_400_000);
   const two = (n: number) => String(n).padStart(2, "0");
   return `${two(d.getUTCMonth() + 1)}/${two(d.getUTCDate())}/${two(d.getUTCFullYear() % 100)}`;
+};
+/** A real note's or wall's date, the same way. */
+export const dateOf = (iso: string) => {
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getMonth() + 1)}/${two(d.getDate())}/${two(d.getFullYear() % 100)}`;
 };
 export const agoText = (days: number) => (days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`);

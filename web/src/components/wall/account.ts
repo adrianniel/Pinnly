@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { checkWall, loadPhoto, tabWall, type NewWall } from "../newWall";
-import { DEFAULT_TOPICS, type Plan } from "./sample";
-import { isRecord, local, readJSON } from "../storage";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { api, photoUrl, type Answer } from "../api";
+import { checkWall, savePhotoSource, signIn, tabWall, type NewWall, type PhotoSource } from "../newWall";
+import { tell } from "./Notice";
+import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type WallNote } from "./sample";
 
 /*
- * The signed-in account, kept in this browser until accounts are real: the
- * wall from sign-up, plus what the menu changes (bio, privacy, closing the
- * wall, the plan to preview the design with).
+ * Your own wall, shared by everything on the page that shows it: its settings
+ * and its notes. The API keeps it. A change shows at once and is sent in the
+ * background, one at a time in order; if one doesn't go through, a note says
+ * so and the wall goes back to how the API has it.
  */
 
 export type Account = {
@@ -25,53 +27,175 @@ export type Account = {
   photoAt: { x: number; y: number };
 };
 
-const KEY = "pinnly:account";
-const START: Account = { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } };
-const EVENT = "pinnly-account";
-
-/** The saved account, field by field: anything missing or of the wrong type is the default. */
-const read = (): Account => {
-  const v = readJSON(local, KEY);
-  const s = isRecord(v) ? v : {};
-  const at = s.photoAt;
-  return {
-    bio: typeof s.bio === "string" ? s.bio : START.bio,
-    plan: s.plan === "plus" ? "plus" : "free",
-    private: typeof s.private === "boolean" ? s.private : START.private,
-    closed: typeof s.closed === "boolean" ? s.closed : START.closed,
-    deletesUsed: Number.isFinite(s.deletesUsed) ? Number(s.deletesUsed) : START.deletesUsed,
-    topics: Array.isArray(s.topics) && s.topics.every((t) => typeof t === "string") ? (s.topics as string[]) : [...DEFAULT_TOPICS],
-    photoAt: isRecord(at) && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Number(at.x), y: Number(at.y) } : { ...START.photoAt },
-  };
+type Mine = {
+  /** Who it belongs to; null until the API has answered. */
+  me: NewWall | null;
+  account: Account;
+  notes: WallNote[];
 };
 
-/** The account, and a way to change part of it: every page that uses it updates. */
-export function useAccount(): [Account, (change: Partial<Account>) => void] {
-  const [account, setAccount] = useState<Account>(START);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
-    setAccount(read());
-    const sync = () => setAccount(read());
-    window.addEventListener(EVENT, sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener(EVENT, sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
-  const change = useCallback((part: Partial<Account>) => {
-    local.set(KEY, JSON.stringify({ ...read(), ...part }));
-    window.dispatchEvent(new Event(EVENT));
-  }, []);
-  return [account, change];
+/** A note as the API tells it. */
+export type ApiNote = Omit<WallNote, "ago" | "from"> & { from: string | null; pinnedAt: string };
+type ApiMine = { wall: Account & NewWall; notes: ApiNote[] };
+
+const START: Mine = {
+  me: null,
+  account: { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } },
+  notes: [],
+};
+
+let mine = START;
+const listeners = new Set<() => void>();
+const set = (next: Mine) => {
+  mine = next;
+  listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+export const toNote = (n: ApiNote): WallNote => ({ ...n, fromPhoto: photoUrl(n.fromPhoto) ?? undefined, ago: daysSince(n.pinnedAt) });
+
+const same = (a: NewWall | null | undefined, b: NewWall | null | undefined) =>
+  a === b || (!!a && !!b && a.username === b.username && a.name === b.name && a.photo === b.photo);
+
+/** The API's word on the whole wall. */
+function take({ wall, notes }: ApiMine) {
+  const { name, username, photo, ...account } = wall;
+  const me = { name, username, photo };
+  signIn(me);
+  set({ me: same(mine.me, me) ? mine.me : me, account, notes: notes.map(toNote) });
 }
 
-const same = (a: NewWall | null | undefined, b: NewWall | null) =>
-  a === b || (!!a && !!b && a.username === b.username && a.name === b.name && a.hasPhoto === b.hasPhoto);
+let loading: Promise<void> | null = null;
+/** Get the wall from the API (once, however many ask). */
+export function loadMine(): Promise<void> {
+  // Someone else logged in on this tab: theirs isn't shown meanwhile.
+  if (mine.me && mine.me.username !== tabWall()?.username) set(START);
+  const before = changes;
+  loading ??= api<ApiMine>("/wall").then((answer) => {
+    loading = null;
+    // A change made meanwhile brings the wall back itself, newer than this.
+    if (answer.ok && before === changes) take(answer);
+    else if (!answer.ok && answer.error !== "signed_out") tell(answer.message);
+  });
+  return loading;
+}
+
+/** Changes sent or about to be. */
+let waiting = 0;
+/** Changes made so far. */
+let changes = 0;
+let queue: Promise<unknown> = Promise.resolve();
+/** Send a change, after those before it. The answer is the wall as it is now; true if it went through. */
+function save(path: string, body?: object, method = "PATCH"): Promise<boolean> {
+  waiting++;
+  changes++;
+  const sent = queue.then(async () => {
+    const answer = await api<ApiMine>(path, body, method);
+    waiting--;
+    if (!answer.ok) {
+      tell(answer.message);
+      await loadMine();
+      // Without the API there's nothing to go back to; the next change tries again.
+    } else if (!waiting) take(answer);
+    return answer.ok;
+  });
+  queue = sent;
+  return sent;
+}
+
+/** Show a change to the notes at once, while it's being sent. */
+const showNotes = (change: (notes: WallNote[]) => WallNote[]) => set({ ...mine, notes: change(mine.notes) });
+const showNote = (id: string, part: Partial<WallNote>) => showNotes((list) => list.map((n) => (n.id === id ? { ...n, ...part } : n)));
+
+export type Places = Map<string, { x: number; y: number }>;
+
+/** Move notes, and your photo with them: all of it is kept, or none. */
+export function moveOnWall(places: Places, photoAt?: { x: number; y: number }) {
+  set({
+    ...mine,
+    account: photoAt ? { ...mine.account, photoAt } : mine.account,
+    notes: mine.notes.map((n) => (places.has(n.id) ? { ...n, ...places.get(n.id) } : n)),
+  });
+  return save("/wall/layout", { photo: photoAt, notes: [...places].map(([id, p]) => ({ id, ...p })) }, "PUT");
+}
+
+export function reactTo(id: string, reaction: string | null) {
+  showNote(id, { reaction: reaction ?? undefined });
+  return save(`/wall/notes/${id}`, { reaction });
+}
+
+export function fileUnder(id: string, topic: string | null) {
+  showNote(id, { topic: topic ?? undefined });
+  return save(`/wall/notes/${id}`, { topic });
+}
+
+export function deleteNote(id: string) {
+  showNotes((list) => list.filter((n) => n.id !== id));
+  return save(`/wall/notes/${id}`, undefined, "DELETE");
+}
+
+/** Put a new photo on your wall. What it was cut from stays on this device, to frame it again. */
+export async function changePhoto(photo: Blob, source: PhotoSource | null): Promise<boolean> {
+  const answer = await putPhoto(photo);
+  if (!answer.ok) {
+    tell(answer.message);
+    return false;
+  }
+  const me = mine.me ?? tabWall();
+  if (!me) return false;
+  await savePhotoSource(me.username, source && { ...source, of: answer.photo }).catch(() => undefined);
+  signIn({ ...me, photo: answer.photo });
+  set({ ...mine, me: { ...me, photo: answer.photo } });
+  return true;
+}
+export const putPhoto = (photo: Blob): Promise<Answer<{ photo: string }>> => api<{ photo: string }>("/wall/photo", photo, "PUT");
+
+/** What the menu may change. */
+export type AccountChange = Partial<Pick<Account, "bio" | "private" | "closed" | "topics">> & { name?: string };
+
+/** Change your wall's settings; true once the API has kept it. */
+export async function changeAccount({ topics, name, ...part }: AccountChange): Promise<boolean> {
+  const had = mine.account.topics;
+  set({
+    me: name && mine.me ? { ...mine.me, name } : mine.me,
+    account: { ...mine.account, ...part, ...(topics && { topics }) },
+    // A topic taken away leaves its notes without one.
+    notes: topics ? mine.notes.map((n) => (n.topic && !topics.includes(n.topic) ? { ...n, topic: undefined } : n)) : mine.notes,
+  });
+  const jobs: Promise<boolean>[] = [];
+  if (topics) {
+    for (const t of topics) if (!had.includes(t)) jobs.push(save("/wall/topics", { name: t }, "POST"));
+    for (const t of had) if (!topics.includes(t)) jobs.push(save(`/wall/topics/${encodeURIComponent(t)}`, undefined, "DELETE"));
+  }
+  const rest = { ...part, ...(name !== undefined && { name }) };
+  if (Object.keys(rest).length) jobs.push(save("/wall", rest));
+  return (await Promise.all(jobs)).every(Boolean);
+}
+
+/** Your wall. `me` is null until the API has answered. */
+export function useMine(): Mine {
+  const state = useSyncExternalStore(
+    subscribe,
+    () => mine,
+    () => START,
+  );
+  useEffect(() => void loadMine(), []);
+  return state;
+}
+
+/** Your wall's settings, and a way to change them: every page that uses them updates. */
+export function useAccount(): [Account, (change: AccountChange) => Promise<boolean>] {
+  return [useMine().account, changeAccount];
+}
 
 /** Who's signed in: the tab's wall at once, then what the API says. Undefined until either is known. */
 export function useMe(): NewWall | null | undefined {
   const [me, setMe] = useState<NewWall | null | undefined>(undefined);
+  const { me: now } = useMine();
   useEffect(() => {
     let live = true;
     const kept = tabWall();
@@ -84,29 +208,23 @@ export function useMe(): NewWall | null | undefined {
       live = false;
     };
   }, []);
-  return me;
+  // A new name or photo shows as soon as it's changed.
+  return me && now?.username === me.username ? now : me;
 }
 
-/** Your photo from sign-up, at full quality, as an object URL. */
-export function usePhoto(has: boolean | undefined, username: string | undefined): string | null {
-  const [photo, setPhoto] = useState<string | null>(null);
+/** The notes you pinned on other walls; null while they load. */
+export function usePinned(): PinnedByMe[] | null {
+  const [list, setList] = useState<PinnedByMe[] | null>(null);
+  const load = useCallback(async () => {
+    const answer = await api<{ notes: (Omit<PinnedByMe, "ago"> & { pinnedAt: string })[] }>("/wall/pinned");
+    return answer.ok ? answer.notes.map((n) => ({ ...n, ago: daysSince(n.pinnedAt) })) : [];
+  }, []);
   useEffect(() => {
-    if (!has || !username) return;
-    let url = "";
     let live = true;
-    loadPhoto(username)
-      .then((blob) => {
-        if (!live) return;
-        if (!blob) return setPhoto(null);
-        url = URL.createObjectURL(blob);
-        setPhoto(url);
-      })
-      .catch(() => undefined);
+    load().then((notes) => live && setList(notes));
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [has, username]);
-  // Its URL is revoked once there's no photo to show: never hand that one out.
-  return has && username ? photo : null;
+  }, [load]);
+  return list;
 }

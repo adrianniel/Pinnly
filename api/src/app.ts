@@ -3,6 +3,9 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { auth } from './auth/routes.js'
 import { db } from './db.js'
 import { HttpError, ownOrigin } from './http.js'
+import { photos } from './walls/photos.js'
+import { mine } from './walls/mine.js'
+import { visits } from './walls/visits.js'
 
 /* The API itself, without listening: index.ts starts it, and the tests use it directly. */
 export const app = express()
@@ -34,6 +37,9 @@ app.get('/health/db', async (_req, res) => {
 })
 
 app.use('/auth', auth)
+app.use('/photos', photos)
+app.use('/wall', mine)
+app.use('/walls', visits)
 
 // Anything else: JSON, not Express's HTML page.
 app.use((_req: Request, res: Response) => {

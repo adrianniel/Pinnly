@@ -6,12 +6,16 @@ import { loadPhotoSource, type PhotoSource } from "../newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
-import { agoText, DEFAULT_TOPICS, FREE_DELETES, FRIENDS, PEOPLE, PINNED_BY_ME, REQUESTS_IN, REQUESTS_OUT, type Person } from "./sample";
+import { agoText, DEFAULT_TOPICS, FREE_DELETES, FRIENDS, PEOPLE, REQUESTS_IN, REQUESTS_OUT, type Person, type PinnedByMe } from "./sample";
 import { LockIcon } from "./LockIcon";
 import type { ReactNode } from "react";
 import { TravelLink } from "./TravelLink";
 
-/* The menu's pages. Nothing saves to a server yet: they show how it will work. */
+/*
+ * The menu's pages. Profile, topics, pinned notes and closing the wall are
+ * real; friends, payments, and the username, password and delete cards in
+ * Settings still only show how they will work.
+ */
 
 type PanelProps = Omit<MenuProps, "onClose">;
 
@@ -23,9 +27,10 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
   /** What your photo was cut from, so it opens framed as you left it. */
   const [source, setSource] = useState<PhotoSource | null>(null);
   useEffect(() => {
-    if (photo) loadPhotoSource(me.username).then(setSource, () => undefined);
-  }, [photo, me.username]);
+    if (me.photo) loadPhotoSource(me.username, me.photo).then(setSource, () => undefined);
+  }, [me.photo, me.username]);
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
   /** Bumped once a photo is saved: the field closes, showing it as your photo now. */
   const [picKey, setPicKey] = useState(0);
   const onFrame = useCallback((f: Frame | null) => (frame.current = f), []);
@@ -35,16 +40,23 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
       className="menu-body"
       onSubmit={async (e) => {
         e.preventDefault();
-        setAccount({ bio });
+        if (busy) return;
+        setBusy(true);
+        // What didn't go through is told on the wall (see Notice).
+        let ok = await setAccount({ bio: bio.trim(), name: name.trim() });
         // Cut at full quality, as when you set up your wall.
         const f = frame.current;
         const blob = f ? await cut(f) : null;
         if (f && blob) {
-          await onPhoto?.(blob, sourceOf(f));
-          frame.current = null;
-          setPicKey((k) => k + 1);
+          const kept = await onPhoto(blob, sourceOf(f));
+          if (kept) {
+            frame.current = null;
+            setPicKey((k) => k + 1);
+          }
+          ok &&= kept;
         }
-        setSaved(true);
+        setBusy(false);
+        setSaved(ok);
       }}
       onChange={() => setSaved(false)}
     >
@@ -53,7 +65,7 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
       <label className="join-field">
         <span className="join-label">Name</span>
         <span className="join-input">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required pattern=".*\S.*" />
         </span>
       </label>
 
@@ -94,8 +106,8 @@ export function ProfilePanel({ me, photo, account, setAccount, onPhoto, onPlans 
         </label>
       </fieldset>
 
-      <button type="submit" className="join-submit self-start">
-        {saved ? "Saved!" : "Save profile"}
+      <button type="submit" className="join-submit self-start" disabled={busy}>
+        {busy ? "Saving…" : saved ? "Saved!" : "Save profile"}
       </button>
     </form>
   );
@@ -191,12 +203,13 @@ export function Locked({ title, children, onUpgrade }: { title: string; children
   );
 }
 
-export function PinnedPanel() {
+export function PinnedPanel({ pinned }: { pinned: PinnedByMe[] | null }) {
   return (
     <div className="menu-body">
       <p className="text-sm text-ink-soft">Notes you pinned on other walls. Only you see this list, anonymous ones too.</p>
+      {pinned?.length === 0 && <p className="text-sm text-ink-soft">None yet. Visit a friend&apos;s wall and pin one.</p>}
       <ul className="flex flex-col gap-3">
-        {PINNED_BY_ME.map((n) => (
+        {pinned?.map((n) => (
           <li key={n.id} className={`mini-note wall-note-${n.color}`}>
             <p className="mini-note-msg">{n.message}</p>
             <p className="mini-note-meta">
