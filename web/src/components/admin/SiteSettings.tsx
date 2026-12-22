@@ -70,8 +70,8 @@ function Page({ data, setData }: { data: Sheet; setData: (next: Sheet) => void }
   const [rev, setRev] = useState<string | null>(null);
   const extV = ext ?? String(set.extensionPrice);
   const revV = rev ?? String(set.revealPrice);
-  const extOk = within(whole(extV), 1, 9999);
-  const revOk = within(whole(revV), 1, 9999);
+  const extOk = within(whole(extV), 20, 9999);
+  const revOk = within(whole(revV), 20, 9999);
   const priceChanges = [
     { label: "Wall+ extension", from: set.extensionPrice, to: whole(extV) },
     { label: "Reveal", from: set.revealPrice, to: whole(revV) },
@@ -208,20 +208,20 @@ function Page({ data, setData }: { data: Sheet; setData: (next: Sheet) => void }
                   sub="One-time, adds a 1,200 px square to a wall."
                   value={extV}
                   onChange={setExt}
-                  min={1}
+                  min={20}
                   max={9999}
                   prefix="₱"
-                  error={!extOk ? "Use a whole peso amount from 1 to 9,999." : undefined}
+                  error={!extOk ? "Use a whole peso amount from 20 to 9,999." : undefined}
                 />
                 <NumberField
                   label="Reveal"
                   sub="Per note: shows the owner who pinned an anonymous note."
                   value={revV}
                   onChange={setRev}
-                  min={1}
+                  min={20}
                   max={9999}
                   prefix="₱"
-                  error={!revOk ? "Use a whole peso amount from 1 to 9,999." : undefined}
+                  error={!revOk ? "Use a whole peso amount from 20 to 9,999." : undefined}
                 />
                 <SaveRow
                   dirty={pricesDirty}

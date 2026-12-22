@@ -7,15 +7,15 @@ import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
 import { getSite } from '../site/settings.js'
 import { lockWall, type Tx } from '../walls/view.js'
-import { deliver, refundFailed, settle, sidesOf, WHAT } from './deliver.js'
+import { deliver, settle, sidesOf, WHAT } from './deliver.js'
 import { mustTill, pretend, pretendToPay, signedBy, till, wallPage } from './till.js'
 
 /* Paying for a Wall+ extension or a Reveal, and claiming the free ones friends bring. */
 export const pay = Router()
 
 const MINUTE = 60_000
-/** A page to pay on is offered again this long, then a new one is made. */
-const FRESH = 12 * 60 * MINUTE
+/** A page to pay on is offered again this long, then a new one is made: SikatPay shuts its pages after an hour. */
+const FRESH = 50 * MINUTE
 /** Squares on one side, at most: the wall has to stay easy to get around. */
 export const MOST_A_SIDE = 5
 const SIDES: Record<string, WallSide> = { top: 'TOP', right: 'RIGHT', bottom: 'BOTTOM', left: 'LEFT' }
@@ -77,15 +77,10 @@ pay.post('/checkout', async (req, res) => {
   const fresh = { provider: t.name, amountCentavos: amount, createdAt: { gt: new Date(Date.now() - FRESH) } }
   const same = { userId: user.id, status: 'PENDING', ...want } satisfies Prisma.PurchaseWhereInput
 
-  // An older one, or at another price: shut it, unless it turns out to be paid.
+  // An older one, or at another price: given up on, unless it turns out to be paid. Paid later after all, it still counts (see settle).
   for (const old of await db.purchase.findMany({ where: { ...same, NOT: fresh } })) {
     if ((await settle(old.id))?.status === 'PAID') return void res.json({ ok: true, paid: old.id })
-    try {
-      if (old.provider === t.name && old.providerRef) await t.close(old.providerRef)
-      await db.purchase.updateMany({ where: { id: old.id, status: 'PENDING' }, data: { status: 'FAILED' } })
-    } catch (err) {
-      console.error('old checkout not closed:', err)
-    }
+    await db.purchase.updateMany({ where: { id: old.id, status: 'PENDING' }, data: { status: 'FAILED' } })
   }
 
   const wallId = (await db.wall.findUniqueOrThrow({ where: { ownerId: user.id }, select: { id: true } })).id
@@ -177,20 +172,18 @@ pay.post('/:id/check', async (req, res) => {
 })
 
 /**
- * PayMongo telling us something happened. It needs the bytes as sent, so it
+ * SikatPay telling us something was paid. It needs the bytes as sent, so it
  * comes before the JSON reader. What it says is only a hint: settle() asks
- * PayMongo itself. An error here makes it try again later.
+ * SikatPay itself. An error here makes it try again later.
  */
 export const payHook = Router()
 payHook.post('/', express.raw({ type: () => true, limit: '1mb' }), async (req, res) => {
-  const secret = process.env.PAYMONGO_WEBHOOK_SECRET?.trim()
-  if (!secret || !Buffer.isBuffer(req.body) || !signedBy(secret, req.get('paymongo-signature') ?? '', req.body)) throw new HttpError(401, 'signature', "That isn't signed by PayMongo.")
-  type Thing = { id?: string; attributes?: { type?: string; status?: string; data?: Thing } }
-  const event = (JSON.parse(req.body.toString('utf8')) as { data?: Thing }).data
-  const about = event?.attributes?.data ?? event
-  if (about?.id?.startsWith('cs_')) {
-    const p = await db.purchase.findUnique({ where: { providerRef: about.id }, select: { id: true } })
+  const secret = process.env.SIKATPAY_WEBHOOK_SECRET?.trim()
+  if (!secret || !Buffer.isBuffer(req.body) || !signedBy(secret, req.get('x-signature') ?? '', req.body)) throw new HttpError(401, 'signature', "That isn't signed by SikatPay.")
+  const event = JSON.parse(req.body.toString('utf8')) as { type?: string; data?: { id?: unknown } }
+  if (event.type === 'payment.paid' && typeof event.data?.id === 'string') {
+    const p = await db.purchase.findUnique({ where: { providerRef: event.data.id }, select: { id: true } })
     if (p) await settle(p.id)
-  } else if (about?.id?.startsWith('ref_') && about.attributes?.status === 'failed') await refundFailed(about.id)
+  }
   res.json({ ok: true })
 })

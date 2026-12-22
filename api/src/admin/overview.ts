@@ -106,16 +106,16 @@ income.get('/', async (req, res) => {
   })
 })
 
-/** Give someone their money back, and take back what it paid for unless they may keep it. */
+/** The team sent someone their money back: write it down, and take back what it paid for unless they may keep it. */
 income.post('/:id/refund', async (req, res) => {
   const admin = await mustAdmin(req, res)
   const why = text(req, 'why').replace(/\s+/g, ' ')
   if (!why || why.length > 200) throw bad('why', 'Say why, in 200 characters or fewer.')
   const keep = (req.body as { keep?: unknown }).keep === true
-  await refund(req.params.id, keep, why, (tx, p) =>
+  await refund(req.params.id, keep, (tx, p) =>
     log(tx, admin, { area: 'income', action: 'Refunded payment', target: `payment ${short(p.id)}`, detail: `${pesos(p.amountCentavos)} ${WHAT[p.kind]}${keep ? ', kept' : ''}: ${why}`, userId: p.userId ?? undefined }),
   )
   const p = await db.purchase.findUnique({ where: { id: req.params.id }, include: { user: { select: { email: true, deletedAt: true } } } })
-  if (p?.user && !p.user.deletedAt) tellThem(p.user.email, `We're sending back your ${pesos(p.amountCentavos)} for a ${WHAT[p.kind]}. It goes to what you paid with, usually within a day, or up to 30 days for a card.${keep ? ' What you got stays yours.' : ''}`)
+  if (p?.user && !p.user.deletedAt) tellThem(p.user.email, `We sent back your ${pesos(p.amountCentavos)} for a ${WHAT[p.kind]}.${keep ? ' What you got stays yours.' : ''}`)
   res.json({ ok: true })
 })

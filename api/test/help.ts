@@ -18,7 +18,7 @@ process.env.UPLOAD_DIR = uploads
 // Its own site settings: test files run side by side, and yours stay as they are.
 process.env.SITE_SETTINGS_ID = String(randomBytes(3).readUIntBE(0, 3) + 1000)
 // Never the real payment provider, even with its key in .env.
-delete process.env.PAYMONGO_SECRET_KEY
+delete process.env.SIKATPAY_KEY
 
 const { app } = await import('../src/app.js')
 export const { db } = await import('../src/db.js')

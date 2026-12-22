@@ -98,43 +98,19 @@ export async function settle(id: string): Promise<Purchase | null> {
   return now
 }
 
-/** Give the money back; `keep`: they keep what it was for. `also` runs with the change (the team's log). */
-export async function refund(id: string, keep: boolean, why: string, also: (tx: Prisma.TransactionClient, p: Purchase) => Promise<unknown>) {
+/**
+ * The team sent the money back, by hand: SikatPay has no refunds. `keep`: they
+ * keep what it was for. `also` runs with the change (the team's log).
+ */
+export async function refund(id: string, keep: boolean, also: (tx: Prisma.TransactionClient, p: Purchase) => Promise<unknown>) {
   const p = await db.purchase.findUnique({ where: { id } })
   if (!p) throw new HttpError(404, 'payment', 'There is no such payment.')
-  const t = till()
-  if (p.status !== 'PAID') throw new HttpError(409, 'changed', "That payment can't be refunded: it isn't paid, or it was refunded already.")
-  if (!p.amountCentavos || !p.paymentRef) throw new HttpError(409, 'free', 'Nothing was paid for this one, so there is nothing to give back.')
-  if (t?.name !== p.provider) throw new HttpError(409, 'till', `This was paid through ${p.provider}, which isn't set up now. Refund it there.`)
-
-  // Ours first, so a second click finds it done; put back if the provider says no.
-  const had = await transact(async (tx) => {
-    const now = await lock(tx, p)
-    if (now.status !== 'PAID') throw new HttpError(409, 'changed', 'That payment was refunded already.')
-    if (!keep) await takeBack(tx, now)
-    await tx.purchase.update({ where: { id }, data: { status: 'REFUNDED', refundedAt: new Date(), trouble: `The refund was started but not confirmed. Check it on ${p.provider}.` } })
-    return now
-  }, 'ReadCommitted')
-  let ref: string
-  try {
-    ref = (await t.refund({ payment: p.paymentRef, amount: p.amountCentavos, note: why })).ref
-  } catch (err) {
-    console.error('refund failed:', err)
-    // No answer isn't a no: it may have gone through, so it stays marked for the team to check.
-    if (!(err instanceof Error && err.name === 'Refused')) throw new HttpError(502, 'pay_down', `${p.provider} didn't answer. Check there whether the refund went through.`)
-    await transact(async (tx) => {
-      const now = await lock(tx, p)
-      if (now.takenBackAt && !had.takenBackAt) await deliver(tx, now)
-      await tx.purchase.update({ where: { id }, data: { status: 'PAID', refundedAt: null, trouble: had.trouble } })
-    }, 'ReadCommitted')
-    throw new HttpError(502, 'refused', `${p.provider} didn't refund it: ${(err as Error).message}`)
-  }
   await transact(async (tx) => {
-    await tx.purchase.update({ where: { id }, data: { refundRef: ref, trouble: null } })
-    await also(tx, p)
-  })
+    const now = await lock(tx, p)
+    if (now.status !== 'PAID') throw new HttpError(409, 'changed', "That payment can't be refunded: it isn't paid, or it was refunded already.")
+    if (!now.amountCentavos) throw new HttpError(409, 'free', 'Nothing was paid for this one, so there is nothing to give back.')
+    if (!keep) await takeBack(tx, now)
+    await tx.purchase.update({ where: { id }, data: { status: 'REFUNDED', refundedAt: new Date(), trouble: null } })
+    await also(tx, now)
+  }, 'ReadCommitted')
 }
-
-/** The provider says later that a refund didn't go through after all: the team tries again. */
-export const refundFailed = (ref: string) =>
-  db.purchase.updateMany({ where: { refundRef: ref, status: 'REFUNDED' }, data: { status: 'PAID', refundedAt: null, refundRef: null, trouble: "The refund didn't go through. Refund it again." } })

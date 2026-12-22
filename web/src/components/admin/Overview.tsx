@@ -103,7 +103,7 @@ function Page({ data }: { data: Today }) {
       tone: "bad",
       tag: "Money",
       title: `${counts.payments} ${counts.payments === 1 ? "payment needs" : "payments need"} a look`,
-      sub: "Paid but not given, or a refund that didn't go through.",
+      sub: "Paid, but it couldn't be given. Send the money back.",
       href: "/admin/income?filter=trouble",
       cta: "Check",
     });

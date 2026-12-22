@@ -10,7 +10,7 @@ import "./income.css";
 /*
  * Income: money in from Wall+ extensions and Reveals. One range at the top
  * scopes everything below it (stats, charts, top spenders, transactions).
- * Open a payment to refund it. Friends' rewards are free, so they aren't here.
+ * Refunds are sent by hand; open a payment to write one down. Friends' rewards are free, so they aren't here.
  */
 
 type Range = "7" | "30" | "90" | "all";
@@ -248,7 +248,7 @@ function Page({ data, load }: { data: Till; load: () => Promise<void> }) {
 
   async function giveBack(t: Tx, why: string) {
     setRefunding(null);
-    if (await send(`/income/${t.id}/refund`, { why, keep })) toast(`${peso(t.amount)} is on its way back`);
+    if (await send(`/income/${t.id}/refund`, { why, keep })) toast(`${peso(t.amount)} is marked as sent back`);
     await load();
   }
 
@@ -490,11 +490,12 @@ function Page({ data, load }: { data: Till; load: () => Promise<void> }) {
 
       {refunding && (
         <Confirm
-          title={`Refund ${peso(refunding.amount)}?`}
+          title={`Sent back ${peso(refunding.amount)}?`}
           body={
             <>
               <p>
-                The whole amount goes back to {refunding.from ? `@${refunding.from.username}` : "whoever paid"}, by {methodOf(refunding)}. This can&apos;t be undone.
+                Send it to {refunding.from ? `@${refunding.from.username}` : "whoever paid"} yourself first: SikatPay doesn&apos;t give money back. Their email is on their page in Users, to ask where to
+                send it. This only writes it down, tells them, and can&apos;t be undone.
               </p>
               {refunding.given && (
                 <label className="mt-3 flex items-start gap-2">
@@ -504,7 +505,7 @@ function Page({ data, load }: { data: Till; load: () => Promise<void> }) {
               )}
             </>
           }
-          confirm="Refund it"
+          confirm="I sent it back"
           tone="bad"
           reason="Why"
           reasons={["They asked for it", "Paid twice", "Didn't get what they paid for"]}
