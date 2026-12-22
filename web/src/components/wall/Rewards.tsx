@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { inviteLink, inviteMessage } from "./invite";
-import { FRIENDS } from "./sample";
+import { useFriends } from "./friends";
 
 /*
  * Rewards for bringing friends to Pinnly, once each: a free wall extension at
  * your first 20 friends, a free Reveal at your first 40. A friend counts once
- * they accept. Nothing is saved yet: it shows how it will work.
+ * they accept. The count is real; claiming isn't kept yet: it comes with paying.
  */
 
 export type Reward = {
@@ -44,7 +44,7 @@ export const REWARDS: Reward[] = [
 const GOAL = REWARDS[REWARDS.length - 1].at;
 
 export function RewardsPanel({ username, onFind }: { username: string; onFind: () => void }) {
-  const friends = FRIENDS.length;
+  const friends = useFriends().friends.length;
   const [claimed, setClaimed] = useState<number[]>([]);
   const next = REWARDS.find((r) => friends < r.at);
 

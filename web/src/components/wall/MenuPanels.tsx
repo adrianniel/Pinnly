@@ -6,14 +6,15 @@ import { loadPhotoSource, type PhotoSource } from "../newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
-import { agoText, DEFAULT_TOPICS, FREE_DELETES, FRIENDS, PEOPLE, REQUESTS_IN, REQUESTS_OUT, type Person, type PinnedByMe } from "./sample";
+import { acceptFriend, removeFriend, useFriends } from "./friends";
+import { agoText, DEFAULT_TOPICS, FREE_DELETES, type Person, type PinnedByMe } from "./model";
 import { LockIcon } from "./LockIcon";
 import type { ReactNode } from "react";
 import { TravelLink } from "./TravelLink";
 
 /*
- * The menu's pages. Profile, topics, pinned notes and closing the wall are
- * real; friends, payments, and the username, password and delete cards in
+ * The menu's pages. Profile, topics, pinned notes, friends and closing the
+ * wall are real; payments, and the username, password and delete cards in
  * Settings still only show how they will work.
  */
 
@@ -231,11 +232,8 @@ export function PinnedPanel({ pinned }: { pinned: PinnedByMe[] | null }) {
 
 export function FriendsPanel({ onFind }: { onFind: () => void }) {
   const [tab, setTab] = useState<"friends" | "requests" | "sent">("friends");
-  const [friends, setFriends] = useState<Person[]>(FRIENDS);
-  const [incoming, setIncoming] = useState<Person[]>(REQUESTS_IN);
-  const [sent, setSent] = useState<Person[]>(REQUESTS_OUT);
+  const { me, friends, incoming, sent } = useFriends();
   const [sure, setSure] = useState<string | null>(null);
-  const drop = (list: Person[], p: Person) => list.filter((x) => x.username !== p.username);
   return (
     <div className="menu-body">
       <div className="join-tabs is-three" role="tablist">
@@ -258,7 +256,7 @@ export function FriendsPanel({ onFind }: { onFind: () => void }) {
             <Row key={p.username} p={p}>
               {sure === p.username ? (
                 <>
-                  <button type="button" className="pill is-danger" onClick={() => setFriends(drop(friends, p))}>
+                  <button type="button" className="pill is-danger" onClick={() => removeFriend(p.username)}>
                     Unfriend
                   </button>
                   <button type="button" className="join-link" onClick={() => setSure(null)}>
@@ -283,14 +281,11 @@ export function FriendsPanel({ onFind }: { onFind: () => void }) {
               <button
                 type="button"
                 className="pill is-ember"
-                onClick={() => {
-                  setIncoming(drop(incoming, p));
-                  setFriends([p, ...friends]);
-                }}
+                onClick={() => acceptFriend(p)}
               >
                 Accept
               </button>
-              <button type="button" className="pill is-quiet" onClick={() => setIncoming(drop(incoming, p))}>
+              <button type="button" className="pill is-quiet" onClick={() => removeFriend(p.username)}>
                 Decline
               </button>
             </Row>
@@ -298,13 +293,13 @@ export function FriendsPanel({ onFind }: { onFind: () => void }) {
         {tab === "sent" &&
           sent.map((p) => (
             <Row key={p.username} p={p} sub="request sent">
-              <button type="button" className="pill is-quiet" onClick={() => setSent(drop(sent, p))}>
+              <button type="button" className="pill is-quiet" onClick={() => removeFriend(p.username)}>
                 Cancel
               </button>
             </Row>
           ))}
       </ul>
-      {((tab === "friends" && !friends.length) || (tab === "requests" && !incoming.length) || (tab === "sent" && !sent.length)) && (
+      {me && ((tab === "friends" && !friends.length) || (tab === "requests" && !incoming.length) || (tab === "sent" && !sent.length)) && (
         <p className="text-sm text-ink-soft">Nothing here right now.</p>
       )}
 
@@ -405,7 +400,7 @@ export function SettingsPanel({ me, account, setAccount }: PanelProps) {
   const [gone, setGone] = useState(false);
 
   const clean = username.trim().replace(/^@/, "").toLowerCase();
-  const taken = clean !== me.username && (PEOPLE.some((p) => p.username === clean) || isReserved(clean));
+  const taken = clean !== me.username && isReserved(clean);
   const bad = !/^[a-z0-9._]{3,20}$/.test(clean);
 
   return (

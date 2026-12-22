@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { Logo } from "../Logo";
 import { Sheet } from "./Sheet";
 import { download, fitsStory, photoStyle, storyImage, type StoryPhoto } from "./storyImage";
-import { FREE_DELETES, signedBy, type Plan, type Side, type WallNote } from "./sample";
+import { FREE_DELETES, signedBy, type Plan, type Side, type WallNote } from "./model";
 
 /*
  * What opens from a note or the menu: share a note as a story, reveal who

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, photoUrl, type Answer } from "../api";
 import { checkWall, savePhotoSource, signIn, tabWall, type NewWall, type PhotoSource } from "../newWall";
 import { tell } from "./Notice";
-import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type WallNote } from "./sample";
+import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type WallNote } from "./model";
 
 /*
  * Your own wall, shared by everything on the page that shows it: its settings
@@ -35,7 +35,7 @@ type Mine = {
 };
 
 /** A note as the API tells it. */
-export type ApiNote = Omit<WallNote, "ago" | "from"> & { from: string | null; pinnedAt: string };
+export type ApiNote = WallNote;
 type ApiMine = { wall: Account & NewWall; notes: ApiNote[] };
 
 const START: Mine = {
@@ -56,7 +56,7 @@ const subscribe = (l: () => void) => {
 };
 
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
-export const toNote = (n: ApiNote): WallNote => ({ ...n, fromPhoto: photoUrl(n.fromPhoto) ?? undefined, ago: daysSince(n.pinnedAt) });
+export const toNote = (n: ApiNote): WallNote => ({ ...n, fromPhoto: photoUrl(n.fromPhoto) ?? undefined });
 
 const same = (a: NewWall | null | undefined, b: NewWall | null | undefined) =>
   a === b || (!!a && !!b && a.username === b.username && a.name === b.name && a.photo === b.photo);

@@ -3,8 +3,8 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
-import { useFriendship } from "./friends";
-import { dateOf, pinnedOn, REACTIONS, signedBy, who, type Friendship, type Plan, type WallNote } from "./sample";
+import { FriendButton } from "./FriendButton";
+import { dateOf, REACTIONS, signedBy, type Plan, type WallNote } from "./model";
 import { TravelLink } from "./TravelLink";
 
 /*
@@ -78,7 +78,7 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
         ) : (
           <span>— {sealed ? "Hidden" : by}</span>
         )}
-        <time className="pnote-date">{note.pinnedAt ? dateOf(note.pinnedAt) : pinnedOn(note.ago)}</time>
+        <time className="pnote-date">{dateOf(note.pinnedAt)}</time>
       </figcaption>
 
       {note.reaction && !sealed && (
@@ -189,13 +189,11 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
 
 /** Who pinned it, from their name: their wall, and a friend request. */
 function Author({ username, name, photo, signedIn }: { username: string; name?: string; photo?: string; signedIn: boolean }) {
-  const sample = name ? undefined : who(username);
-  const person = sample ?? { name: name ?? `@${username}`, username, tint: "#e9e0cc" };
-  const [friendship, setFriendship] = useFriendship(username);
+  const person = { name: name ?? `@${username}`, username, photo };
   return (
     <div className="pnote-author">
       <div className="flex items-center gap-2">
-        <Avatar person={person} photo={photo} size={30} />
+        <Avatar person={person} size={30} />
         <p className="min-w-0 leading-tight">
           <b className="block truncate">{person.name}</b>
           <small className="opacity-70">@{username}</small>
@@ -205,31 +203,9 @@ function Author({ username, name, photo, signedIn }: { username: string; name?: 
         <TravelLink href={`/w/${username}`} className="pnote-btn">
           View wall →
         </TravelLink>
-        {/* Friend requests aren't in the API yet: only the samples have the button. */}
-        {signedIn && sample && <AddFriend state={friendship} onChange={setFriendship} />}
+        {signedIn && <FriendButton person={person} on="note" />}
       </div>
     </div>
-  );
-}
-
-function AddFriend({ state, onChange }: { state: Friendship; onChange: (s: Friendship) => void }) {
-  if (state === "friends") return <span className="pnote-btn is-quiet">✓ Friends</span>;
-  if (state === "sent")
-    return (
-      <button type="button" className="pnote-btn is-quiet" onClick={() => onChange("none")}>
-        Requested · cancel
-      </button>
-    );
-  if (state === "incoming")
-    return (
-      <button type="button" className="pnote-btn is-reveal" onClick={() => onChange("friends")}>
-        Accept request
-      </button>
-    );
-  return (
-    <button type="button" className="pnote-btn is-reveal" onClick={() => onChange("sent")}>
-      + Add friend
-    </button>
   );
 }
 

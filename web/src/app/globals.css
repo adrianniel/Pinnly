@@ -2518,7 +2518,7 @@
   height: var(--size);
   overflow: hidden;
   border-radius: 50%;
-  background: var(--tint);
+  background: #e9e0cc;
   color: var(--color-ink);
   font-family: var(--font-display);
   font-size: calc(var(--size) * 0.44);
@@ -3585,12 +3585,18 @@ fieldset.menu-card legend {
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -55%);
+  transform: translate(-50%, -60%);
   text-align: center;
 }
 
-.visit-center.is-real {
-  transform: translate(-50%, -60%);
+.visit-friend {
+  position: relative;
+}
+.visit-friend > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }
 
 /* Something didn't go through, said at the bottom of the wall. */
