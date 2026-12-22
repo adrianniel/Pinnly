@@ -209,7 +209,7 @@ export type LivePayment = {
   at: number;
   from: LivePerson | null;
 };
-const METHODS: Record<string, string> = { gcash: "GCash", paymaya: "Maya", card: "Card", grab_pay: "GrabPay", shopee_pay: "ShopeePay", qrph: "QR Ph", billease: "BillEase", dob: "Online banking" };
+const METHODS: Record<string, string> = { gcash: "GCash", paymaya: "Maya", qrph: "QR Ph" };
 /** What they paid with, as people call it. */
 export const methodName = (m: string | null) => (m ? (METHODS[m] ?? m) : null);
 export type Till = { total: number; people: number; payments: LivePayment[] };

@@ -172,8 +172,9 @@ const CHANGES: Record<string, (was: Site, v: unknown, why: () => string) => Chan
   }),
   prices(was, v, why) {
     const { data, detail } = numbers(was, v, [
-      { key: 'extensionPrice', name: 'Wall+ extension', min: 1, max: 9999, as: peso },
-      { key: 'revealPrice', name: 'Reveal', min: 1, max: 9999, as: peso },
+      // SikatPay takes nothing under ₱20.
+      { key: 'extensionPrice', name: 'Wall+ extension', min: 20, max: 9999, as: peso },
+      { key: 'revealPrice', name: 'Reveal', min: 20, max: 9999, as: peso },
     ])
     return { data, target: 'Prices', detail: `${detail}. Why: ${why()}` }
   },

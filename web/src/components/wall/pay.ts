@@ -8,7 +8,7 @@ import { useFriends } from "./friends";
 import type { Side } from "./model";
 
 /*
- * Paying. The API makes the page to pay on (PayMongo's, or a pretend one in
+ * Paying. The API makes the page to pay on (SikatPay's, or a pretend one in
  * development) and the browser goes there; it comes back to /wall?pay=…, and
  * the API says whether it's through. Nothing is given on this side.
  */

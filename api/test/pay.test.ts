@@ -7,9 +7,9 @@ import { call, db, emailOf, inbox, join, nameOf, PASSWORD } from './help.js'
 
 const { makeAdmin } = await import('../src/admin/account.js')
 const { codeAt, stepAt } = await import('../src/admin/totp.js')
-const { paymongo, setTill } = await import('../src/pay/till.js')
+const { setTill, sikatpay, till } = await import('../src/pay/till.js')
 
-/* Paying: extensions, Reveals, friends' rewards and refunds, on the pretend till, then on a stand-in for PayMongo. */
+/* Paying: extensions, Reveals, friends' rewards and refunds, on the pretend till, then on a stand-in for SikatPay. */
 const wallOf = async (cookie: string) => (await call('/wall', undefined, cookie)).body
 const buy = (cookie: string, body: object) => call('/pay/checkout', body, cookie)
 const idIn = (url: string) => new URL(url).searchParams.get('id')!
@@ -68,7 +68,7 @@ test('paid, but the way back was missed: asked again, it is found', async () => 
   assert.deepEqual((await wallOf(ana)).wall.extensions, ['right', 'top'])
 })
 
-test('a new price: the old page is shut', async () => {
+test('a new price: a new page', async () => {
   const old = idIn((await buy(ana, { what: 'extension', side: 'left' })).body.url)
   await call('/admin/settings', { what: 'prices', value: { extensionPrice: 59, revealPrice: 99 }, why: 'x' }, team)
   const now = idIn((await buy(ana, { what: 'extension', side: 'left' })).body.url)
@@ -138,11 +138,10 @@ test('refunds: only the team, once, and not from under notes', async () => {
   assert.equal((await db.wall.findFirstOrThrow({ where: { owner: { email: emailOf('ana') } } })).extensions, 2)
 })
 
-/* ------------------------------------------------------------ PayMongo */
+/* ------------------------------------------------------------ SikatPay */
 
-const asked: { url: string; auth?: string; once?: string; body: any }[] = []
-const sessions = new Map<string, any[]>()
-let refunds: 'yes' | 'no' = 'yes'
+const asked: { url: string; auth?: string; body: any }[] = []
+const payments = new Map<string, any>()
 const readAll = async (req: IncomingMessage) => {
   let s = ''
   for await (const c of req) s += c
@@ -151,72 +150,87 @@ const readAll = async (req: IncomingMessage) => {
 const standIn = createServer(async (req, res) => {
   const body = await readAll(req)
   const url = req.url!
-  asked.push({ url, auth: req.headers.authorization, once: req.headers['idempotency-key'] as string, body })
+  asked.push({ url, auth: req.headers.authorization, body })
   const say = (status: number, data: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
-  if (url === '/checkout_sessions') {
-    const id = `cs_${body.data.attributes.reference_number}`
-    sessions.set(id, [])
-    return say(200, { data: { id, attributes: { checkout_url: `https://checkout.paymongo.com/${id}` } } })
+  if (url === '/payments') {
+    const id = `sp${body.order_id}`.slice(-20)
+    if (!payments.has(id)) payments.set(id, { id, status: 'pending', amount: body.amount, order_id: body.order_id, method: null, checkout_url: `https://payment.sikatpinoy.net/pay?id=${id}` })
+    return say(201, payments.get(id))
   }
-  if (url === '/refunds') return refunds === 'yes' ? say(200, { data: { id: `ref_${body.data.attributes.payment_id}`, attributes: { status: 'pending' } } }) : say(400, { errors: [{ code: 'payment_not_refundable', detail: 'Too late.' }] })
-  const id = url.split('/')[2]
-  say(200, { data: { id, attributes: { payments: sessions.get(id) } } })
+  const p = payments.get(url.split('/')[2])
+  return p ? say(200, p) : say(404, { error: { code: 'not_found', message: 'Unknown payment' } })
 })
 after(() => standIn.close())
 
-const SECRET = 'whsk_test'
-const hook = (body: object, secret = SECRET) => {
+const SECRET = 'whsec_test'
+const hook = (body: object, { secret = SECRET, ago = 0 } = {}) => {
   const raw = Buffer.from(JSON.stringify(body))
-  const t = Math.floor(Date.now() / 1000)
-  const te = createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')
-  return call('/pay/webhook', raw, '', { method: 'POST', 'content-type': 'application/json', 'paymongo-signature': `t=${t},te=${te},li=` })
+  const t = Math.floor(Date.now() / 1000) - ago
+  const v1 = createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')
+  return call('/pay/webhook', raw, '', { method: 'POST', 'content-type': 'application/json', 'x-signature': `t=${t},v1=${v1}` })
 }
-const paidEvent = (cs: string) => ({ data: { id: 'evt_1', attributes: { type: 'checkout_session.payment.paid', data: { id: cs } } } })
+const paidEvent = (id: string) => ({ id: 'evt_1', type: 'payment.paid', livemode: false, data: { id, status: 'paid' } })
 
-test('through PayMongo: its page, its webhook, its refunds', async () => {
+test('through SikatPay: its page and its webhook', async () => {
   await new Promise<void>((r) => standIn.listen(0, '127.0.0.1', r))
-  setTill(paymongo('sk_test_x', `http://127.0.0.1:${(standIn.address() as AddressInfo).port}`))
+  setTill(sikatpay('mk_test_x', `http://127.0.0.1:${(standIn.address() as AddressInfo).port}`))
   const { url } = (await buy(ana, { what: 'extension', side: 'left' })).body
-  const first = asked.find((a) => a.url === '/checkout_sessions')!
-  const sent = first.body.data.attributes
-  assert.equal(first.auth, `Basic ${Buffer.from('sk_test_x:').toString('base64')}`)
-  assert.deepEqual([sent.line_items[0].amount, sent.line_items[0].currency, first.once], [5900, 'PHP', sent.reference_number])
-  assert.match(sent.success_url, /\/wall\?pay=/)
+  const first = asked.find((a) => a.url === '/payments')!
+  assert.equal(first.auth, 'Bearer mk_test_x')
+  assert.deepEqual([first.body.amount, first.body.description], [5900, 'Pinnly: Wall+ extension'])
+  assert.match(first.body.success_url, /\/wall\?pay=/)
   assert.ok(!JSON.stringify(first.body).includes('pinnly.test'), 'their email stays with us')
-  const id = sent.reference_number
-  const cs = url.split('/').pop()
+  const id = first.body.order_id
+  const ref = idIn(url)
 
-  assert.equal((await hook(paidEvent(cs))).status, 401, 'no secret set')
-  process.env.PAYMONGO_WEBHOOK_SECRET = SECRET
-  assert.equal((await hook(paidEvent(cs), 'other')).status, 401)
-  assert.equal((await hook(paidEvent(cs))).status, 200)
-  assert.equal((await db.purchase.findUniqueOrThrow({ where: { id } })).status, 'PENDING', 'PayMongo itself says nothing was paid')
+  assert.equal((await hook(paidEvent(ref))).status, 401, 'no secret set')
+  process.env.SIKATPAY_WEBHOOK_SECRET = SECRET
+  assert.equal((await hook(paidEvent(ref), { secret: 'other' })).status, 401)
+  assert.equal((await hook(paidEvent(ref), { ago: 600 })).status, 401, 'an old one, sent again')
+  assert.equal((await hook({ id: 'evt_0', type: 'ping' })).status, 200)
+  assert.equal((await hook(paidEvent('SAMPLE'))).status, 200, "a sample from its dashboard isn't one of ours")
+  assert.equal((await hook(paidEvent(ref))).status, 200)
+  assert.equal((await db.purchase.findUniqueOrThrow({ where: { id } })).status, 'PENDING', 'SikatPay itself says nothing was paid')
+  Object.assign(payments.get(ref), { status: 'review' })
+  assert.equal((await check(ana, id)).body.payment.status, 'pending', 'held by SikatPay: nothing given')
 
-  sessions.set(cs, [{ id: 'pay_f', attributes: { status: 'failed', amount: 5900 } }, { id: `pay_${id}`, attributes: { status: 'paid', amount: 5900, paid_at: 1798000000, source: { type: 'gcash' } } }])
-  assert.deepEqual((await Promise.all([hook(paidEvent(cs)), hook(paidEvent(cs))])).map((r) => r.status), [200, 200])
+  Object.assign(payments.get(ref), { status: 'paid', method: 'qrph', paid_at: '2026-12-22T06:20:11.000Z' })
+  assert.deepEqual((await Promise.all([hook(paidEvent(ref)), hook(paidEvent(ref))])).map((r) => r.status), [200, 200])
   const p = await db.purchase.findUniqueOrThrow({ where: { id } })
-  assert.deepEqual([p.status, p.method, p.paymentRef, p.provider], ['PAID', 'gcash', `pay_${id}`, 'PayMongo test'])
+  assert.deepEqual([p.status, p.method, p.paymentRef, p.provider], ['PAID', 'qrph', ref, 'SikatPay test'])
   assert.deepEqual((await wallOf(ana)).wall.extensions, ['right', 'bottom', 'left'])
-
-  refunds = 'no'
-  const no = await refund(id, { why: 'x' })
-  assert.equal(no.status, 502)
-  assert.match(no.body.message, /Too late/)
-  assert.deepEqual((await wallOf(ana)).wall.extensions.sort(), ['bottom', 'left', 'right'], 'nothing lost')
-  assert.equal((await db.purchase.findUniqueOrThrow({ where: { id } })).status, 'PAID')
-  refunds = 'yes'
-  assert.equal((await refund(id, { why: 'x', keep: true })).status, 200)
-  assert.equal((await hook({ data: { id: `ref_pay_${id}`, type: 'refund', attributes: { status: 'failed' } } })).status, 200)
-  const again = await db.purchase.findUniqueOrThrow({ where: { id } })
-  assert.deepEqual([again.status, !!again.trouble], ['PAID', true], 'a refund that failed later comes back to the team')
 })
 
-test('PayMongo down or not set up: nothing is charged or kept', async () => {
-  setTill(paymongo('sk_test_x', 'http://127.0.0.1:9'))
+test('a page given up on, then paid after all, still counts', async () => {
+  const old = (await buy(ana, { what: 'extension', side: 'top' })).body.url
+  const id = asked.findLast((a) => a.url === '/payments')!.body.order_id
+  await db.purchase.update({ where: { id }, data: { createdAt: new Date(Date.now() - 55 * 60_000) } })
+  assert.notEqual((await buy(ana, { what: 'extension', side: 'top' })).body.url, old, 'a new page before the old one shuts')
+  assert.equal((await db.purchase.findUniqueOrThrow({ where: { id } })).status, 'FAILED')
+  Object.assign(payments.get(idIn(old)), { status: 'paid', method: 'gcash' })
+  assert.equal((await hook(paidEvent(idIn(old)))).status, 200)
+  assert.deepEqual((await wallOf(ana)).wall.extensions, ['right', 'bottom', 'left', 'top'])
+})
+
+test('SikatPay down, not set up, or with the wrong key: nothing is charged, kept or given', async () => {
+  setTill(sikatpay('mk_test_x', 'http://127.0.0.1:9'))
   const before = await db.purchase.count({ where: { user: { email: emailOf('ben') } } })
   assert.equal((await buy(ben, { what: 'extension', side: 'left' })).body.error, 'pay_down')
   assert.equal(await db.purchase.count({ where: { user: { email: emailOf('ben') } } }), before)
   setTill(null)
   assert.equal((await buy(ben, { what: 'extension', side: 'left' })).body.error, 'pay_closed')
-  setTill(undefined)
+  const env = process.env.NODE_ENV
+  try {
+    setTill(undefined)
+    process.env.SIKATPAY_KEY = 'mk_live'
+    assert.throws(till, /live key/)
+    process.env.SIKATPAY_KEY = 'mk_test_x'
+    process.env.NODE_ENV = 'production'
+    assert.equal(till(), null, 'pretend money buys nothing on the real site')
+  } finally {
+    delete process.env.SIKATPAY_KEY
+    if (env === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = env
+    setTill(undefined)
+  }
 })

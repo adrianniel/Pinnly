@@ -2,9 +2,10 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { HttpError } from '../http.js'
 
 /*
- * Who takes the money. PayMongo, once its secret key is set: people pay on its
- * own page, so no card or wallet number ever reaches us. Without a key, in
- * development only, a pretend till: its page is ours and no money moves.
+ * Who takes the money. SikatPay, once its key is set: people pay on its own
+ * page with QR Ph, GCash or Maya, so no wallet details ever reach us. It has no
+ * refunds: the team sends money back by hand. Without a key, in development
+ * only, a pretend till: its page is ours and no money moves.
  */
 
 export type Paid = { amount: number; ref: string; method: string | null; at: Date }
@@ -15,81 +16,51 @@ export type Till = {
   open(o: { id: string; amount: number; what: string; done: string; cancel: string }): Promise<{ ref: string; url: string }>
   /** The payment made there, if there was one. */
   look(ref: string): Promise<Paid | null>
-  /** Shut the page: no one can pay there anymore. */
-  close(ref: string): Promise<void>
-  /** Give the money back. Throws if it can't be. */
-  refund(o: { payment: string; amount: number; note: string }): Promise<{ ref: string }>
 }
 
-/* ------------------------------------------------------------ PayMongo */
+/* ------------------------------------------------------------ SikatPay */
 
-type Reply = { data?: { id: string; attributes: Record<string, unknown> }; errors?: { code?: string; detail?: string }[] }
-type Payment = { id: string; attributes: { status: string; amount: number; paid_at?: number | null; source?: { type?: string } | null } }
+type Reply = { id?: string; status?: string; amount?: number; method?: string | null; checkout_url?: string | null; paid_at?: string | null; error?: { code?: string; message?: string } }
 
-/** What it said no to, in its words: for the team, never for people paying. */
-export class Refused extends Error {
-  override name = 'Refused'
-}
-
-export function paymongo(key: string, base = 'https://api.paymongo.com/v1'): Till {
-  async function ask(path: string, attributes?: object, once?: string) {
+export function sikatpay(key: string, base = 'https://payment.sikatpinoy.net/api/v1'): Till {
+  /** `wait`: it wants its webhook answered within 8 seconds, and looking is part of that. */
+  async function ask(path: string, wait: number, body?: object) {
     const res = await fetch(base + path, {
-      method: attributes ? 'POST' : 'GET',
-      headers: {
-        authorization: `Basic ${Buffer.from(`${key}:`).toString('base64')}`,
-        accept: 'application/json',
-        ...(attributes ? { 'content-type': 'application/json' } : {}),
-        ...(once ? { 'idempotency-key': once } : {}),
-      },
-      body: attributes ? JSON.stringify({ data: { attributes } }) : undefined,
-      signal: AbortSignal.timeout(20_000),
+      method: body ? 'POST' : 'GET',
+      headers: { authorization: `Bearer ${key}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(wait),
     })
     const reply = (await res.json().catch(() => ({}))) as Reply
-    if (res.ok) return reply.data
-    throw new Refused(reply.errors?.map((e) => e.detail ?? e.code).join(' ') || `PayMongo answered ${res.status}`)
+    if (!res.ok) throw new Error(`SikatPay answered ${res.status} ${reply.error?.code ?? ''}: ${reply.error?.message ?? 'no reason given'}`)
+    return reply
   }
   return {
-    name: key.startsWith('sk_live_') ? 'PayMongo' : 'PayMongo test',
+    name: isTest(key) ? 'SikatPay test' : 'SikatPay',
     async open({ id, amount, what, done, cancel }) {
-      const made = await ask(
-        '/checkout_sessions',
-        {
-          line_items: [{ name: what, amount, currency: 'PHP', quantity: 1 }],
-          payment_method_types: (process.env.PAYMONGO_METHODS ?? 'gcash,paymaya,card').split(',').map((m) => m.trim()).filter(Boolean),
-          description: `Pinnly: ${what}`,
-          reference_number: id,
-          success_url: done,
-          cancel_url: cancel,
-        },
-        id,
-      )
-      const url = made?.attributes.checkout_url
-      if (!made || typeof url !== 'string') throw new Refused('PayMongo gave no page to pay on')
-      return { ref: made.id, url }
+      // The same order_id gives the same page back while it's open. The description must stay ours:
+      // it freezes accounts over words it doesn't allow, so nothing people wrote goes in.
+      const made = await ask('/payments', 20_000, { amount, order_id: id, description: `Pinnly: ${what}`, success_url: done, cancel_url: cancel })
+      if (!made.id || !made.checkout_url) throw new Error('SikatPay gave no page to pay on')
+      return { ref: made.id, url: made.checkout_url }
     },
     async look(ref) {
-      const session = await ask(`/checkout_sessions/${encodeURIComponent(ref)}`)
-      const payments = (session?.attributes.payments ?? []) as Payment[]
-      const paid = payments.find((p) => p.attributes.status === 'paid')
-      if (!paid) return null
-      const { amount, source, paid_at } = paid.attributes
-      return { amount, ref: paid.id, method: source?.type?.slice(0, 30) ?? null, at: paid_at ? new Date(paid_at * 1000) : new Date() }
-    },
-    close: async (ref) => void (await ask(`/checkout_sessions/${encodeURIComponent(ref)}/expire`, {})),
-    async refund({ payment, amount, note }) {
-      const made = await ask('/refunds', { amount, payment_id: payment, reason: 'others', notes: note.slice(0, 255) }, randomUUID())
-      if (!made || made.attributes.status === 'failed') throw new Refused('PayMongo could not refund it')
-      return { ref: made.id }
+      const p = await ask(`/payments/${encodeURIComponent(ref)}`, 6_000)
+      // What came in didn't match: SikatPay holds it and writes to the team itself.
+      if (p.status === 'review') console.error(`SikatPay is reviewing payment ${ref}`)
+      if (p.status !== 'paid' || typeof p.amount !== 'number') return null
+      return { amount: p.amount, ref, method: p.method?.slice(0, 30) ?? null, at: p.paid_at ? new Date(p.paid_at) : new Date() }
     },
   }
 }
+const isTest = (key: string) => key.startsWith('mk_test_')
 
-/** Whether PayMongo itself sent this: its header signs the time and the exact bytes with our webhook's secret. */
+/** Whether SikatPay itself sent this, just now: its header signs the time and the exact bytes with our webhook's secret. */
 export function signedBy(secret: string, header: string, body: Buffer) {
   const part = Object.fromEntries(header.split(',').map((p) => p.trim().split('=', 2)))
+  if (!(Math.abs(Date.now() / 1000 - Number(part.t)) <= 300)) return false
   const ours = createHmac('sha256', secret).update(`${part.t}.`).update(body).digest('hex')
-  // te signs test events, li live ones.
-  return [part.te, part.li].some((theirs) => theirs?.length === ours.length && timingSafeEqual(Buffer.from(theirs), Buffer.from(ours)))
+  return part.v1?.length === ours.length && timingSafeEqual(Buffer.from(part.v1), Buffer.from(ours))
 }
 
 /* ------------------------------------------------------------ The pretend one */
@@ -102,8 +73,6 @@ export const pretend: Till = {
   name: 'Test till',
   open: async ({ id }) => ({ ref: `test_${id}`, url: `${web()}/pay/test?id=${id}` }),
   look: async (ref) => pretendPaid.get(ref) ?? null,
-  close: async (ref) => void pretendPaid.delete(ref),
-  refund: async () => ({ ref: `test_ref_${randomUUID()}` }),
 }
 export const pretendToPay = (ref: string, amount: number, method: string) => void pretendPaid.set(ref, { amount, ref: `test_pay_${randomUUID()}`, method, at: new Date() })
 
@@ -112,11 +81,15 @@ export const pretendToPay = (ref: string, amount: number, method: string) => voi
 let chosen: Till | null | undefined
 export function till(): Till | null {
   if (chosen !== undefined) return chosen
-  const key = process.env.PAYMONGO_SECRET_KEY?.trim()
+  const key = process.env.SIKATPAY_KEY?.trim()
   const live = process.env.NODE_ENV === 'production'
-  // Real money only where Pinnly really runs.
-  if (key?.startsWith('sk_live_') && !live) throw new Error('PAYMONGO_SECRET_KEY is a live key: use the test one (sk_test_…) in development')
-  return (chosen = key ? paymongo(key) : live ? null : pretend)
+  // Real money only where Pinnly really runs, and there nothing for pretend money.
+  if (key && !isTest(key) && !live) throw new Error('SIKATPAY_KEY is a live key: use the test one (mk_test_…) in development')
+  if (key && isTest(key) && live) {
+    console.error('SIKATPAY_KEY is a test key, so payments stay closed: it would give things away')
+    return (chosen = null)
+  }
+  return (chosen = key ? sikatpay(key) : live ? null : pretend)
 }
 export function mustTill(): Till {
   const t = till()

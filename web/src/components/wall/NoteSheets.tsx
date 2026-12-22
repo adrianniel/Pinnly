@@ -388,7 +388,7 @@ function PayNote({ error, free }: { error: string; free: boolean }) {
         {error}
       </p>
     );
-  return free ? null : <p className="mt-2 text-center text-xs text-ink-soft">You pay on a secure page, then come right back here.</p>;
+  return free ? null : <p className="mt-2 text-center text-xs text-ink-soft">You pay with QR Ph, GCash or Maya on SikatPay&apos;s page. Your app will show PMP BONGGOT TECH as the receiver.</p>;
 }
 
 /** Deleting a note: free walls have 5 deletes, Wall+ has no limit. */
