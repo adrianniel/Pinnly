@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { useAccount, useMe, usePhoto } from "./account";
+import type { CSSProperties, ReactNode } from "react";
+import { api, photoUrl } from "../api";
+import { changePhoto, toNote, useMe, useMine, changeAccount, type ApiNote } from "./account";
 import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
-import { DEFAULT_TOPICS, MY_NOTES, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
+import { Notice, tell } from "./Notice";
+import { dateOf, DEFAULT_TOPICS, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
@@ -28,25 +30,64 @@ import { local } from "../storage";
  * the nudge for them to extend.
  *
  * Private walls show only to friends; closed walls can be read, not pinned.
+ *
+ * Walls come from the API. The sample people's walls (see sample.ts) are still
+ * here, for the friends pages that show them; a real wall by the same name wins.
  */
 
 /** Past the space outside the border, the view goes this much further. */
 const MARGIN = 60;
+
+/** The API's answer about a wall. */
+type ApiWall = {
+  wall: Pick<OwnedWall, "name" | "username" | "bio" | "plan" | "private" | "closed"> & NonNullable<OwnedWall["real"]>;
+  notes: ApiNote[];
+};
+const toWall = ({ wall: { locked, photo, photoAt, topics, madeAt, ...w }, notes }: ApiWall): OwnedWall => ({
+  ...w,
+  tint: "#e9e0cc",
+  // Which side each extension goes on comes with paying for them.
+  extensions: [],
+  friendship: "none",
+  since: 0,
+  notes: notes.map(toNote),
+  real: { locked, photo: photoUrl(photo), photoAt, topics, madeAt },
+});
 
 type Spot = "inside" | "outside" | "border" | "overlap";
 
 export function VisitWall({ username }: { username: string }) {
   const router = useRouter();
   const me = useMe();
-  const photo = usePhoto(me?.hasPhoto, me?.username);
-  const [account, setAccount] = useAccount();
-  const wall = WALLS[username];
+  const { account, notes: myNotes } = useMine();
+  /** Undefined while it loads; a string is why it couldn't. */
+  const [wall, setWall] = useState<OwnedWall | string | null | undefined>(undefined);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api<ApiWall>(`/walls/${encodeURIComponent(username)}`).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setWall(toWall(answer));
+      else setWall(answer.error === "wall" ? (WALLS[username] ?? null) : answer.message);
+    });
+    return () => {
+      live = false;
+    };
+  }, [username, tries]);
 
   useEffect(() => {
     if (me && me.username === username) router.replace("/wall");
   }, [me, username, router]);
 
-  if (me === undefined) return <div className="mywall" />;
+  if (me === undefined || wall === undefined) return <div className="mywall" />;
+  if (typeof wall === "string")
+    return (
+      <Lost title="This wall didn't load" text={wall}>
+        <button type="button" className="join-submit mt-5" onClick={() => setTries((n) => n + 1)}>
+          Try again
+        </button>
+      </Lost>
+    );
   if (!wall) return <Missing username={username} />;
 
   return (
@@ -54,14 +95,16 @@ export function VisitWall({ username }: { username: string }) {
       {me && (
         <TopBar
           me={me}
-          photo={photo}
+          photo={photoUrl(me.photo)}
+          onPhoto={changePhoto}
           account={account}
-          setAccount={setAccount}
-          noteCount={MY_NOTES.length}
+          setAccount={changeAccount}
+          noteCount={myNotes.length}
           requests={REQUESTS_IN.length}
           onUpgrade={() => router.push("/wall")}
         />
       )}
+      <Notice />
       <Visit key={username} wall={wall} me={me?.username ?? null} />
     </div>
   );
@@ -74,6 +117,9 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const [sheet, setSheet] = useState<{ kind: "share" | "report"; note: WallNote } | { kind: "compose" } | { kind: "upgrade" } | null>(null);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [placing, setPlacing] = useState(false);
+  /** The next note's tilt, chosen before it's placed: what you see is what's checked and pinned. */
+  const [tilt, setTilt] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [spot, setSpot] = useState<Spot>("inside");
   const [pinned, setPinned] = useState(false);
   /** A topic whose notes are gathered round the photo, for now (Wall+ walls). */
@@ -81,7 +127,9 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const ghostRef = useRef<HTMLDivElement>(null);
 
   const box = wallBox(wall.extensions);
-  const locked = wall.private && friendship !== "friends";
+  const locked = wall.real ? wall.real.locked : wall.private && friendship !== "friends";
+  const photoAt = wall.real?.photoAt ?? MIDDLE;
+  const wallTopics = wall.real?.topics ?? DEFAULT_TOPICS;
   const canPin = signedIn && !wall.closed && !locked;
 
   /** Where a note centred on the middle of the screen would go. */
@@ -115,17 +163,20 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
   const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, zoomBy, home, fit } = useCamera({
     enabled: !locked,
-    // Placing, the note sits in the middle of the screen, and goes only inside the wall.
+    // Placing, the note sits in the middle of the screen: the middle must reach
+    // every edge of the wall, however big the screen is, so half of it is added.
     box: () => {
-      const out = placingRef.current ? MARGIN : OUTSIDE + MARGIN;
-      return { left: box.left - out, right: box.right + out, top: box.top - out, bottom: box.bottom + out };
+      const z = zoomRef.current;
+      const x = placingRef.current ? window.innerWidth / 2 / z - MARGIN : OUTSIDE + MARGIN;
+      const y = placingRef.current ? window.innerHeight / 2 / z - MARGIN : OUTSIDE + MARGIN;
+      return { left: box.left - x, right: box.right + x, top: box.top - y, bottom: box.bottom + y };
     },
     onMove: (c) => placingRef.current && setSpot(check(c)),
   });
 
   // A topic picked: its notes gather round the photo; the view comes to see them.
   useEffect(() => {
-    if (topic) glide({ x: 0, y: -20 }, undefined, 650, gatherZoom());
+    if (topic) glide({ x: photoAt.x, y: photoAt.y - 20 }, undefined, 650, gatherZoom());
     // Only when the topic changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic]);
@@ -134,7 +185,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("note");
     const n = id && wall.notes.find((x) => x.id === id);
-    if (!n) return;
+    // Otherwise the view opens on their photo, wherever they pinned it.
+    if (!n) return photoAt.x || photoAt.y ? glide(photoAt, undefined, 500) : undefined;
     const t = window.setTimeout(() => glide({ x: n.x, y: n.y }, () => document.querySelector<HTMLElement>(`[data-note="${n.id}"]`)?.focus(), 700), 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,30 +195,53 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const startPlacing = () => {
     setSheet(null);
     setPinned(false);
+    setTilt(Math.round((Math.random() * 5 - 2.5) * 10) / 10);
     setPlacing(true);
     placingRef.current = true;
     window.setTimeout(() => setSpot(check(camRef.current)), 30);
   };
 
-  const pin = () => {
-    const c = camRef.current;
+  const pin = async () => {
+    const c = { x: Math.round(camRef.current.x), y: Math.round(camRef.current.y) };
     const s = check(c);
     if (s !== "inside") return setSpot(s);
+    if (wall.real) {
+      if (busy) return;
+      setBusy(true);
+      const answer = await api<ApiWall>(`/walls/${wall.username}/notes`, { ...draft, ...c, tilt, height: ghostRef.current?.offsetHeight });
+      setBusy(false);
+      if (!answer.ok) {
+        tell(answer.message);
+        // Someone pinned there first: show their note, so you can go around it.
+        if (answer.error !== "overlap") return;
+        const now = await api<ApiWall>(`/walls/${wall.username}`);
+        if (now.ok) setNotes(now.notes.map(toNote));
+        setSpot("overlap");
+        return;
+      }
+      setNotes(answer.notes.map(toNote));
+      return done(c);
+    }
     const note: WallNote = {
-      id: `mine-${Date.now()}`,
+      id: `mine-${notes.length}`,
       message: draft.message.trim(),
       from: draft.sign === "anonymous" ? null : me,
       name: draft.sign === "name" ? draft.name.trim() : undefined,
       hint: draft.sign === "anonymous" && draft.hint.trim() ? draft.hint.trim() : undefined,
       topic: draft.topic || undefined,
       color: draft.color,
-      x: Math.round(c.x),
-      y: Math.round(c.y),
-      tilt: Math.round((Math.random() * 5 - 2.5) * 10) / 10,
+      ...c,
+      tilt,
       mine: true,
       ago: 0,
     };
     setNotes((list) => [...list, note]);
+    done(c);
+  };
+  /** It's pinned: the view stays where you put it. */
+  const done = (c: Point) => {
+    // What went wrong before is over.
+    tell("");
     setPlacing(false);
     placingRef.current = false;
     setPinned(true);
@@ -183,16 +258,18 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         {info}
         <div className="join-card max-w-sm text-center">
           <div className="flex justify-center">
-            <Avatar person={wall} size={84} />
+            <Avatar person={wall} photo={wall.real?.photo} size={84} />
           </div>
           <h1 className="mt-3 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
           <p className="text-ink-soft">@{wall.username}</p>
           <p className="mt-4">
             <b>This wall is for friends.</b> Only @{wall.username}&apos;s friends can see it and pin notes on it.
           </p>
-          <div className="mt-5 flex justify-center">
-            <FriendButton state={friendship} onChange={setFriendship} />
-          </div>
+          {!wall.real && (
+            <div className="mt-5 flex justify-center">
+              <FriendButton state={friendship} onChange={setFriendship} />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -212,7 +289,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         <main ref={canvasRef} className="mywall-canvas" aria-label={`@${wall.username}'s wall`}>
           <OutsideDim squares={squares(wall.extensions)} zoom={zoom} />
           <Border wall={wall} />
-          {only && <TopicLabel topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
+          {only && <TopicLabel at={photoAt} topic={only} count={topicCounts[only] ?? 0} onClear={() => setTopic(null)} />}
           {placing && (
             <div
               className="visit-outside"
@@ -228,7 +305,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             return (
               <NoteCard
                 key={n.id}
-                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id) } : n}
+                note={gathered.has(n.id) ? { ...n, ...gathered.get(n.id), x: gathered.get(n.id)!.x + photoAt.x, y: gathered.get(n.id)!.y + photoAt.y } : n}
                 away={!!only && !gathered.has(n.id)}
                 viewer="visitor"
                 plan={wall.plan}
@@ -242,19 +319,32 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             );
           })}
 
-          <div className="visit-center">
+          {/* A real wall's photo stands exactly as on its owner's page, so notes keep clear of it there too. */}
+          <div className={`visit-center ${wall.real ? "is-real" : ""}`} style={{ left: photoAt.x, top: photoAt.y }}>
             <figure className="mywall-photo">
               <div className="mywall-photo-img" style={{ background: wall.tint, color: "var(--color-ink)" }}>
-                <span aria-hidden>{wall.name.charAt(0)}</span>
+                {wall.real?.photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={wall.real.photo} alt="" draggable={false} />
+                ) : (
+                  <span aria-hidden>{wall.name.charAt(0)}</span>
+                )}
               </div>
               <figcaption className="mywall-handle font-display text-lg font-bold tracking-tight">@{wall.username}</figcaption>
             </figure>
             <h1 className="sr-only">{wall.name}</h1>
             {wall.bio && <p className="mywall-plate is-bio">{wall.bio}</p>}
-            {signedIn && (
-              <div className="mt-3">
-                <FriendButton state={friendship} onChange={setFriendship} />
-              </div>
+            {wall.real ? (
+              // The room the owner's own button takes; friend requests go here once they're in the API.
+              <span className="mywall-share join-submit invisible" aria-hidden>
+                Share my wall
+              </span>
+            ) : (
+              signedIn && (
+                <div className="mt-3">
+                  <FriendButton state={friendship} onChange={setFriendship} />
+                </div>
+              )
             )}
           </div>
         </main>
@@ -264,9 +354,13 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
       {placing && (
         <>
           <div className="visit-ghost-wrap" style={{ scale: zoom }} aria-hidden>
-            <div ref={ghostRef} className={`pnote wall-note wall-note-${draft.color} is-ghost is-${spot}`} style={{ "--tilt": "-1deg" } as CSSProperties}>
+            <div ref={ghostRef} className={`pnote wall-note wall-note-${draft.color} is-ghost is-${spot}`} style={{ "--tilt": `${tilt}deg` } as CSSProperties}>
               <blockquote>{draft.message}</blockquote>
-              <figcaption>— {draft.sign === "anonymous" ? "Anonymous" : draft.sign === "name" ? draft.name.trim() : "You"}</figcaption>
+              {/* As its owner will see it, date and all: that decides how tall it is. */}
+              <figcaption>
+                <span>— {draft.sign === "anonymous" ? "Anonymous" : draft.sign === "name" ? draft.name.trim() : `@${me}`}</span>
+                <time className="pnote-date">00/00/00</time>
+              </figcaption>
             </div>
           </div>
           <div className="placebar no-drag" role="status">
@@ -279,8 +373,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
               }}>
                 Back
               </button>
-              <button type="button" className="join-submit" disabled={spot !== "inside"} onClick={pin}>
-                Pin it here
+              <button type="button" className="join-submit" disabled={spot !== "inside" || busy} onClick={pin}>
+                {busy ? "Pinning…" : "Pin it here"}
               </button>
             </div>
           </div>
@@ -289,7 +383,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
       <WallButtons
         hidden={placing}
-        topics={hasTopics ? DEFAULT_TOPICS : undefined}
+        topics={hasTopics ? wallTopics : undefined}
         counts={topicCounts}
         topic={only}
         onTopic={setTopic}
@@ -304,7 +398,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
           })
         }
       />
-      <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={home} onFit={fit} />
+      <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={() => (wall.real ? glide(photoAt, undefined, 500, 1) : home())} onFit={fit} />
 
       {!placing && (
         <div className="visit-cta no-drag">
@@ -429,7 +523,7 @@ function WallInfo({
         tabIndex={out ? 0 : -1}
         onClick={() => tuck(false)}
       >
-        <Avatar person={wall} size={30} />
+        <Avatar person={wall} photo={wall.real?.photo} size={30} />
         <span className="wall-info-live" aria-hidden>
           {here}
         </span>
@@ -439,13 +533,13 @@ function WallInfo({
       </button>
       <p className="wall-info-kicker">You&apos;re on</p>
       <div className="flex items-center gap-2.5">
-        <Avatar person={wall} size={38} />
+        <Avatar person={wall} photo={wall.real?.photo} size={38} />
         <div className="min-w-0">
           <h2 className="truncate font-display text-base leading-tight font-bold tracking-tight">{first}&apos;s wall</h2>
           <p className="truncate text-xs text-ink-soft">@{wall.username}</p>
         </div>
       </div>
-      {signedIn && friendship !== "friends" && (
+      {signedIn && !wall.real && friendship !== "friends" && (
         <div className="mt-3">
           <FriendButton state={friendship} onChange={setFriendship} />
         </div>
@@ -461,7 +555,7 @@ function WallInfo({
         </div>
         <div>
           <dt>Made</dt>
-          <dd>{pinnedOn(wall.since)}</dd>
+          <dd>{wall.real ? dateOf(wall.real.madeAt) : pinnedOn(wall.since)}</dd>
         </div>
         <div>
           <dt>Notes</dt>
@@ -533,6 +627,7 @@ function FriendButton({ state, onChange }: { state: Friendship; onChange: (s: Fr
 /** How a note is signed: your account (your name links to your wall), another name, or no name. */
 type Sign = "account" | "name" | "anonymous";
 type Draft = { message: string; color: NoteColor; sign: Sign; name: string; hint: string; topic: string };
+const MIDDLE: Point = { x: 0, y: 0 };
 const BLANK: Draft = { message: "", color: "butter", sign: "account", name: "", hint: "", topic: "" };
 const COLORS: NoteColor[] = ["butter", "paper", "kraft", "ink"];
 
@@ -609,7 +704,7 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
               <span className="join-label">Topic</span>
               <select className="compose-topic" value={draft.topic} onChange={(e) => set({ topic: e.target.value })}>
                 <option value="">No topic</option>
-                {DEFAULT_TOPICS.map((t) => (
+                {(wall.real?.topics ?? DEFAULT_TOPICS).map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
@@ -626,13 +721,21 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
 
 function Missing({ username }: { username: string }) {
   return (
+    <Lost title={`No wall called @${username}`} text="Check the spelling, or find them by name.">
+      <Link href="/wall" className="join-submit mt-5 inline-block">
+        Back to my wall
+      </Link>
+    </Lost>
+  );
+}
+
+function Lost({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
     <div className="mywall grid place-items-center p-6">
       <div className="join-card max-w-sm text-center">
-        <h1 className="font-display text-2xl font-bold tracking-tight">No wall called @{username}</h1>
-        <p className="mt-2 text-ink-soft">Check the spelling, or find them by name.</p>
-        <Link href="/wall" className="join-submit mt-5 inline-block">
-          Back to my wall
-        </Link>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{title}</h1>
+        <p className="mt-2 text-ink-soft">{text}</p>
+        {children}
       </div>
     </div>
   );

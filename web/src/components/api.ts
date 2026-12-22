@@ -3,21 +3,26 @@
  * so the sign-in cookie is this site's own and the browser sends it along.
  */
 
-/** The signed-in person, as the API tells it. */
-export type ApiUser = { name: string; username: string; email: string; hasPhoto: boolean };
+/** The signed-in person, as the API tells it. `photo` is a path on the API: see photoUrl. */
+export type ApiUser = { name: string; username: string; email: string; photo: string | null };
 
 export type Failed = { ok: false; error: string; message: string };
-type Answer<T> = ({ ok: true } & T) | Failed;
+export type Answer<T> = ({ ok: true } & T) | Failed;
 
 const OFFLINE: Failed = { ok: false, error: "offline", message: "Couldn't reach Pinnly. Check your connection, then try again." };
 
-/** GET, or POST when there's a body. Never throws: what went wrong is in the answer, in words to show. */
-export async function api<T = object>(path: string, body?: object): Promise<Answer<T>> {
+/**
+ * GET, or POST when there's a body, unless told otherwise. A Blob goes as it
+ * is, anything else as JSON. Never throws: what went wrong is in the answer,
+ * in words to show.
+ */
+export async function api<T = object>(path: string, body?: object, method = body ? "POST" : "GET"): Promise<Answer<T>> {
+  const file = body instanceof Blob;
   try {
     const res = await fetch(`/api${path}`, {
-      method: body ? "POST" : "GET",
-      headers: body ? { "content-type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      method,
+      headers: body ? { "content-type": file ? body.type : "application/json" } : undefined,
+      body: file ? body : body ? JSON.stringify(body) : undefined,
       cache: "no-store",
     });
     const data = (await res.json()) as Answer<T>;
@@ -27,3 +32,6 @@ export async function api<T = object>(path: string, body?: object): Promise<Answ
     return OFFLINE;
   }
 }
+
+/** A photo's address on this site, from the path the API gave. */
+export const photoUrl = (path: string | null | undefined) => (path ? `/api${path}` : null);

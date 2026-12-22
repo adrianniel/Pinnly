@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLoader } from "./BrandLoader";
 import { api, type ApiUser } from "./api";
-import { ARRIVE_BRAND, enter, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
+import { ARRIVE_BRAND, enter, PHOTO_LOST, savePhotoSource, WELCOME_BACK, type NewWall, type PhotoSource } from "./newWall";
+import { putPhoto } from "./wall/account";
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
 import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
@@ -80,6 +81,8 @@ export function JoinRegion() {
   const [wall, setWall] = useState<NewWall | null>(null);
   /** The photo as framed in the setup step, if one was picked. */
   const frameRef = useRef<Frame | null>(null);
+  /** That photo, cut: sent once the account is made. */
+  const photoRef = useRef<{ blob: Blob; source: PhotoSource } | null>(null);
   const id = useId();
   const router = useRouter();
   /** Came from a friend's invite link: who sent it. */
@@ -121,8 +124,8 @@ export function JoinRegion() {
   const sendCode = () => ask("/auth/signup/start", { email, password });
   const sendReset = () => ask("/auth/password/forgot", { email });
   /** Logged in: the card flies off, and on to the wall. */
-  const enterWall = async (user: ApiUser) => {
-    const account = await enter(user);
+  const enterWall = (user: ApiUser) => {
+    const account = enter(user);
     // Straight to the wall (no first-time tour), and it greets you back.
     session.set("pinnly:wall-seen", "1");
     session.set(WELCOME_BACK, "1");
@@ -190,7 +193,18 @@ export function JoinRegion() {
               age: true,
             });
             if (!made) return;
-            await enter(made.user);
+            const pic = photoRef.current;
+            if (pic) {
+              // The account is made either way; the wall says if the photo didn't make it.
+              setBusy(true);
+              const sent = await putPhoto(pic.blob);
+              if (sent.ok) {
+                made.user.photo = sent.photo;
+                await savePhotoSource(made.user.username, { ...pic.source, of: sent.photo }).catch(() => undefined);
+              } else session.set(PHOTO_LOST, "1");
+              setBusy(false);
+            }
+            enter(made.user);
             // A new account: build the wall and offer the tour, whoever was here before.
             session.remove("pinnly:wall-seen");
             // The wall picks up the cover and builds itself under it.
@@ -283,16 +297,8 @@ export function JoinRegion() {
                 if (!answer.free) return setProblem("Someone has that username. Try another.");
                 // Cut at full quality, the size it is in the photo as uploaded.
                 const blob = frame ? await cut(frame) : null;
-                // Only a photo that was really kept counts: the wall looks for it.
-                const kept = await savePhoto(username, blob, frame && sourceOf(frame)).then(
-                  () => Boolean(blob),
-                  () => false,
-                );
-                setWall({
-                  name,
-                  username,
-                  hasPhoto: kept,
-                });
+                photoRef.current = frame && blob ? { blob, source: sourceOf(frame) } : null;
+                setWall({ name, username, photo: null });
                 go("terms");
               }}
             >
@@ -336,7 +342,7 @@ export function JoinRegion() {
                 }
                 if (leaving) return;
                 const answer = await ask<{ user: ApiUser }>("/auth/login", { login, password: String(form.get("password") ?? "") });
-                if (answer) await enterWall(answer.user);
+                if (answer) enterWall(answer.user);
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />
@@ -392,7 +398,7 @@ export function JoinRegion() {
                   code: String(form.get("code") ?? ""),
                   password: String(form.get("new-password") ?? ""),
                 });
-                if (answer) await enterWall(answer.user);
+                if (answer) enterWall(answer.user);
               }}
             >
               <StepHead title="Set a new password">

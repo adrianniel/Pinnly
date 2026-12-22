@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { ARRIVE_BRAND, checkWall, loadPhoto, markPhoto, savePhoto, tabWall, WELCOME_BACK, type NewWall } from "./newWall";
+import { photoUrl } from "./api";
+import { ARRIVE_BRAND, checkWall, PHOTO_LOST, tabWall, WELCOME_BACK, type NewWall } from "./newWall";
 import { BrandLoader } from "./BrandLoader";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
-import { useAccount } from "./wall/account";
+import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, useMine } from "./wall/account";
 import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
-import { MY_NOTES, MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wall/sample";
+import { Notice, tell } from "./wall/Notice";
+import { MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wall/sample";
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
@@ -40,8 +42,8 @@ import { session } from "./storage";
  * there, folded, until you extend that way. The menu (top right) has your
  * profile, edit mode, friends, plan and settings.
  *
- * Accounts aren't open yet, so the wall comes from this tab (see newWall),
- * and the notes are samples (see wall/sample).
+ * Who's signed in comes from this tab at once, then from the API (see
+ * newWall); the wall and its notes are the API's (see wall/account).
  */
 
 /** The wall has been built and shown once this visit. */
@@ -80,7 +82,11 @@ type Sheet = { kind: "share" | "reveal" | "delete"; note: WallNote } | { kind: "
 type Point = { x: number; y: number };
 
 export function MyWall() {
-  const [wall, setWall] = useState<NewWall | null | undefined>(undefined);
+  const [kept, setWall] = useState<NewWall | null | undefined>(undefined);
+  const { me, account, notes } = useMine();
+  /** Whose wall this is: a new name or photo shows as soon as it's changed. */
+  const ready = !!kept && me?.username === kept.username;
+  const wall = ready ? me : kept;
   const [phase, setPhase] = useState<Phase>("preparing");
   /** Logged in just now: "Welcome back" for a moment, with their first name. */
   const [welcome, setWelcome] = useState("");
@@ -93,10 +99,7 @@ export function MyWall() {
   /** Arriving from Log in: the Pinnly cover shows, then lifts. */
   const [arriving, setArriving] = useState<"loading" | "ready" | "leaving" | null>(null);
   const [copied, setCopied] = useState(false);
-  const [photoUrl, setPhoto] = useState<string | null>(null);
-  // Its URL is revoked once there's no photo to show: never render that one.
-  const photo = wall?.hasPhoto ? photoUrl : null;
-  const [account, setAccount] = useAccount();
+  const photo = photoUrl(wall?.photo);
   /** Where the photo is pinned, kept for the handlers. */
   const photoAt = account.photoAt;
   const photoAtRef = useRef(photoAt);
@@ -106,7 +109,6 @@ export function MyWall() {
   const centerRef = useRef<HTMLDivElement>(null);
   /** Notes are stepping aside for the photo: they glide instead of jumping. */
   const [settling, setSettling] = useState(false);
-  const [notes, setNotes] = useState<WallNote[]>(MY_NOTES);
   const [editing, setEditing] = useState(false);
   /** Seeing one topic's notes only (Wall+); the rest fade back. */
   const [topic, setTopic] = useState<string | null>(null);
@@ -141,6 +143,8 @@ export function MyWall() {
         session.set(SEEN, "1");
         setPhase("done");
       }
+      // Another account since: the wall loaded may be the last one's.
+      if (found && found.username !== parsed?.username) loadMine();
       setWall((was) => (was && found && was.username === found.username && was.name === found.name ? was : found));
     });
     const off = () => {
@@ -150,6 +154,11 @@ export function MyWall() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
     if (session.get(SEEN)) setPhase("done"); // seen once this visit: straight to it
     setWall(parsed);
+    if (session.get(PHOTO_LOST)) {
+      session.remove(PHOTO_LOST);
+      // Once the wall is up, so it's seen.
+      window.setTimeout(() => tell("Your photo couldn't be sent. Add it again from the menu, in Profile."), 6000);
+    }
     // Just logged in: a note to greet you, once.
     // A new wall builds under its own sheet; one seen before (Log in) just lifts the cover.
     const cover = !!session.get(ARRIVE_BRAND) && !!session.get(SEEN);
@@ -174,25 +183,6 @@ export function MyWall() {
     setTopic(q.get("topic"));
     window.history.replaceState(null, "", "/wall");
   }, []);
-
-  // The photo, at full quality, from IndexedDB.
-  useEffect(() => {
-    if (!wall?.hasPhoto) return;
-    let url = "";
-    let live = true;
-    loadPhoto(wall.username)
-      .then((blob) => {
-        if (!live) return;
-        if (!blob) return setPhoto(null);
-        url = URL.createObjectURL(blob);
-        setPhoto(url);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [wall]);
 
   const later = (fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -440,7 +430,10 @@ export function MyWall() {
     ];
     const run = (i: number) => {
       if (i >= beats.length) return setPhase("done");
-      flyTo(document.querySelector(beats[i][0]), beats[i][1], () => run(i + 1));
+      const spot = document.querySelector(beats[i][0]);
+      // A new wall has no notes to show yet.
+      if (!spot) return run(i + 1);
+      flyTo(spot, beats[i][1], () => run(i + 1));
     };
     // Let the ask note go first.
     later(() => run(0), 120);
@@ -485,7 +478,7 @@ export function MyWall() {
       const to = ok ? at : start;
       el.style.left = `${to.x}px`;
       el.style.top = `${to.y}px`;
-      if (ok) setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, ...to } : n)));
+      if (ok) moveOnWall(new Map([[note.id, { x: Math.round(to.x), y: Math.round(to.y) }]]));
       else {
         setBumped(note.id);
         later(() => setBumped(null), 500);
@@ -525,26 +518,28 @@ export function MyWall() {
     const keep = photoRect();
     return keep ? makeRoom(spots(list), keep, WALL / 2) : new Map<string, { x: number; y: number }>();
   };
-  const settle = (moved: Map<string, { x: number; y: number }>) => {
-    if (!moved.size) return;
+  const settle = (moved: Map<string, { x: number; y: number }>, photoTo?: Point) => {
+    if (!moved.size && !photoTo) return;
     setSettling(true);
-    setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
+    moveOnWall(moved, photoTo);
     later(() => setSettling(false), 700);
   };
 
-  // Your photo pinned somewhere else (from before): the notes it covers move aside.
+  // A longer bio makes the photo's strip taller: notes it now covers step
+  // aside. Only once the photo is up and still, so it's measured where it stays.
+  const up = ready && phase !== "preparing" && phase !== "reveal";
   useEffect(() => {
-    if (!wall || (!photoAt.x && !photoAt.y)) return;
-    const raf = requestAnimationFrame(() => {
-      const moved = roomFor(notes);
-      // No room for them there any more: the photo goes back to the middle rather than cover notes.
-      if (!moved) return setAccount({ photoAt: { x: 0, y: 0 } });
-      if (moved.size) setNotes((list) => list.map((n) => (moved.has(n.id) ? { ...n, ...moved.get(n.id) } : n)));
-    });
-    return () => cancelAnimationFrame(raf);
-    // Only when the photo's spot is read or changes.
+    if (!up || editing) return;
+    const t = window.setTimeout(() => {
+      const keep = photoRect();
+      const covered = keep && spots(notes).some((n) => n.x - n.w / 2 < keep.r && n.x + n.w / 2 > keep.l && n.y - n.h / 2 < keep.b && n.y + n.h / 2 > keep.t);
+      const moved = covered ? roomFor(notes) : null;
+      if (moved) settle(moved);
+    }, 1200);
+    return () => clearTimeout(t);
+    // Only when the bio is read or changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wall, photoAt.x, photoAt.y]);
+  }, [up, account.bio]);
 
   /**
    * Edit mode: drag your photo to move it. It stays inside your wall; the
@@ -591,8 +586,7 @@ export function MyWall() {
         return;
       }
       photoAtRef.current = at;
-      setAccount({ photoAt: at });
-      settle(moved);
+      settle(moved, at);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
@@ -654,16 +648,7 @@ export function MyWall() {
         me={wall}
         hidden={!shown}
         photo={photo}
-        onPhoto={async (blob, source) => {
-          const kept = await savePhoto(wall.username, blob, source).then(
-            () => true,
-            () => false,
-          );
-          if (!kept) return;
-          markPhoto(wall);
-          // A new wall object: the photo is loaded again, the new one.
-          setWall({ ...wall, hasPhoto: true });
-        }}
+        onPhoto={changePhoto}
         account={account}
         setAccount={setAccount}
         noteCount={notes.length}
@@ -768,10 +753,10 @@ export function MyWall() {
                 owner={wall.username}
                 me={wall.username}
                 topics={account.topics}
-                onTopic={(note, t) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, topic: t ?? undefined } : x)))}
+                onTopic={(note, t) => fileUnder(note.id, t)}
                 editing={editing}
                 onGrab={grab}
-                onReact={(note, emoji) => setNotes((list) => list.map((x) => (x.id === note.id ? { ...x, reaction: emoji ?? undefined } : x)))}
+                onReact={(note, emoji) => reactTo(note.id, emoji)}
                 onShare={(note) => setSheet({ kind: "share", note })}
                 onReveal={(note) => setSheet({ kind: "reveal", note })}
                 onUpgrade={() => setSheet({ kind: "upgrade" })}
@@ -835,6 +820,7 @@ export function MyWall() {
           })
         }
       />
+      <Notice />
       <MyWallInfo
         wall={wall}
         account={account}
@@ -856,9 +842,7 @@ export function MyWall() {
           onUpgrade={() => setSheet({ kind: "upgrade" })}
           onClose={closeSheet}
           onDelete={() => {
-            const id = sheet.note.id;
-            setNotes((list) => list.filter((n) => n.id !== id));
-            if (!plus) setAccount({ deletesUsed: account.deletesUsed + 1 });
+            deleteNote(sheet.note.id);
             closeSheet();
           }}
         />

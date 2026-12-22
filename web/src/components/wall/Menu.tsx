@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { NewWall, PhotoSource } from "../newWall";
-import type { Account } from "./account";
+import { usePinned, type Account, type AccountChange } from "./account";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
 import { MenuIcon, type MenuIconName } from "./MenuIcon";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
 import { REWARDS, RewardsPanel } from "./Rewards";
 import { FeedbackPanel } from "./Feedback";
-import { FRIENDS, PINNED_BY_ME } from "./sample";
+import { FRIENDS } from "./sample";
 import { TRAVEL } from "./travel";
 import { signOut } from "../newWall";
 
@@ -24,10 +24,10 @@ import { signOut } from "../newWall";
 export type MenuProps = {
   me: NewWall;
   photo?: string | null;
-  /** Keep a photo framed and cut in Profile, with what it was cut from. */
-  onPhoto?: (photo: Blob, source: PhotoSource) => Promise<void>;
+  /** Keep a photo framed and cut in Profile, with what it was cut from. True if it was. */
+  onPhoto: (photo: Blob, source: PhotoSource) => Promise<boolean>;
   account: Account;
-  setAccount: (change: Partial<Account>) => void;
+  setAccount: (change: AccountChange) => Promise<boolean>;
   /** Notes on your wall: no set limit, only the room they take. */
   noteCount: number;
   requests?: number;
@@ -48,6 +48,7 @@ export function Menu(props: MenuProps) {
   const plus = account.plan === "plus";
   const router = useRouter();
   const [view, setView] = useState<View>("home");
+  const pinned = usePinned();
   const [leaving, setLeaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -146,7 +147,7 @@ export function Menu(props: MenuProps) {
             <Group label="People">
               <Item icon="friends" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
               <Item icon="rewards" title="Rewards" sub={rewardSub(FRIENDS.length)} onClick={() => setView("rewards")} />
-              <Item icon="pinned" title="My pinned notes" sub="Notes you left on other walls" count={PINNED_BY_ME.length} onClick={() => setView("pinned")} />
+              <Item icon="pinned" title="My pinned notes" sub="Notes you left on other walls" count={pinned?.length} onClick={() => setView("pinned")} />
             </Group>
 
             <Group label="Account">
@@ -171,7 +172,7 @@ export function Menu(props: MenuProps) {
                 }}
               />
             )}
-            {view === "pinned" && <PinnedPanel />}
+            {view === "pinned" && <PinnedPanel pinned={pinned} />}
             {view === "friends" && (
               <FriendsPanel
                 onFind={() => {

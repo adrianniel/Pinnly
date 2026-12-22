@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
-import { FRIENDS, PINNED_BY_ME, REQUESTS_IN } from "./sample";
-import type { Account } from "./account";
+import { FRIENDS, REQUESTS_IN } from "./sample";
+import { usePinned, type Account } from "./account";
 import type { NewWall } from "../newWall";
 import { local } from "../storage";
 
@@ -68,6 +68,8 @@ export function MyWallInfo({
   hidden: boolean;
 }) {
   const { here, visits, today } = useWallStats(wall.username);
+  const pinned = usePinned() ?? [];
+  const walls = new Set(pinned.map((p) => p.wall)).size;
   const [tucked, setTucked] = useState(false);
   // As you last left it; on a phone, hidden to start with, to keep the screen clear.
   useEffect(() => {
@@ -132,7 +134,7 @@ export function MyWallInfo({
         <div>
           <dt>You pinned</dt>
           <dd>
-            {PINNED_BY_ME.length} on {new Set(PINNED_BY_ME.map((p) => p.wall)).size} {new Set(PINNED_BY_ME.map((p) => p.wall)).size === 1 ? "wall" : "walls"}
+            {pinned.length} on {walls} {walls === 1 ? "wall" : "walls"}
           </dd>
         </div>
         <div>
