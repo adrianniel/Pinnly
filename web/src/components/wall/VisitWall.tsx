@@ -10,7 +10,7 @@ import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
 import { Notice, tell } from "./Notice";
-import { dateOf, OUTSIDE, squares, wallBox, insideWall, type OwnedWall, type WallNote } from "./model";
+import { dateOf, OUTSIDE, sizeText, squares, wallBox, insideWall, type OwnedWall, type WallNote } from "./model";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
@@ -466,8 +466,6 @@ function WallInfo({
   const inside = notes.filter((n) => insideWall(wall.extensions, n.x, n.y)).length;
   const waiting = notes.length - inside;
   const mine = notes.filter((n) => n.mine).length;
-  const b = wallBox(wall.extensions);
-  const px = (n: number) => n.toLocaleString("en-US");
   const first = wall.name.split(" ")[0];
   const out = tucked || forced;
 
@@ -539,9 +537,7 @@ function WallInfo({
         </div>
         <div>
           <dt>Size</dt>
-          <dd>
-            {px(b.right - b.left)} × {px(b.bottom - b.top)} px
-          </dd>
+          <dd>{sizeText(wall.extensions)}</dd>
         </div>
         <div>
           <dt>Who can pin</dt>

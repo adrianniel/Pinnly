@@ -528,7 +528,7 @@ export function UpgradeSheet({ waiting, from = "right", onClose }: { waiting: Pa
         ))}
       </div>
       <button type="button" className="join-submit mt-4 w-full" disabled={busy} onClick={() => void get()}>
-        {free ? busy ? "Adding it…" : `Add it on the ${side}, free` : busy ? "Opening the payment page…" : <>Extend {side} · <Price of="extension" /></>}
+        {free ? busy ? "Adding it…" : `Add it ${side === "top" || side === "bottom" ? "at" : "on"} the ${side}, free` : busy ? "Opening the payment page…" : <>Extend {side} · <Price of="extension" /></>}
       </button>
       <PayNote error={error} free={free} />
     </Sheet>
