@@ -15,23 +15,6 @@
   }
 }
 
-/* "Active now": the live dot beside the number. */
-.adm-ov-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.adm-ov-live .adm-live {
-  animation: adm-ov-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes adm-ov-pulse {
-  50% {
-    box-shadow: 0 0 0 6px rgb(79 154 91 / 0.08);
-  }
-}
-
 /* ------------------------------------------------------------ Needs you */
 
 .adm-ov-todos {
@@ -363,7 +346,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .adm-ov-live .adm-live,
   .adm-ov-link,
   .adm-ov-link > .adm-ov-arrow {
     animation: none;

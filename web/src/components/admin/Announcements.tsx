@@ -2,39 +2,28 @@
 
 import { useId, useRef, useState } from "react";
 import { Logo } from "../Logo";
-import { agoMs, type AdminUser, type Announcement } from "./data";
-import { act, useAdminState } from "./store";
-import { Badge, Card, Chips, Confirm, Empty, PageHead, Toggle, toast, useUsers, type Tone } from "./ui";
+import { agoMs } from "./data";
+import { send, toBoard, useLive, type Audience, type Board, type LiveAnnouncement } from "./live";
+import { Badge, Card, Chips, Confirm, Empty, Loading, PageHead, Toggle, toast, type Tone } from "./ui";
 import "./site.css";
 
 /*
  * Announcements: short messages from the team, taped across the top of
- * walls. Write one, pick who sees it, and post it live or keep it off for
+ * people's own walls. Write one, pick who sees it, and post it live or keep it off for
  * later. Walls show the newest live one meant for them. The preview shows
  * the draft as it will look, or what walls see right now.
  */
 
-type Audience = Announcement["audience"];
-type Wall = "free" | "wall-plus";
+type Wall = "free" | "plus";
 
 const AUDIENCE: Record<Audience, { label: string; tone: Tone }> = {
   everyone: { label: "Everyone", tone: "info" },
   free: { label: "Free walls", tone: "muted" },
-  "wall-plus": { label: "Wall+ walls", tone: "ember" },
+  plus: { label: "Wall+ walls", tone: "ember" },
 };
 
 /** Which kinds of wall an audience reaches. */
-const WALLS: Record<Audience, Wall[]> = { everyone: ["free", "wall-plus"], free: ["free"], "wall-plus": ["wall-plus"] };
-
-/** How many walls each audience reaches: open, not banned (sample users for now). */
-function reachOf(users: AdminUser[]): Record<Audience, number> {
-  const open = users.filter((u) => !u.closed && u.status !== "banned");
-  return {
-    everyone: open.length,
-    free: open.filter((u) => u.extensions === 0).length,
-    "wall-plus": open.filter((u) => u.extensions > 0).length,
-  };
-}
+const WALLS: Record<Audience, Wall[]> = { everyone: ["free", "plus"], free: ["free"], plus: ["plus"] };
 
 const TITLE_MAX = 60;
 const BODY_MAX = 200;
@@ -43,25 +32,24 @@ type Draft = { title: string; body: string; audience: Audience; active: boolean 
 const BLANK: Draft = { title: "", body: "", audience: "everyone", active: true };
 
 const shortDate = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const quote = (t: string) => `"${t.length > 40 ? `${t.slice(0, 39)}…` : t}"`;
 
 /** For a live announcement: the walls a newer live one already covers. */
-function coveredBy(list: Announcement[], a: Announcement): Wall[] {
+function coveredBy(list: LiveAnnouncement[], a: LiveAnnouncement): Wall[] {
   const newer = list.filter((b) => b.active && b.id !== a.id && b.at > a.at).flatMap((b) => WALLS[b.audience]);
   return WALLS[a.audience].filter((w) => newer.includes(w));
 }
 
 export function Announcements() {
-  const state = useAdminState();
-  const REACH = reachOf(useUsers());
-  const list = [...state.announcements].sort((a, b) => b.at - a.at);
+  const { data, setData, error, load } = useLive("/announcements", toBoard);
+  const REACH = data?.reach ?? { everyone: 0, free: 0, plus: 0 };
+  const list = data?.announcements ?? [];
   const live = list.filter((a) => a.active);
 
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [editing, setEditing] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "live" | "off">("all");
   const [viewer, setViewer] = useState<Wall>("free");
-  const [deleting, setDeleting] = useState<Announcement | null>(null);
+  const [deleting, setDeleting] = useState<LiveAnnouncement | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const fid = useId();
@@ -80,7 +68,7 @@ export function Announcements() {
     setEditing(null);
   };
 
-  const startEdit = (a: Announcement) => {
+  const startEdit = (a: LiveAnnouncement) => {
     setEditing(a.id);
     setDraft({ title: a.title, body: a.body, audience: a.audience, active: a.active });
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,54 +76,27 @@ export function Announcements() {
     titleRef.current?.focus({ preventScroll: true });
   };
 
-  const save = () => {
+  const save = async () => {
     if (!canSave) return;
-    if (editingItem) {
-      const what = [
-        editingItem.title !== title && "title",
-        editingItem.body !== body && "message",
-        editingItem.audience !== draft.audience && `audience from ${AUDIENCE[editingItem.audience].label} to ${AUDIENCE[draft.audience].label}`,
-        editingItem.active !== draft.active && (draft.active ? "turned on" : "turned off"),
-      ].filter(Boolean);
-      act((s) => ({ ...s, announcements: s.announcements.map((a) => (a.id === editingItem.id ? { ...a, title, body, audience: draft.audience, active: draft.active } : a)) }), {
-        action: "Edited announcement",
-        target: quote(title),
-        detail: `Changed ${what.join(", ")}`,
-        area: "site",
-      });
-      toast("Announcement saved");
-    } else {
-      const now = Date.now();
-      const item: Announcement = { id: `a${now.toString(36)}`, title, body, audience: draft.audience, at: now, active: draft.active };
-      act((s) => ({ ...s, announcements: [item, ...s.announcements] }), {
-        action: draft.active ? "Posted announcement" : "Saved announcement (off)",
-        target: quote(title),
-        detail: `For ${AUDIENCE[draft.audience].label}, ${draft.active ? "live now" : "not live yet"}`,
-        area: "site",
-      });
-      toast(draft.active ? "Announcement is live" : "Saved. Turn it on when you're ready");
-    }
+    const answer = await send<Board>(editingItem ? `/announcements/${editingItem.id}` : "/announcements", { title, body, audience: draft.audience, active: draft.active });
+    if (!answer) return;
+    setData(answer);
+    toast(editingItem ? "Announcement saved" : draft.active ? "Announcement is live" : "Saved. Turn it on when you're ready");
     reset();
   };
 
-  const setActive = (a: Announcement, active: boolean) => {
-    act((s) => ({ ...s, announcements: s.announcements.map((x) => (x.id === a.id ? { ...x, active } : x)) }), {
-      action: active ? "Turned on announcement" : "Turned off announcement",
-      target: quote(a.title),
-      detail: `From ${a.active ? "live" : "off"} to ${active ? "live" : "off"}`,
-      area: "site",
-    });
+  const setActive = async (a: LiveAnnouncement, active: boolean) => {
+    const answer = await send<Board>(`/announcements/${a.id}`, { title: a.title, body: a.body, audience: a.audience, active });
+    if (!answer) return;
+    setData(answer);
     if (editing === a.id) setDraft((d) => ({ ...d, active }));
     toast(active ? "Announcement is live" : "Announcement is off");
   };
 
-  const remove = (a: Announcement, reason: string) => {
-    act((s) => ({ ...s, announcements: s.announcements.filter((x) => x.id !== a.id) }), {
-      action: "Deleted announcement",
-      target: quote(a.title),
-      detail: reason,
-      area: "site",
-    });
+  const remove = async (a: LiveAnnouncement, why: string) => {
+    const answer = await send<Board>(`/announcements/${a.id}/delete`, { why });
+    if (!answer) return;
+    setData(answer);
     if (editing === a.id) reset();
     toast("Announcement deleted");
   };
@@ -147,6 +108,8 @@ export function Announcements() {
   const preview = composing ? { title: title || "Your title", body: body || "Your message shows here.", audience: draft.audience } : nowShowing;
   const reaches = !preview || WALLS[preview.audience].includes(viewer);
 
+  if (!data) return <Loading error={error} onRetry={load} />;
+
   return (
     <>
       <PageHead
@@ -154,7 +117,7 @@ export function Announcements() {
         title="Announcements"
         sub={
           <>
-            A short note from the team, taped across the top of walls. {live.length === 0 ? "None live right now." : `${live.length} live right now.`}
+            A short note from the team, taped across the top of people&apos;s own walls until they close it. {live.length === 0 ? "None live right now." : `${live.length} live right now.`}
           </>
         }
       />
@@ -166,7 +129,7 @@ export function Announcements() {
             className="adm-site-form"
             onSubmit={(e) => {
               e.preventDefault();
-              save();
+              void save();
             }}
           >
             <div className="adm-field">
@@ -238,7 +201,7 @@ export function Announcements() {
 
         <Card
           title="Preview"
-          aside={<Chips label="See it as" value={viewer} onChange={setViewer} options={[{ value: "free", label: "Free wall" }, { value: "wall-plus", label: "Wall+ wall" }]} />}
+          aside={<Chips label="See it as" value={viewer} onChange={setViewer} options={[{ value: "free", label: "Free wall" }, { value: "plus", label: "Wall+ wall" }]} />}
         >
           <p className="adm-site-preview-note">
             {composing ? "Your draft, as it will look." : nowShowing ? `What ${viewer === "free" ? "free" : "Wall+"} walls see right now.` : `Nothing is live for ${viewer === "free" ? "free" : "Wall+"} walls.`}
@@ -269,7 +232,7 @@ export function Announcements() {
       >
         {shown.length === 0 ? (
           <Empty title={filter === "all" ? "No announcements yet" : filter === "live" ? "Nothing is live" : "Nothing is off"}>
-            {filter === "all" ? "Write one above. It shows across the top of walls." : "Try another filter."}
+            {filter === "all" ? "Write one above. It shows across the top of people's own walls." : "Try another filter."}
           </Empty>
         ) : (
           <ul className="adm-site-list">
@@ -293,7 +256,7 @@ export function Announcements() {
                     </p>
                   </div>
                   <div className="adm-site-item-actions">
-                    <button type="button" className="adm-btn is-small is-quiet" onClick={() => setActive(a, !a.active)}>
+                    <button type="button" className="adm-btn is-small is-quiet" onClick={() => void setActive(a, !a.active)}>
                       {a.active ? "Turn off" : "Turn on"}
                     </button>
                     <button type="button" className="adm-btn is-small is-quiet" onClick={() => startEdit(a)} aria-label={`Edit ${a.title}`}>
@@ -322,7 +285,7 @@ export function Announcements() {
           tone="bad"
           reason="Why delete it"
           reasons={["Out of date", "Posted by mistake", "Replaced by a newer one"]}
-          onConfirm={(why) => remove(deleting, why)}
+          onConfirm={(why) => void remove(deleting, why)}
           onClose={() => setDeleting(null)}
         />
       )}
@@ -341,7 +304,7 @@ function Count({ id, n, max }: { id: string; n: number; max: number }) {
 }
 
 /** The top of a wall, made small: the bar, the taped announcement, a few notes. */
-function WallPreview({ item, dim }: { item?: Pick<Announcement, "title" | "body">; dim?: boolean }) {
+function WallPreview({ item, dim }: { item?: Pick<LiveAnnouncement, "title" | "body">; dim?: boolean }) {
   return (
     <div
       className={`adm-site-stage ${dim ? "is-dim" : ""}`}

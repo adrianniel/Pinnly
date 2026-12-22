@@ -2,10 +2,11 @@
 
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { agoMs, peso, SETTINGS, type SiteSettings as Settings } from "./data";
+import { loadSite } from "../site";
+import { agoMs, peso } from "./data";
+import { send, toSheet, useLive, type Sheet } from "./live";
 import { ADMIN_IDLE_MS, RESERVED_USERNAMES } from "./session";
-import { act, logOnly, useAdminState, type AuditEntry } from "./store";
-import { Badge, Card, Confirm, PageHead, Toggle, toast } from "./ui";
+import { Badge, Card, Confirm, Loading, PageHead, Toggle, toast } from "./ui";
 import "./site.css";
 
 /*
@@ -23,14 +24,6 @@ const GROUPS = [
   { id: "security", label: "Admin security" },
 ] as const;
 
-/** What each group's changes are logged against, to show when it last changed. */
-const TARGETS: Record<string, string[]> = {
-  site: ["Maintenance mode", "New sign-ups", "Anonymous notes"],
-  safety: ["Blocked words", "Safety limits"],
-  prices: ["Prices"],
-  rewards: ["Rewards"],
-};
-
 const onOff = (b: boolean) => (b ? "on" : "off");
 
 /** A whole number from a typed value, or NaN. */
@@ -38,17 +31,24 @@ const whole = (s: string) => (/^\s*\d+\s*$/.test(s) ? Number(s) : NaN);
 const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 
 export function SiteSettings() {
-  const state = useAdminState();
-  // Older saved state may miss newer fields: fill them from the defaults.
-  const set: Settings = { ...SETTINGS, ...state.settings };
+  const { data, setData, error, load } = useLive("/settings", toSheet);
+  return data ? <Page data={data} setData={setData} /> : <Loading error={error} onRetry={load} />;
+}
 
+function Page({ data, setData }: { data: Sheet; setData: (next: Sheet) => void }) {
+  const { settings: set, changed, signIns, signedOutAll } = data;
   const [confirm, setConfirm] = useState<null | "maintenance" | "prices" | "signout">(null);
 
-  /** Save one setting now and log it. */
-  const save = (change: Partial<Settings>, target: string, detail: string) =>
-    act((s) => ({ ...s, settings: { ...SETTINGS, ...s.settings, ...change } }), { action: "Changed setting", target, detail, area: "site" });
-
-  const lastChanged = (group: string) => state.audit.find((e) => e.area === "site" && TARGETS[group]?.includes(e.target));
+  /** Change one thing now; the API logs what it was and what it is. True if it went through. */
+  const save = async (what: string, value: unknown, done: string, why?: string) => {
+    const answer = await send<Sheet>("/settings", { what, value, why });
+    if (!answer) return false;
+    setData(answer);
+    toast(done);
+    // This tab's own pages go by them too.
+    void loadSite();
+    return true;
+  };
 
   /* ---- Safety numbers (typed, wait for Save) ---- */
   const [wait, setWait] = useState<string | null>(null);
@@ -59,57 +59,39 @@ export function SiteSettings() {
   const perHourOk = within(whole(perHourV), 1, 500);
   const safetyDirty = whole(waitV) !== set.newAccountWait || whole(perHourV) !== set.pinsPerHour;
 
-  const saveSafety = () => {
-    const w = whole(waitV);
-    const p = whole(perHourV);
-    const parts = [
-      w !== set.newAccountWait && `New account wait from ${set.newAccountWait}h to ${w}h`,
-      p !== set.pinsPerHour && `Notes per hour from ${set.pinsPerHour} to ${p}`,
-    ].filter(Boolean);
-    save({ newAccountWait: w, pinsPerHour: p }, "Safety limits", parts.join("; "));
+  const saveSafety = async () => {
+    if (!(await save("limits", { newAccountWait: whole(waitV), pinsPerHour: whole(perHourV) }, "Safety limits saved"))) return;
     setWait(null);
     setPerHour(null);
-    toast("Safety limits saved");
   };
 
   /* ---- Prices (typed, Save asks first) ---- */
   const [ext, setExt] = useState<string | null>(null);
   const [rev, setRev] = useState<string | null>(null);
-  const extV = ext ?? String(set.prices.extension);
-  const revV = rev ?? String(set.prices.reveal);
+  const extV = ext ?? String(set.extensionPrice);
+  const revV = rev ?? String(set.revealPrice);
   const extOk = within(whole(extV), 1, 9999);
   const revOk = within(whole(revV), 1, 9999);
   const priceChanges = [
-    { label: "Wall+ extension", from: set.prices.extension, to: whole(extV) },
-    { label: "Reveal", from: set.prices.reveal, to: whole(revV) },
+    { label: "Wall+ extension", from: set.extensionPrice, to: whole(extV) },
+    { label: "Reveal", from: set.revealPrice, to: whole(revV) },
   ].filter((c) => c.to !== c.from);
   const pricesDirty = priceChanges.length > 0;
 
   /* ---- Rewards (typed, wait for Save) ---- */
   const [extAt, setExtAt] = useState<string | null>(null);
   const [revAt, setRevAt] = useState<string | null>(null);
-  const extAtV = extAt ?? String(set.rewards.extensionAt);
-  const revAtV = revAt ?? String(set.rewards.revealAt);
+  const extAtV = extAt ?? String(set.extensionReward);
+  const revAtV = revAt ?? String(set.revealReward);
   const extAtOk = within(whole(extAtV), 1, 500);
   const revAtOk = within(whole(revAtV), 1, 500);
-  const rewardsDirty = whole(extAtV) !== set.rewards.extensionAt || whole(revAtV) !== set.rewards.revealAt;
+  const rewardsDirty = whole(extAtV) !== set.extensionReward || whole(revAtV) !== set.revealReward;
 
-  const saveRewards = () => {
-    const e = whole(extAtV);
-    const r = whole(revAtV);
-    const parts = [
-      e !== set.rewards.extensionAt && `Free extension from ${set.rewards.extensionAt} to ${e} friends`,
-      r !== set.rewards.revealAt && `Free Reveal from ${set.rewards.revealAt} to ${r} friends`,
-    ].filter(Boolean);
-    save({ rewards: { extensionAt: e, revealAt: r } }, "Rewards", parts.join("; "));
+  const saveRewards = async () => {
+    if (!(await save("rewards", { extensionReward: whole(extAtV), revealReward: whole(revAtV) }, "Rewards saved"))) return;
     setExtAt(null);
     setRevAt(null);
-    toast("Rewards saved");
   };
-
-  /* ---- Admin security ---- */
-  const signIns = state.audit.filter((e) => e.area === "session" && e.action === "Signed in").slice(0, 3);
-  const lastSignOutAll = state.audit.find((e) => e.area === "session" && e.action === "Signed out on every device");
 
   return (
     <>
@@ -138,13 +120,12 @@ export function SiteSettings() {
         <div className="adm-site-cards">
           {/* ---------------------------------------------------- Site */}
           <Group id="site">
-            <Card title="Site" aside={<Changed entry={lastChanged("site")} />}>
+            <Card title="Site" aside={<Changed entry={changed.site} />}>
               <Toggle
                 checked={set.maintenance}
                 onChange={(on) => {
                   if (on) return setConfirm("maintenance");
-                  save({ maintenance: false }, "Maintenance mode", "From on to off");
-                  toast("Maintenance mode is off. Pinnly is back");
+                  void save("maintenance", false, "Maintenance mode is off. Pinnly is back");
                 }}
                 label="Maintenance mode"
                 sub={set.maintenance ? "On: everyone else sees a “back soon” page." : "Shows everyone else a “back soon” page. You can still get in."}
@@ -152,8 +133,7 @@ export function SiteSettings() {
               <Toggle
                 checked={set.signups}
                 onChange={(on) => {
-                  save({ signups: on }, "New sign-ups", `From ${onOff(set.signups)} to ${onOff(on)}`);
-                  toast(on ? "New sign-ups are open" : "New sign-ups are closed");
+                  void save("signups", on, on ? "New sign-ups are open" : "New sign-ups are closed");
                 }}
                 label="New sign-ups open"
                 sub={set.signups ? "Anyone can make a wall." : "Closed: people who already have a wall can still log in."}
@@ -161,8 +141,7 @@ export function SiteSettings() {
               <Toggle
                 checked={set.anonymous}
                 onChange={(on) => {
-                  save({ anonymous: on }, "Anonymous notes", `From ${onOff(set.anonymous)} to ${onOff(on)}`);
-                  toast(on ? "Anonymous notes are allowed" : "Anonymous notes are off");
+                  void save("anonymous", on, on ? "Anonymous notes are allowed" : "Anonymous notes are off");
                 }}
                 label="Anonymous notes allowed"
                 sub={set.anonymous ? "Visitors may pin without showing their name." : "Off: every new note shows who pinned it."}
@@ -172,13 +151,13 @@ export function SiteSettings() {
 
           {/* ---------------------------------------------------- Safety */}
           <Group id="safety">
-            <Card title="Safety" aside={safetyDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={lastChanged("safety")} />}>
-              <BlockedWords words={set.blockedWords} onChange={(next, detail) => save({ blockedWords: next }, "Blocked words", detail)} />
+            <Card title="Safety" aside={safetyDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={changed.safety} />}>
+              <BlockedWords words={set.blockedWords} save={save} />
               <form
                 className="adm-site-numbers"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (safetyDirty && waitOk && perHourOk) saveSafety();
+                  if (safetyDirty && waitOk && perHourOk) void saveSafety();
                 }}
               >
                 <NumberField
@@ -215,7 +194,7 @@ export function SiteSettings() {
 
           {/* ---------------------------------------------------- Prices */}
           <Group id="prices">
-            <Card title="Prices" aside={pricesDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={lastChanged("prices")} />}>
+            <Card title="Prices" aside={pricesDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={changed.prices} />}>
               <p className="adm-site-help">A new price is for new buys only. What people already bought stays theirs, at what they paid.</p>
               <form
                 className="adm-site-numbers"
@@ -259,13 +238,13 @@ export function SiteSettings() {
 
           {/* ---------------------------------------------------- Rewards */}
           <Group id="rewards">
-            <Card title="Rewards" aside={rewardsDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={lastChanged("rewards")} />}>
+            <Card title="Rewards" aside={rewardsDirty ? <Badge tone="warn">Unsaved</Badge> : <Changed entry={changed.rewards} />}>
               <p className="adm-site-help">Friends someone needs for a free gift. Rewards already given stay given.</p>
               <form
                 className="adm-site-numbers"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (rewardsDirty && extAtOk && revAtOk) saveRewards();
+                  if (rewardsDirty && extAtOk && revAtOk) void saveRewards();
                 }}
               >
                 <NumberField
@@ -363,7 +342,7 @@ export function SiteSettings() {
                   <p className="font-semibold">Sign out of admin on every device</p>
                   <p className="adm-site-help">
                     For a lost phone or a shared computer. This device stays signed in.
-                    {lastSignOutAll && ` Last done ${agoMs(lastSignOutAll.at)}.`}
+                    {signedOutAll && ` Last done ${agoMs(signedOutAll)}.`}
                   </p>
                 </div>
                 <button type="button" className="adm-btn is-quiet adm-site-danger" onClick={() => setConfirm("signout")}>
@@ -384,8 +363,7 @@ export function SiteSettings() {
           reason="Why"
           reasons={["Updating the site", "Fixing a problem", "Planned break"]}
           onConfirm={(why) => {
-            save({ maintenance: true }, "Maintenance mode", `From off to on. Why: ${why}`);
-            toast("Maintenance mode is on");
+            void save("maintenance", true, "Maintenance mode is on", why);
           }}
           onClose={() => setConfirm(null)}
         />
@@ -412,15 +390,10 @@ export function SiteSettings() {
           confirm="Change prices"
           reason="Why (for the log)"
           reasons={["Promo", "New pricing", "Fixing a typo"]}
-          onConfirm={(why) => {
-            save(
-              { prices: { extension: whole(extV), reveal: whole(revV) } },
-              "Prices",
-              `${priceChanges.map((c) => `${c.label} from ${peso(c.from)} to ${peso(c.to)}`).join("; ")}. Why: ${why}`,
-            );
+          onConfirm={async (why) => {
+            if (!(await save("prices", { extensionPrice: whole(extV), revealPrice: whole(revV) }, "Prices changed for new buys", why))) return;
             setExt(null);
             setRev(null);
-            toast("Prices changed for new buys");
           }}
           onClose={() => setConfirm(null)}
         />
@@ -434,8 +407,10 @@ export function SiteSettings() {
           tone="bad"
           reason="Why"
           reasons={["Lost a device", "Used a shared computer", "Just to be safe"]}
-          onConfirm={(why) => {
-            logOnly({ action: "Signed out on every device", target: "admin", detail: `${why}. This device stayed signed in`, area: "session" });
+          onConfirm={async (why) => {
+            const answer = await send<Sheet>("/settings/signout-others", { why });
+            if (!answer) return;
+            setData(answer);
             toast("Signed out of admin on every other device");
           }}
           onClose={() => setConfirm(null)}
@@ -462,10 +437,10 @@ function Group({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** "Changed 2h ago", from the audit log. */
-function Changed({ entry }: { entry?: AuditEntry }) {
+function Changed({ entry }: { entry: Sheet["changed"]["site"] }) {
   if (!entry) return null;
   return (
-    <span className="adm-site-changed" title={entry.detail}>
+    <span className="adm-site-changed" title={entry.detail ?? undefined}>
       Changed {agoMs(entry.at)}
     </span>
   );
@@ -543,12 +518,12 @@ function SaveRow({ dirty, ok, onUndo, label = "Save" }: { dirty: boolean; ok: bo
 }
 
 /** Words that hold a note for review: chips to remove, a box to add (commas add several). */
-function BlockedWords({ words, onChange }: { words: string[]; onChange: (next: string[], detail: string) => void }) {
+function BlockedWords({ words, save }: { words: string[]; save: (what: string, value: unknown, done: string) => Promise<boolean> }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const id = useId();
 
-  const add = () => {
+  const add = async () => {
     const typed = text
       .split(",")
       .map((w) => w.trim().toLowerCase().replace(/\s+/g, " "))
@@ -558,18 +533,12 @@ function BlockedWords({ words, onChange }: { words: string[]; onChange: (next: s
     if (short) return setError(`“${short}” should be 2 to 40 characters.`);
     const fresh = [...new Set(typed)].filter((w) => !words.includes(w));
     if (fresh.length === 0) return setError(typed.length === 1 ? "That's already on the list." : "Those are already on the list.");
-    const next = [...words, ...fresh];
-    onChange(next, `From ${words.length} to ${next.length} words: added ${fresh.map((w) => `“${w}”`).join(", ")}`);
+    if (!(await save("addWords", fresh, fresh.length === 1 ? `Added “${fresh[0]}”` : `Added ${fresh.length} words`))) return;
     setText("");
     setError("");
-    toast(fresh.length === 1 ? `Added “${fresh[0]}”` : `Added ${fresh.length} words`);
   };
 
-  const remove = (w: string) => {
-    const next = words.filter((x) => x !== w);
-    onChange(next, `From ${words.length} to ${next.length} words: removed “${w}”`);
-    toast(`Removed “${w}”`);
-  };
+  const remove = (w: string) => void save("removeWord", w, `Removed “${w}”`);
 
   return (
     <div className="adm-site-block">
@@ -597,7 +566,7 @@ function BlockedWords({ words, onChange }: { words: string[]; onChange: (next: s
         className="adm-site-add"
         onSubmit={(e) => {
           e.preventDefault();
-          add();
+          void add();
         }}
       >
         <label htmlFor={id} className="sr-only">

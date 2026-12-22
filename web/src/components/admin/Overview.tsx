@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { PAYMENTS, REPORTS, USERS, agoHours, agoMs, allFeedback, peso, type AdminFeedback, type Payment } from "./data";
-import { useAdminState, type AuditEntry } from "./store";
-import { Badge, Bars, Card, Empty, PageHead, Spark, Split, Stat, useUsers, type Tone } from "./ui";
+import { agoMs, peso } from "./data";
+import { toToday, useLive, type LiveFeedback, type LogEntry, type Product, type Today } from "./live";
+import { Badge, Bars, Card, Empty, Loading, PageHead, Spark, Split, Stat, type Tone } from "./ui";
 import "./overview.css";
 
 /*
@@ -15,32 +15,35 @@ import "./overview.css";
  * things the team did.
  */
 
-const DAY = 86400_000;
 /** How many to-dos show before "Show all". */
 const FIRST_TODOS = 6;
 
 /** Percent change, or nothing when there's no "before" to compare with. */
 const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : undefined);
 
-/** Money that stayed: paid, and not refunded by the team since. */
-const kept = (p: Payment, refunds: string[]) => p.status === "paid" && !refunds.includes(p.id);
+/** Midnight, that many days before today. Counted by the calendar, so a day is a day even when the clocks change. */
+const dayStart = (now: number, daysAgo: number) => {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysAgo).getTime();
+};
 
-/** A total per day for the last n days, oldest first. */
-function perDay<T>(list: T[], n: number, daysAgo: (x: T) => number, value: (x: T) => number = () => 1) {
-  const out = Array.from({ length: n }, () => 0);
+/** A total for each of the last n days, oldest first; today is the last. */
+function perDay<T>(list: T[], n: number, now: number, at: (x: T) => number, value: (x: T) => number = () => 1) {
+  const starts = Array.from({ length: n }, (_, i) => dayStart(now, n - 1 - i));
+  const out = starts.map(() => 0);
   for (const x of list) {
-    const d = Math.floor(daysAgo(x));
-    if (d >= 0 && d < n) out[n - 1 - d] += value(x);
+    const d = starts.findLastIndex((start) => at(x) >= start);
+    if (d >= 0) out[d] += value(x);
   }
   return out;
 }
 
 const dayLabel = (now: number, daysAgo: number) =>
-  daysAgo === 0 ? "Today" : new Date(now - daysAgo * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  daysAgo === 0 ? "Today" : new Date(dayStart(now, daysAgo)).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 const greeting = (hour: number) => (hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
 
-const AREA: Record<AuditEntry["area"], { label: string; tone: Tone }> = {
+const AREA: Record<LogEntry["area"], { label: string; tone: Tone }> = {
   users: { label: "Users", tone: "info" },
   reports: { label: "Reports", tone: "bad" },
   feedback: { label: "Feedback", tone: "ok" },
@@ -50,75 +53,50 @@ const AREA: Record<AuditEntry["area"], { label: string; tone: Tone }> = {
   session: { label: "Sign-in", tone: "muted" },
 };
 
-const KIND_LABEL: Record<AdminFeedback["kind"], string> = { problem: "Problem", suggestion: "Idea", other: "Other" };
+const KIND_LABEL: Record<LiveFeedback["kind"], string> = { problem: "Problem", suggestion: "Idea", other: "Other" };
 
 type Todo = { key: string; tone: Tone; tag: string; title: ReactNode; sub: ReactNode; href: string; cta: string };
 
 export function Overview() {
-  const state = useAdminState();
-  const users = useUsers();
+  const { data, error, load } = useLive("/overview", toToday);
+  return data ? <Page data={data} /> : <Loading error={error} onRetry={load} />;
+}
+
+function Page({ data }: { data: Today }) {
   // Fixed for this visit, so every number below agrees on "now".
   const [now] = useState(() => Date.now());
-
-  // Feedback includes what was sent on this device, which only the browser knows.
-  const [feedback, setFeedback] = useState<AdminFeedback[]>([]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
-    setFeedback(allFeedback());
-  }, []);
+  const { users, counts, open: openReports, escalated, sales, recent, watch: watchList } = data;
 
   /* ---------------------------------------------------------- Numbers */
 
-  const newThisWeek = USERS.filter((u) => u.joined < 7).length;
-  const newLastWeek = USERS.filter((u) => u.joined >= 7 && u.joined < 14).length;
-
-  const paid = useMemo(() => PAYMENTS.filter((p) => kept(p, state.refunds)), [state.refunds]);
-
   // This month so far, against the same days of last month (a fair match mid-month).
-  const month = useMemo(() => {
-    const today = new Date(now);
-    const start = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
-    const lastStart = new Date(today.getFullYear(), today.getMonth() - 1, 1).getTime();
-    const lastUntil = lastStart + (now - start);
-    let current = 0;
-    let before = 0;
-    for (const p of paid) {
-      const t = now - p.at * DAY;
-      if (t >= start) current += p.amount;
-      else if (t >= lastStart && t < lastUntil) before += p.amount;
-    }
-    return { current, before, name: today.toLocaleDateString("en-US", { month: "long" }) };
-  }, [paid, now]);
+  const today = new Date(now);
+  const start = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
+  const lastStart = new Date(today.getFullYear(), today.getMonth() - 1, 1).getTime();
+  const between = (from: number, until: number) => sales.reduce((n, p) => (p.at >= from && p.at < until ? n + p.amount : n), 0);
+  const month = { current: between(start, Infinity), before: between(lastStart, Math.min(start, lastStart + (now - start))), name: today.toLocaleDateString("en-US", { month: "long" }) };
 
-  const spark = useMemo(() => perDay(paid, 14, (p) => p.at, (p) => p.amount), [paid]);
-
-  const reportStatus = (id: string, fallback: string) => state.reports[id] ?? fallback;
-  const openReports = REPORTS.filter((r) => reportStatus(r.id, r.status) === "open").sort((a, b) => b.at - a.at);
-  const escalated = REPORTS.filter((r) => reportStatus(r.id, r.status) === "escalated").sort((a, b) => b.at - a.at);
-
-  const newFeedback = feedback
-    .filter((f) => (state.feedback[f.id]?.status ?? f.status) === "new")
-    // Problems first, then the oldest.
-    .sort((a, b) => Number(b.kind === "problem") - Number(a.kind === "problem") || a.at - b.at);
-
-  const payingUsers = new Set(paid.map((p) => p.username)).size;
-  const watchList = users.filter((u) => u.reportsAgainst >= 3 && u.status === "active").sort((a, b) => b.reportsAgainst - a.reportsAgainst);
-
-  /* ---------------------------------------------------------- Active now (a sample that drifts) */
-
-  const [active, setActive] = useState(() => 12 + USERS.filter((u) => u.lastSeen < 6).length);
-  useEffect(() => {
-    const id = window.setInterval(() => setActive((n) => Math.max(4, n + Math.round(Math.random() * 2 - 1))), 7000);
-    return () => window.clearInterval(id);
-  }, []);
+  const spark = perDay(sales, 14, now, (p) => p.at, (p) => p.amount);
+  // Problems first, then the oldest.
+  const newFeedback = [...data.feedback].sort((a, b) => Number(b.kind === "problem") - Number(a.kind === "problem") || a.at - b.at);
 
   /* ---------------------------------------------------------- Needs you */
 
   const todos: Todo[] = [];
-  if (state.settings.maintenance)
+  if (data.maintenance)
     todos.push({ key: "maint", tone: "warn", tag: "Site", title: "The site is in maintenance mode", sub: "Everyone but you sees “back soon”.", href: "/admin/settings", cta: "Settings" });
-  if (!state.settings.signups)
+  if (!data.signupsOpen)
     todos.push({ key: "signups", tone: "warn", tag: "Site", title: "Sign-ups are paused", sub: "New people can't make an account.", href: "/admin/settings", cta: "Settings" });
+  if (counts.held)
+    todos.push({
+      key: "held",
+      tone: "warn",
+      tag: "Held",
+      title: `${counts.held} ${counts.held === 1 ? "note is" : "notes are"} waiting for your OK`,
+      sub: "They have a blocked word, so they aren't on the wall yet.",
+      href: "/admin/content?filter=held",
+      cta: "Check",
+    });
   for (const r of openReports)
     todos.push({
       key: `r-${r.id}`,
@@ -127,7 +105,7 @@ export function Overview() {
       title: r.reason,
       sub: (
         <>
-          <q>{r.message}</q> · on @{r.wall}&apos;s wall · {agoHours(r.at)}
+          <q>{r.message}</q> · on @{r.wall}&apos;s wall · {agoMs(r.at)}
           {r.alsoReported > 0 && ` · ${r.alsoReported} more reported it`}
         </>
       ),
@@ -142,7 +120,7 @@ export function Overview() {
       title: `${r.reason}: waiting on your call`,
       sub: (
         <>
-          <q>{r.message}</q> · {agoHours(r.at)}
+          <q>{r.message}</q> · {agoMs(r.at)}
         </>
       ),
       href: `/admin/reports?r=${encodeURIComponent(r.id)}`,
@@ -154,7 +132,7 @@ export function Overview() {
       tone: f.kind === "problem" ? "warn" : "info",
       tag: KIND_LABEL[f.kind] ?? "Other",
       title: f.message,
-      sub: `From @${f.username} · ${agoMs(f.at)}${f.reply ? " · OK to write back" : ""}`,
+      sub: `From ${f.from ? `@${f.from.username}` : "a deleted account"} · ${agoMs(f.at)}${f.mayReply ? " · OK to write back" : ""}`,
       href: `/admin/feedback?f=${encodeURIComponent(f.id)}`,
       cta: "Read",
     });
@@ -163,27 +141,29 @@ export function Overview() {
       key: `u-${u.username}`,
       tone: "warn",
       tag: "Watch",
-      title: `${u.name} has ${u.reportsAgainst} reports against their notes`,
-      sub: `@${u.username} · still active · ${u.notesPinned} notes pinned`,
+      title: `${u.name} has ${u.reports} reports against their notes`,
+      sub: `@${u.username} · still active`,
       href: `/admin/users?u=${encodeURIComponent(u.username)}`,
       cta: "Open",
     });
+
+  // Only the first of each kind are sent: the rest are on their own pages.
+  const waiting = todos.length + (counts.open - openReports.length) + (counts.escalated - escalated.length) + (counts.feedback - newFeedback.length);
 
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? todos : todos.slice(0, FIRST_TODOS);
 
   /* ---------------------------------------------------------- Charts */
 
-  const signups = perDay(USERS, 30, (u) => u.joined);
-  const income = perDay(paid, 30, (p) => p.at, (p) => p.amount);
+  const signups = perDay(data.signups, 30, now, (at) => at);
+  const income = perDay(sales, 30, now, (p) => p.at, (p) => p.amount);
   const signupBars = signups.map((value, i) => ({ label: dayLabel(now, 29 - i), value }));
   const incomeBars = income.map((value, i) => ({ label: dayLabel(now, 29 - i), value }));
-  const last30 = paid.filter((p) => p.at < 30);
-  const byProduct = (product: Payment["product"]) => last30.filter((p) => p.product === product).reduce((s, p) => s + p.amount, 0);
+  const last30 = sales.filter((p) => p.at >= dayStart(now, 29));
+  const byProduct = (product: Product) => last30.filter((p) => p.product === product).reduce((s, p) => s + p.amount, 0);
   const signups30 = signups.reduce((s, n) => s + n, 0);
   const income30 = income.reduce((s, n) => s + n, 0);
 
-  const recent = state.audit.slice(0, 6);
   const date = new Date(now);
 
   return (
@@ -194,10 +174,10 @@ export function Overview() {
         sub={
           <>
             Here&apos;s Pinnly today.{" "}
-            {todos.length > 0 ? (
+            {waiting > 0 ? (
               <>
                 <b className="text-ink">
-                  {todos.length} {todos.length === 1 ? "thing needs" : "things need"} you
+                  {waiting} {waiting === 1 ? "thing needs" : "things need"} you
                 </b>
                 .
               </>
@@ -210,18 +190,8 @@ export function Overview() {
 
       {/* Numbers */}
       <div className="adm-grid is-stats">
-        <Stat label="Users" value={USERS.length.toLocaleString("en-US")} delta={change(newThisWeek, newLastWeek)} hint={`${newThisWeek} new this week`} tone="info" />
-        <Stat
-          label="Active now"
-          value={
-            <span className="adm-ov-live">
-              <i className="adm-live" aria-hidden />
-              <span aria-live="off">{active}</span>
-            </span>
-          }
-          hint="On Pinnly right now (sample)"
-          tone="ok"
-        />
+        <Stat label="Users" value={users.total.toLocaleString("en-US")} delta={change(users.week, users.before)} hint={`${users.week} new this week`} tone="info" />
+        <Stat label="On today" value={users.on.toLocaleString("en-US")} hint="Used Pinnly in about the last day" tone="ok" />
         <Stat
           label={`Income, ${month.name}`}
           value={peso(month.current)}
@@ -236,17 +206,17 @@ export function Overview() {
         />
         <Stat
           label="Open reports"
-          value={openReports.length}
-          hint={escalated.length ? `${escalated.length} escalated` : openReports.length ? "Oldest first in Reports" : "All handled"}
-          tone={openReports.length > 0 ? "bad" : "ok"}
+          value={counts.open}
+          hint={counts.escalated ? `${counts.escalated} escalated` : counts.open ? "Oldest first in Reports" : "All handled"}
+          tone={counts.open > 0 ? "bad" : "ok"}
         />
-        <Stat label="New feedback" value={newFeedback.length} hint={newFeedback.length ? `${newFeedback.filter((f) => f.kind === "problem").length} about problems` : "Nothing new"} tone={newFeedback.length ? "warn" : undefined} />
-        <Stat label="Paying users" value={payingUsers} hint={`${Math.round((payingUsers / USERS.length) * 100)}% of all users`} />
+        <Stat label="New feedback" value={counts.feedback} hint={counts.feedback ? `${counts.problems} about problems` : "Nothing new"} tone={counts.feedback ? "warn" : undefined} />
+        <Stat label="Paying users" value={users.paying} hint={`${users.total ? Math.round((users.paying / users.total) * 100) : 0}% of all users`} />
       </div>
 
       {/* To-do and activity */}
       <div className="adm-grid adm-ov-main">
-        <Card title="Needs you" aside={todos.length > 0 && <Badge tone="bad">{todos.length} to do</Badge>}>
+        <Card title="Needs you" aside={waiting > 0 && <Badge tone="bad">{waiting} to do</Badge>}>
           {todos.length === 0 ? (
             <Empty title="All clear">Reports, feedback and flagged accounts are all handled. Nice work.</Empty>
           ) : (
@@ -333,8 +303,8 @@ export function Overview() {
 
       {/* Quick links */}
       <nav aria-label="Quick links" className="adm-ov-links">
-        <QuickLink href="/admin/users" title="Users" sub={`${USERS.length} people, ${watchList.length} to watch`} icon={<UsersIcon />} />
-        <QuickLink href="/admin/reports" title="Reports" sub={openReports.length ? `${openReports.length} open` : "None open"} icon={<FlagIcon />} />
+        <QuickLink href="/admin/users" title="Users" sub={`${users.total.toLocaleString("en-US")} people, ${watchList.length} to watch`} icon={<UsersIcon />} />
+        <QuickLink href="/admin/reports" title="Reports" sub={counts.open ? `${counts.open} open` : "None open"} icon={<FlagIcon />} />
         <QuickLink href="/admin/income" title="Income" sub={`${peso(month.current)} in ${month.name}`} icon={<PesoIcon />} />
         <QuickLink href="/admin/settings" title="Settings" sub="Prices, rewards, safety" icon={<SlidersIcon />} />
       </nav>
