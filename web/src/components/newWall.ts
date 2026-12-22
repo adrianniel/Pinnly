@@ -1,6 +1,7 @@
-import { isRecord, local, readJSON, session } from "./storage";
+import { api, type ApiUser } from "./api";
+import { isRecord, readJSON, session } from "./storage";
 
-/** A wall made at sign-up, kept in the tab until accounts open. */
+/** The signed-in wall, as the pages use it. */
 export type NewWall = { name: string; username: string; hasPhoto: boolean };
 
 /** Where the new wall waits in sessionStorage. */
@@ -9,67 +10,63 @@ export const NEW_WALL = "pinnly:new-wall";
 export const ARRIVE_BRAND = "pinnly:arrive-brand";
 
 /*
- * Sample accounts, for the design phase only: there's no server yet, so the
- * walls made on this device are remembered here and Log in finds them by
- * email or username. No password is kept or checked. The real login replaces
- * this when the backend is in.
+ * Who's signed in is the API's to say (a cookie the page can't read). The wall
+ * is also remembered in the tab, so pages can draw it before the API answers.
  */
-export type SampleAccount = NewWall & { email: string | null };
-const ACCOUNTS = "pinnly:sample-accounts";
-/** Always there, so the design can be tried without signing up first. */
-export const DEMO_ACCOUNT: SampleAccount = { email: "juan@sample.ph", name: "Juan dela Cruz", username: "juan", hasPhoto: false };
 
-/** The remembered accounts; anything stored that isn't one is left out. */
-const accounts = (): SampleAccount[] => {
-  const v = readJSON(local, ACCOUNTS);
-  if (!Array.isArray(v)) return [];
-  return v.filter(isRecord).flatMap((a) =>
-    typeof a.username === "string" && typeof a.name === "string"
-      ? [{ username: a.username, name: a.name, hasPhoto: a.hasPhoto === true, email: typeof a.email === "string" ? a.email : null }]
-      : [],
-  );
-};
-
-/** Remember a wall made at sign-up, replacing one with the same username or email. */
-export function rememberAccount(a: SampleAccount) {
-  const same = (b: SampleAccount) => b.username === a.username || (!!a.email && b.email?.toLowerCase() === a.email.toLowerCase());
-  local.set(ACCOUNTS, JSON.stringify([a, ...accounts().filter((b) => !same(b))]));
+/** The wall remembered in this tab, if any. */
+export function tabWall(): NewWall | null {
+  const v = readJSON(session, NEW_WALL);
+  return isRecord(v) && typeof v.name === "string" && typeof v.username === "string"
+    ? { name: v.name, username: v.username, hasPhoto: v.hasPhoto === true }
+    : null;
 }
 
-/** The account for an email or username (with or without @), if this device has one. */
-export function findAccount(login: string): SampleAccount | null {
-  const q = login.trim().toLowerCase().replace(/^@/, "");
-  if (!q) return null;
-  const match = (a: SampleAccount) => a.username.toLowerCase() === q || a.email?.toLowerCase() === q;
-  return accounts().find(match) ?? (match(DEMO_ACCOUNT) ? DEMO_ACCOUNT : null);
-}
-
-/** Signed in as this wall, for this tab. */
+/** Remember the signed-in wall in this tab. */
 export function signIn(a: NewWall) {
   session.set(NEW_WALL, JSON.stringify({ name: a.name, username: a.username, hasPhoto: a.hasPhoto }));
 }
 
-/** The signed-in wall has a photo now: this tab and the remembered account both know. */
-export function markPhoto(a: NewWall) {
-  signIn({ ...a, hasPhoto: true });
-  const list = accounts();
-  if (list.some((b) => b.username === a.username))
-    local.set(ACCOUNTS, JSON.stringify(list.map((b) => (b.username === a.username ? { ...b, hasPhoto: true } : b))));
+/** The API signed this person in: remember their wall. Photos stay on the device for now, so look for one here. */
+export async function enter(user: ApiUser): Promise<NewWall> {
+  const kept = await loadPhoto(user.username).catch(() => null);
+  const wall = { name: user.name, username: user.username, hasPhoto: !!kept };
+  signIn(wall);
+  return wall;
 }
+
+/** Ask the API who's signed in. If it can't be reached, the tab's wall stands. */
+export async function checkWall(): Promise<NewWall | null> {
+  const answer = await api<{ user: ApiUser | null }>("/auth/me");
+  if (!answer.ok) return tabWall();
+  if (answer.user) return enter(answer.user);
+  forget();
+  return null;
+}
+
+/** The signed-in wall has a photo now. */
+export const markPhoto = (a: NewWall) => signIn({ ...a, hasPhoto: true });
 
 /** Set by Log in for the wall to greet you back (and skip its first-time tour). */
 export const WELCOME_BACK = "pinnly:welcome-back";
 
-/** Signed out: this tab forgets the wall. */
-export function signOut() {
+/** This tab forgets the wall. */
+function forget() {
   session.remove(NEW_WALL);
   session.remove("pinnly:wall-seen");
+}
+
+/** Sign this browser out. False if the API couldn't be reached: still signed in. */
+export async function signOut(): Promise<boolean> {
+  const answer = await api("/auth/logout", {});
+  if (answer.ok) forget();
+  return answer.ok;
 }
 
 /*
  * The wall's photo is kept at full quality, cut from the photo as uploaded,
  * so it's too big for sessionStorage: it waits in IndexedDB instead, one per
- * username, since several sample accounts can live on one device.
+ * username, since several accounts can use one device.
  */
 const DB = "pinnly";
 const STORE = "photos";

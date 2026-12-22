@@ -217,7 +217,17 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 /** Log out, asked once: it signs this device out of the wall. */
 function LogOut({ username }: { username: string }) {
+  const router = useRouter();
   const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const leave = async () => {
+    setBusy(true);
+    setFailed(false);
+    if (await signOut()) return router.push("/");
+    setBusy(false);
+    setFailed(true);
+  };
   return (
     <div className={`menu-out-wrap ${sure ? "is-sure" : ""}`}>
       {sure ? (
@@ -225,10 +235,11 @@ function LogOut({ username }: { username: string }) {
           <p>
             Log out of <b>@{username}</b> on this device?
           </p>
+          {failed && <p role="alert">Couldn&apos;t reach Pinnly, so you&apos;re still logged in. Try again.</p>}
           <div className="flex items-center gap-2">
-            <Link href="/" className="menu-out-yes" onClick={signOut}>
-              Log out
-            </Link>
+            <button type="button" className="menu-out-yes" disabled={busy} onClick={leave}>
+              {busy ? "Logging out…" : "Log out"}
+            </button>
             <button type="button" className="menu-out-no" onClick={() => setSure(false)}>
               Stay
             </button>

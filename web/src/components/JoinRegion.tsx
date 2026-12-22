@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLoader } from "./BrandLoader";
-import { ARRIVE_BRAND, findAccount, rememberAccount, savePhoto, signIn, WELCOME_BACK, type NewWall } from "./newWall";
+import { api, type ApiUser } from "./api";
+import { ARRIVE_BRAND, enter, savePhoto, WELCOME_BACK, type NewWall } from "./newWall";
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
 import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
@@ -16,13 +17,14 @@ import { session } from "./storage";
  * not sway like the other cards, since you write on it). Everything happens
  * on this one note, step by step:
  *
- *   Create account: Google, or email + password  →  (email only) the 6-digit
- *   code we send  →  set up your wall: name, username, photo.
- *   Log in: Google, or email/username + password; or reset a forgotten
- *   password with a code.
+ *   Create account: email + password  →  the 6-digit code we send  →  set up
+ *   your wall: name, username, photo  →  the terms. The account is made only
+ *   then, in one go; until that, what you typed stays on this note.
+ *   Log in: email/username + password; or reset a forgotten password with a
+ *   code.
  *
- * Accounts aren't open yet: nothing is sent anywhere, and the last step of
- * each path only says so.
+ * Google isn't connected yet: its button says so. The admin's login is still
+ * the design's sample one (see admin/session.ts).
  */
 
 type Step = "start" | "verify" | "setup" | "terms" | "forgot" | "reset";
@@ -41,16 +43,24 @@ const pakoSay = (text: string) =>
   window.dispatchEvent(new CustomEvent("pako-say", { detail: { spot: "join-card", text } }));
 type Mode = "create" | "login";
 
+/** Which terms are agreed to: change it with the text in Terms. */
+const TERMS_VERSION = "2026-12-22";
+
 const USERNAME = /^[a-z0-9._]{3,20}$/;
 
 export function JoinRegion() {
   const [mode, setMode] = useState<Mode>("create");
   const [step, setStep] = useState<Step>("start");
   const [email, setEmail] = useState("");
-  const [google, setGoogle] = useState(false);
+  /** Kept only here until the account is made: the password, and the code that was right. */
+  const [password, setPassword] = useState("");
+  const codeRef = useRef("");
+  /** The Google button was pressed: it isn't connected yet. */
   const [done, setDone] = useState(false);
-  /** Log in found no wall for this. */
-  const [missing, setMissing] = useState("");
+  /** Why the last try didn't go through, in the API's words. */
+  const [problem, setProblem] = useState("");
+  /** Waiting for the API: the buttons wait too. */
+  const [busy, setBusy] = useState(false);
   /** Logged in: the card unpins and flies off, then the Pinnly cover comes up. */
   const [leaving, setLeaving] = useState(false);
   /** On the way to the wall: the Pinnly cover, Pako flying in the P's place. The wall lifts it. */
@@ -97,9 +107,35 @@ export function JoinRegion() {
     };
   }, []);
 
+  /** Ask the API, one thing at a time. What went wrong shows on the note; null means it did. */
+  const ask = async <T,>(path: string, body?: object) => {
+    if (busy) return null;
+    setBusy(true);
+    setProblem("");
+    const answer = await api<T>(path, body);
+    setBusy(false);
+    if (answer.ok) return answer;
+    setProblem(answer.message);
+    return null;
+  };
+  const sendCode = () => ask("/auth/signup/start", { email, password });
+  const sendReset = () => ask("/auth/password/forgot", { email });
+  /** Logged in: the card flies off, and on to the wall. */
+  const enterWall = async (user: ApiUser) => {
+    const account = await enter(user);
+    // Straight to the wall (no first-time tour), and it greets you back.
+    session.set("pinnly:wall-seen", "1");
+    session.set(WELCOME_BACK, "1");
+    setLeaving(true);
+    pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
+    // The wall carries the cover on, and lifts it.
+    toWall(760);
+  };
+
   const go = (s: Step) => {
     setStep(s);
     setDone(false);
+    setProblem("");
     // Once the new step is on the note, let the wall fit the view to it.
     requestAnimationFrame(() => window.dispatchEvent(new Event("wall-refit")));
     const line = PAKO_LINES[s];
@@ -138,13 +174,25 @@ export function JoinRegion() {
       {step === "terms" ? (
         <TermsStep
           onBack={() => go("setup")}
-          onAgree={() => {
-            // No server yet: the wall is remembered on this device (a sample
-            // account, so Log in finds it) and signed in for this tab.
-            if (wall) {
-              rememberAccount({ ...wall, email: google ? null : email.trim() || null });
-              signIn(wall);
-            }
+          busy={busy || cover}
+          problem={problem}
+          onAgree={async () => {
+            if (!wall || cover) return;
+            // This makes the account, and signs in.
+            const made = await ask<{ user: ApiUser }>("/auth/signup/complete", {
+              email,
+              password,
+              code: codeRef.current,
+              name: wall.name,
+              username: wall.username,
+              terms: TERMS_VERSION,
+              agree: true,
+              age: true,
+            });
+            if (!made) return;
+            await enter(made.user);
+            // A new account: build the wall and offer the tour, whoever was here before.
+            session.remove("pinnly:wall-seen");
             // The wall picks up the cover and builds itself under it.
             toWall();
           }}
@@ -175,23 +223,19 @@ export function JoinRegion() {
           {step === "start" && mode === "create" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
-                setGoogle(false);
-                go("verify");
+                if (await sendCode()) go("verify");
               }}
             >
-              <GoogleButton
-                onClick={() => {
-                  setGoogle(true);
-                  go("setup");
-                }}
-              />
+              <GoogleButton onClick={() => setDone(true)} />
+              {done && <Soon />}
               <Or />
               <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <PasswordField label="Password" name="password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} />
-              <button type="submit" className="join-submit">
-                Continue
+              <PasswordField label="Password" name="password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={busy}>
+                {busy ? "Sending your code…" : "Continue"}
               </button>
               <p className="join-switch">
                 Already have a wall?{" "}
@@ -205,8 +249,11 @@ export function JoinRegion() {
           {step === "verify" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
+                const code = String(new FormData(e.currentTarget).get("code") ?? "");
+                if (!(await ask("/auth/signup/verify", { email, code }))) return;
+                codeRef.current = code;
                 go("setup");
               }}
             >
@@ -214,10 +261,11 @@ export function JoinRegion() {
                 We sent a 6-digit code to <b>{email}</b>.
               </StepHead>
               <CodeField />
-              <button type="submit" className="join-submit">
-                Verify
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={busy}>
+                {busy ? "Checking…" : "Verify"}
               </button>
-              <Resend onChange={() => go("start")} />
+              <Resend onSend={sendCode} onChange={() => go("start")} />
             </form>
           )}
 
@@ -228,7 +276,11 @@ export function JoinRegion() {
                 stop(e);
                 const form = new FormData(e.currentTarget);
                 const username = String(form.get("username") ?? "");
+                const name = String(form.get("name") ?? "").trim();
                 const frame = frameRef.current;
+                const answer = await ask<{ free: boolean }>(`/auth/username/${encodeURIComponent(username)}`);
+                if (!answer) return;
+                if (!answer.free) return setProblem("Someone has that username. Try another.");
                 // Cut at full quality, the size it is in the photo as uploaded.
                 const blob = frame ? await cut(frame) : null;
                 // Only a photo that was really kept counts: the wall looks for it.
@@ -237,7 +289,7 @@ export function JoinRegion() {
                   () => false,
                 );
                 setWall({
-                  name: String(form.get("name") ?? "").trim(),
+                  name,
                   username,
                   hasPhoto: kept,
                 });
@@ -245,10 +297,10 @@ export function JoinRegion() {
               }}
             >
               <StepHead n={3} title="Set up your wall">
-                {google ? "Signed in with Google. Your name and photo come from it; change them if you like." : "Email verified. Now, whose wall is this?"}
+                Email verified. Now, whose wall is this?
               </StepHead>
-              <Field label="Name" name="name" autoComplete="name" placeholder="Juan dela Cruz" />
-              <UsernameField />
+              <Field label="Name" name="name" autoComplete="name" placeholder="Juan dela Cruz" maxLength={60} defaultValue={wall?.name} />
+              <UsernameField start={wall?.username} />
               <PhotoField
                 label="Profile photo (optional)"
                 onFrame={(f) => (frameRef.current = f)}
@@ -257,8 +309,9 @@ export function JoinRegion() {
                   window.dispatchEvent(new CustomEvent("wall-refit", { detail: { show: document.querySelector(".join-card") } }))
                 }
               />
-              <button type="submit" className="join-submit">
-                Next
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={busy}>
+                {busy ? "Checking…" : "Next"}
               </button>
             </form>
           )}
@@ -266,9 +319,10 @@ export function JoinRegion() {
           {step === "start" && mode === "login" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
-                const login = String(new FormData(e.currentTarget).get("login") ?? "");
+                const form = new FormData(e.currentTarget);
+                const login = String(form.get("login") ?? "");
                 // The team account: same form, but it goes on to the admin side's code step.
                 if (isAdminLogin(login)) {
                   if (leaving) return;
@@ -280,28 +334,21 @@ export function JoinRegion() {
                   after(() => router.push("/admin"), still ? 0 : 820);
                   return;
                 }
-                const account = findAccount(login);
-                if (!account) return setMissing(login.trim());
                 if (leaving) return;
-                signIn(account);
-                // Straight to the wall (no first-time tour), and it greets you back.
-                session.set("pinnly:wall-seen", "1");
-                session.set(WELCOME_BACK, "1");
-                setLeaving(true);
-                pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
-                // The wall carries the cover on, and lifts it.
-                toWall(760);
+                const answer = await ask<{ user: ApiUser }>("/auth/login", { login, password: String(form.get("password") ?? "") });
+                if (answer) await enterWall(answer.user);
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />
               <Or />
-              <Field label="Email or username" name="login" autoComplete="username" placeholder="you@email.com" required onChange={() => setMissing("")} />
+              <Field label="Email or username" name="login" autoComplete="username" placeholder="you@email.com" required />
               <PasswordField label="Password" name="password" autoComplete="current-password" placeholder="Your password" />
               <button type="button" className="join-link self-end" onClick={() => go("forgot")}>
                 Forgot password?
               </button>
-              <button type="submit" className="join-submit" disabled={leaving}>
-                {leaving ? "Opening your wall…" : "Log in"}
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={leaving || busy}>
+                {busy ? "Logging in…" : leaving ? "Opening your wall…" : "Log in"}
               </button>
               <p className="join-switch">
                 New here?{" "}
@@ -309,28 +356,23 @@ export function JoinRegion() {
                   Create an account
                 </button>
               </p>
-              {missing && (
-                <p className="join-note is-error" role="alert">
-                  No wall for <b>{missing}</b> on this device yet. Check the spelling, or create an account.
-                </p>
-              )}
               {done && <Soon />}
-              <p className="join-sample">Sample login while accounts are being built: walls made on this device, or juan@sample.ph. Any password works.</p>
             </form>
           )}
 
           {step === "forgot" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
-                go("reset");
+                if (await sendReset()) go("reset");
               }}
             >
               <StepHead title="Forgot your password?">We&apos;ll send a code to your email to set a new one.</StepHead>
               <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button type="submit" className="join-submit">
-                Send code
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={busy}>
+                {busy ? "Sending…" : "Send code"}
               </button>
               <button type="button" className="join-link" onClick={() => go("start")}>
                 ← Back to log in
@@ -341,21 +383,28 @@ export function JoinRegion() {
           {step === "reset" && (
             <form
               className="join-form"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 stop(e);
-                setDone(true);
+                if (leaving) return;
+                const form = new FormData(e.currentTarget);
+                const answer = await ask<{ user: ApiUser }>("/auth/password/reset", {
+                  email,
+                  code: String(form.get("code") ?? ""),
+                  password: String(form.get("new-password") ?? ""),
+                });
+                if (answer) await enterWall(answer.user);
               }}
             >
               <StepHead title="Set a new password">
-                Enter the code we sent to <b>{email}</b>.
+                If <b>{email}</b> has an account, a code is on its way there.
               </StepHead>
               <CodeField />
-              <PasswordField label="New password" name="new-password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} />
-              <button type="submit" className="join-submit">
-                Save password
+              <PasswordField label="New password" name="new-password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} maxLength={200} />
+              <Problem text={problem} />
+              <button type="submit" className="join-submit" disabled={busy || leaving}>
+                {busy ? "Saving…" : "Save password"}
               </button>
-              <Resend onChange={() => go("forgot")} />
-              {done && <Soon />}
+              <Resend onSend={sendReset} onChange={() => go("forgot")} />
             </form>
           )}
         </div>
@@ -374,7 +423,7 @@ const PARTS = ["Terms of Service", "Privacy Policy"] as const;
  * and only once you've reached the end can you tick the boxes and agree.
  * On a phone the two stack, the reading on top.
  */
-function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => void }) {
+function TermsStep({ busy, problem, onBack, onAgree }: { busy: boolean; problem: string; onBack: () => void; onAgree: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLSpanElement>(null);
   const [read, setRead] = useState(0);
@@ -481,8 +530,9 @@ function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => voi
         <fieldset disabled={!done} className="join-form">
           <Check name="agree">I&apos;ve read and agree to the Terms of Service and Privacy Policy.</Check>
           <Check name="age">I&apos;m 13 or older (under 18, with a parent&apos;s or guardian&apos;s okay).</Check>
-          <button type="submit" className="join-submit">
-            Agree &amp; create my wall
+          <Problem text={problem} />
+          <button type="submit" className="join-submit" disabled={busy}>
+            {busy ? "Making your wall…" : <>Agree &amp; create my wall</>}
           </button>
         </fieldset>
         <button type="button" className="join-link" onClick={onBack}>
@@ -496,7 +546,17 @@ function TermsStep({ onBack, onAgree }: { onBack: () => void; onAgree: () => voi
 function Soon() {
   return (
     <p className="join-note" role="status">
-      Accounts open soon. Pako is still putting up the walls!
+      Google isn&apos;t connected yet. Use your email for now.
+    </p>
+  );
+}
+
+/** Why the last try didn't go through. */
+function Problem({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <p className="join-note is-error" role="alert">
+      {text}
     </p>
   );
 }
@@ -601,7 +661,7 @@ function CodeField() {
 }
 
 /** Send the code again (after a minute), or go back to fix the email. */
-function Resend({ onChange }: { onChange: () => void }) {
+function Resend({ onSend, onChange }: { onSend: () => Promise<unknown>; onChange: () => void }) {
   const [left, setLeft] = useState(60);
   useEffect(() => {
     if (left <= 0) return;
@@ -610,7 +670,7 @@ function Resend({ onChange }: { onChange: () => void }) {
   }, [left]);
   return (
     <p className="join-switch">
-      <button type="button" disabled={left > 0} onClick={() => setLeft(60)}>
+      <button type="button" disabled={left > 0} onClick={async () => (await onSend()) && setLeft(60)}>
         {left > 0 ? `Resend code in ${left}s` : "Resend code"}
       </button>
       {" · "}
@@ -621,8 +681,8 @@ function Resend({ onChange }: { onChange: () => void }) {
   );
 }
 
-function UsernameField() {
-  const [name, setName] = useState("");
+function UsernameField({ start = "" }: { start?: string }) {
+  const [name, setName] = useState(start);
   const reserved = isReserved(name);
   const ok = USERNAME.test(name) && !reserved;
   return (
