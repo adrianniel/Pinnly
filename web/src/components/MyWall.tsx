@@ -12,7 +12,7 @@ import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMi
 import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
 import { Notice, tell } from "./wall/Notice";
-import { MY_WAITING, OUTSIDE, REQUESTS_IN, type WallNote } from "./wall/sample";
+import { MY_WAITING, OUTSIDE, type WallNote } from "./wall/model";
 import { TopBar } from "./wall/TopBar";
 import { useCamera } from "./wall/useCamera";
 import { ZoomControls } from "./wall/ZoomControls";
@@ -654,7 +654,6 @@ export function MyWall() {
         noteCount={notes.length}
         topicCounts={topicCounts}
         onTopic={setTopic}
-        requests={REQUESTS_IN.length}
         onEdit={() => setEditing(true)}
         onUpgrade={() => setSheet({ kind: "upgrade" })}
       />

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
-import { FRIENDS, REQUESTS_IN } from "./sample";
+import { useFriends } from "./friends";
 import { usePinned, type Account } from "./account";
 import type { NewWall } from "../newWall";
 import { local } from "../storage";
@@ -69,6 +69,7 @@ export function MyWallInfo({
 }) {
   const { here, visits, today } = useWallStats(wall.username);
   const pinned = usePinned() ?? [];
+  const { friends, incoming } = useFriends();
   const walls = new Set(pinned.map((p) => p.wall)).size;
   const [tucked, setTucked] = useState(false);
   // As you last left it; on a phone, hidden to start with, to keep the screen clear.
@@ -82,7 +83,7 @@ export function MyWallInfo({
     local.set(MINE_TUCKED, on ? "1" : "0");
   };
   const out = tucked || hidden;
-  const person = { name: wall.name, username: wall.username, tint: "#e9e0cc" };
+  const person = { name: wall.name, username: wall.username, photo };
   const first = wall.name.split(" ")[0] || wall.username;
 
   return (
@@ -96,7 +97,7 @@ export function MyWallInfo({
         tabIndex={out && !hidden ? 0 : -1}
         onClick={() => tuck(false)}
       >
-        <Avatar person={person} photo={photo} size={30} />
+        <Avatar person={person} size={30} />
         <span className="wall-info-live" aria-hidden>
           {here}
         </span>
@@ -106,7 +107,7 @@ export function MyWallInfo({
       </button>
       <p className="wall-info-kicker">Your wall</p>
       <div className="flex items-center gap-2.5">
-        <Avatar person={person} photo={photo} size={38} />
+        <Avatar person={person} size={38} />
         <div className="min-w-0">
           <h2 className="truncate font-display text-base leading-tight font-bold tracking-tight">{first}&apos;s wall</h2>
           <p className="truncate text-xs text-ink-soft">@{wall.username}</p>
@@ -140,8 +141,8 @@ export function MyWallInfo({
         <div>
           <dt>Friends</dt>
           <dd>
-            {FRIENDS.length}
-            {REQUESTS_IN.length > 0 && <small> · {REQUESTS_IN.length} asking</small>}
+            {friends.length}
+            {incoming.length > 0 && <small> · {incoming.length} asking</small>}
           </dd>
         </div>
         <div>

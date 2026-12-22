@@ -10,12 +10,13 @@ import { Avatar } from "./Avatar";
 import { NoteCard } from "./NoteCard";
 import { ReportSheet, ShareSheet, UpgradeSheet } from "./NoteSheets";
 import { Notice, tell } from "./Notice";
-import { dateOf, DEFAULT_TOPICS, OUTSIDE, pinnedOn, REQUESTS_IN, squares, WALL, wallBox, WALLS, insideWall, type Friendship, type OwnedWall, type WallNote } from "./sample";
+import { dateOf, OUTSIDE, squares, WALL, wallBox, insideWall, type OwnedWall, type WallNote } from "./model";
 import { Sheet } from "./Sheet";
 import type { NoteColor } from "../heroNotes";
 import { TopBar } from "./TopBar";
 import { useCamera, type Point } from "./useCamera";
-import { useFriendship } from "./friends";
+import { FriendButton } from "./FriendButton";
+import { settled, useFriendship } from "./friends";
 import { snapshotWall } from "./snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
@@ -31,27 +32,20 @@ import { local } from "../storage";
  *
  * Private walls show only to friends; closed walls can be read, not pinned.
  *
- * Walls come from the API. The sample people's walls (see sample.ts) are still
- * here, for the friends pages that show them; a real wall by the same name wins.
+ * Walls come from the API, notes and all, or just a name where you may not look.
  */
 
 /** Past the space outside the border, the view goes this much further. */
 const MARGIN = 60;
 
 /** The API's answer about a wall. */
-type ApiWall = {
-  wall: Pick<OwnedWall, "name" | "username" | "bio" | "plan" | "private" | "closed"> & NonNullable<OwnedWall["real"]>;
-  notes: ApiNote[];
-};
-const toWall = ({ wall: { locked, photo, photoAt, topics, madeAt, ...w }, notes }: ApiWall): OwnedWall => ({
-  ...w,
-  tint: "#e9e0cc",
+type ApiWall = { wall: Omit<OwnedWall, "extensions" | "notes">; notes: ApiNote[] };
+const toWall = ({ wall, notes }: ApiWall): OwnedWall => ({
+  ...wall,
+  photo: photoUrl(wall.photo),
   // Which side each extension goes on comes with paying for them.
   extensions: [],
-  friendship: "none",
-  since: 0,
   notes: notes.map(toNote),
-  real: { locked, photo: photoUrl(photo), photoAt, topics, madeAt },
 });
 
 type Spot = "inside" | "outside" | "border" | "overlap";
@@ -68,12 +62,28 @@ export function VisitWall({ username }: { username: string }) {
     api<ApiWall>(`/walls/${encodeURIComponent(username)}`).then((answer) => {
       if (!live) return;
       if (answer.ok) setWall(toWall(answer));
-      else setWall(answer.error === "wall" ? (WALLS[username] ?? null) : answer.message);
+      else setWall(answer.error === "wall" ? null : answer.message);
     });
     return () => {
       live = false;
     };
   }, [username, tries]);
+
+  // Friends now, or no longer: a friends-only wall opens or shuts.
+  const friendship = useFriendship(username);
+  const shut = !!wall && typeof wall !== "string" && wall.private && friendship !== null && wall.locked === (friendship === "friends");
+  useEffect(() => {
+    if (!shut) return;
+    // After the change itself has been sent (see friends.ts).
+    let live = true;
+    settled().then(async () => {
+      const answer = await api<ApiWall>(`/walls/${encodeURIComponent(username)}`);
+      if (live && answer.ok) setWall(toWall(answer));
+    });
+    return () => {
+      live = false;
+    };
+  }, [shut, username]);
 
   useEffect(() => {
     if (me && me.username === username) router.replace("/wall");
@@ -83,7 +93,7 @@ export function VisitWall({ username }: { username: string }) {
   if (typeof wall === "string")
     return (
       <Lost title="This wall didn't load" text={wall}>
-        <button type="button" className="join-submit mt-5" onClick={() => setTries((n) => n + 1)}>
+        <button type="button" className="join-submit" onClick={() => setTries((n) => n + 1)}>
           Try again
         </button>
       </Lost>
@@ -100,19 +110,17 @@ export function VisitWall({ username }: { username: string }) {
           account={account}
           setAccount={changeAccount}
           noteCount={myNotes.length}
-          requests={REQUESTS_IN.length}
           onUpgrade={() => router.push("/wall")}
         />
       )}
       <Notice />
-      <Visit key={username} wall={wall} me={me?.username ?? null} />
+      <Visit key={`${username} ${wall.locked}`} wall={wall} me={me?.username ?? null} />
     </div>
   );
 }
 
 function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const signedIn = !!me;
-  const [friendship, setFriendship] = useFriendship(wall.username);
   const [notes, setNotes] = useState<WallNote[]>(wall.notes);
   const [sheet, setSheet] = useState<{ kind: "share" | "report"; note: WallNote } | { kind: "compose" } | { kind: "upgrade" } | null>(null);
   const [draft, setDraft] = useState<Draft>(BLANK);
@@ -127,9 +135,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const ghostRef = useRef<HTMLDivElement>(null);
 
   const box = wallBox(wall.extensions);
-  const locked = wall.real ? wall.real.locked : wall.private && friendship !== "friends";
-  const photoAt = wall.real?.photoAt ?? MIDDLE;
-  const wallTopics = wall.real?.topics ?? DEFAULT_TOPICS;
+  const { locked, photoAt } = wall;
   const canPin = signedIn && !wall.closed && !locked;
 
   /** Where a note centred on the middle of the screen would go. */
@@ -161,7 +167,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     placingRef.current = placing;
   }, [placing]);
 
-  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, zoomBy, home, fit } = useCamera({
+  const { frameRef, canvasRef, camRef, zoomRef, zoom, glide, zoomBy, fit } = useCamera({
     enabled: !locked,
     // Placing, the note sits in the middle of the screen: the middle must reach
     // every edge of the wall, however big the screen is, so half of it is added.
@@ -205,37 +211,20 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     const c = { x: Math.round(camRef.current.x), y: Math.round(camRef.current.y) };
     const s = check(c);
     if (s !== "inside") return setSpot(s);
-    if (wall.real) {
-      if (busy) return;
-      setBusy(true);
-      const answer = await api<ApiWall>(`/walls/${wall.username}/notes`, { ...draft, ...c, tilt, height: ghostRef.current?.offsetHeight });
-      setBusy(false);
-      if (!answer.ok) {
-        tell(answer.message);
-        // Someone pinned there first: show their note, so you can go around it.
-        if (answer.error !== "overlap") return;
-        const now = await api<ApiWall>(`/walls/${wall.username}`);
-        if (now.ok) setNotes(now.notes.map(toNote));
-        setSpot("overlap");
-        return;
-      }
-      setNotes(answer.notes.map(toNote));
-      return done(c);
+    if (busy) return;
+    setBusy(true);
+    const answer = await api<ApiWall>(`/walls/${wall.username}/notes`, { ...draft, ...c, tilt, height: ghostRef.current?.offsetHeight });
+    setBusy(false);
+    if (!answer.ok) {
+      tell(answer.message);
+      // Someone pinned there first: show their note, so you can go around it.
+      if (answer.error !== "overlap") return;
+      const now = await api<ApiWall>(`/walls/${wall.username}`);
+      if (now.ok) setNotes(now.notes.map(toNote));
+      setSpot("overlap");
+      return;
     }
-    const note: WallNote = {
-      id: `mine-${notes.length}`,
-      message: draft.message.trim(),
-      from: draft.sign === "anonymous" ? null : me,
-      name: draft.sign === "name" ? draft.name.trim() : undefined,
-      hint: draft.sign === "anonymous" && draft.hint.trim() ? draft.hint.trim() : undefined,
-      topic: draft.topic || undefined,
-      color: draft.color,
-      ...c,
-      tilt,
-      mine: true,
-      ago: 0,
-    };
-    setNotes((list) => [...list, note]);
+    setNotes(answer.notes.map(toNote));
     done(c);
   };
   /** It's pinned: the view stays where you put it. */
@@ -250,7 +239,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     glide(c, undefined, 300);
   };
 
-  const info = <WallInfo wall={wall} notes={notes} friendship={friendship} setFriendship={setFriendship} signedIn={signedIn} tucked={placing} />;
+  const info = <WallInfo wall={wall} notes={notes} signedIn={signedIn} tucked={placing} />;
 
   if (locked) {
     return (
@@ -258,16 +247,22 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         {info}
         <div className="join-card max-w-sm text-center">
           <div className="flex justify-center">
-            <Avatar person={wall} photo={wall.real?.photo} size={84} />
+            <Avatar person={wall} size={84} />
           </div>
           <h1 className="mt-3 font-display text-2xl font-bold tracking-tight">{wall.name}</h1>
           <p className="text-ink-soft">@{wall.username}</p>
           <p className="mt-4">
             <b>This wall is for friends.</b> Only @{wall.username}&apos;s friends can see it and pin notes on it.
           </p>
-          {!wall.real && (
+          {signedIn ? (
             <div className="mt-5 flex justify-center">
-              <FriendButton state={friendship} onChange={setFriendship} />
+              <FriendButton person={wall} on="wall" />
+            </div>
+          ) : (
+            <div className="mt-5">
+              <Link href="/#join" className="join-submit inline-block">
+                Make a wall to add them
+              </Link>
             </div>
           )}
         </div>
@@ -319,13 +314,13 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             );
           })}
 
-          {/* A real wall's photo stands exactly as on its owner's page, so notes keep clear of it there too. */}
-          <div className={`visit-center ${wall.real ? "is-real" : ""}`} style={{ left: photoAt.x, top: photoAt.y }}>
+          {/* The photo stands exactly as on its owner's page, so notes keep clear of it there too. */}
+          <div className="visit-center" style={{ left: photoAt.x, top: photoAt.y }}>
             <figure className="mywall-photo">
-              <div className="mywall-photo-img" style={{ background: wall.tint, color: "var(--color-ink)" }}>
-                {wall.real?.photo ? (
+              <div className="mywall-photo-img" style={{ background: "#e9e0cc", color: "var(--color-ink)" }}>
+                {wall.photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={wall.real.photo} alt="" draggable={false} />
+                  <img src={wall.photo} alt="" draggable={false} />
                 ) : (
                   <span aria-hidden>{wall.name.charAt(0)}</span>
                 )}
@@ -334,18 +329,17 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
             </figure>
             <h1 className="sr-only">{wall.name}</h1>
             {wall.bio && <p className="mywall-plate is-bio">{wall.bio}</p>}
-            {wall.real ? (
-              // The room the owner's own button takes; friend requests go here once they're in the API.
+            {/* Add friend, in exactly the room the owner's own button takes. */}
+            <div className="visit-friend">
               <span className="mywall-share join-submit invisible" aria-hidden>
                 Share my wall
               </span>
-            ) : (
-              signedIn && (
-                <div className="mt-3">
-                  <FriendButton state={friendship} onChange={setFriendship} />
+              {signedIn && (
+                <div>
+                  <FriendButton person={wall} on="wall" />
                 </div>
-              )
-            )}
+              )}
+            </div>
           </div>
         </main>
       </div>
@@ -383,7 +377,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
 
       <WallButtons
         hidden={placing}
-        topics={hasTopics ? wallTopics : undefined}
+        topics={hasTopics ? wall.topics : undefined}
         counts={topicCounts}
         topic={only}
         onTopic={setTopic}
@@ -398,7 +392,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
           })
         }
       />
-      <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={() => (wall.real ? glide(photoAt, undefined, 500, 1) : home())} onFit={fit} />
+      <ZoomControls zoom={zoom} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={() => glide(photoAt, undefined, 500, 1)} onFit={fit} />
 
       {!placing && (
         <div className="visit-cta no-drag">
@@ -477,21 +471,18 @@ function Border({ wall }: { wall: OwnedWall }) {
 function WallInfo({
   wall,
   notes,
-  friendship,
-  setFriendship,
   signedIn,
   tucked: forced,
 }: {
   wall: OwnedWall;
   notes: WallNote[];
-  friendship: Friendship;
-  setFriendship: (s: Friendship) => void;
   signedIn: boolean;
   tucked: boolean;
 }) {
   const [tucked, setTucked] = useState(false);
   /** People on this wall right now (you included) and its visits so far. */
   const { here, visits } = useWallStats(wall.username);
+  const friendship = useFriendship(wall.username);
   // Hidden or shown, as you last left it; on a phone, hidden to start with, to keep the screen clear.
   useEffect(() => {
     const kept = local.get(INFO_TUCKED);
@@ -523,7 +514,7 @@ function WallInfo({
         tabIndex={out ? 0 : -1}
         onClick={() => tuck(false)}
       >
-        <Avatar person={wall} photo={wall.real?.photo} size={30} />
+        <Avatar person={wall} size={30} />
         <span className="wall-info-live" aria-hidden>
           {here}
         </span>
@@ -533,15 +524,15 @@ function WallInfo({
       </button>
       <p className="wall-info-kicker">You&apos;re on</p>
       <div className="flex items-center gap-2.5">
-        <Avatar person={wall} photo={wall.real?.photo} size={38} />
+        <Avatar person={wall} size={38} />
         <div className="min-w-0">
           <h2 className="truncate font-display text-base leading-tight font-bold tracking-tight">{first}&apos;s wall</h2>
           <p className="truncate text-xs text-ink-soft">@{wall.username}</p>
         </div>
       </div>
-      {signedIn && !wall.real && friendship !== "friends" && (
+      {signedIn && friendship && friendship !== "friends" && (
         <div className="mt-3">
-          <FriendButton state={friendship} onChange={setFriendship} />
+          <FriendButton person={wall} on="wall" />
         </div>
       )}
       <p className="wall-info-here" aria-live="polite">
@@ -555,15 +546,18 @@ function WallInfo({
         </div>
         <div>
           <dt>Made</dt>
-          <dd>{wall.real ? dateOf(wall.real.madeAt) : pinnedOn(wall.since)}</dd>
+          <dd>{dateOf(wall.madeAt)}</dd>
         </div>
-        <div>
-          <dt>Notes</dt>
-          <dd>
-            {inside}
-            {waiting > 0 && <small> · {waiting} past the border</small>}
-          </dd>
-        </div>
+        {/* How many isn't told to someone who may not look. */}
+        {!wall.locked && (
+          <div>
+            <dt>Notes</dt>
+            <dd>
+              {inside}
+              {waiting > 0 && <small> · {waiting} past the border</small>}
+            </dd>
+          </div>
+        )}
         {mine > 0 && (
           <div>
             <dt>Yours here</dt>
@@ -598,36 +592,9 @@ function WallInfo({
 /** Whether the wall details note was last hidden. */
 const INFO_TUCKED = "pinnly:wall-info-hidden";
 
-function FriendButton({ state, onChange }: { state: Friendship; onChange: (s: Friendship) => void }) {
-  if (state === "friends")
-    return (
-      <span className="pill is-quiet" aria-label="You're friends">
-        ✓ Friends
-      </span>
-    );
-  if (state === "sent")
-    return (
-      <button type="button" className="pill is-quiet" onClick={() => onChange("none")}>
-        Requested · cancel
-      </button>
-    );
-  if (state === "incoming")
-    return (
-      <button type="button" className="pill is-ember" onClick={() => onChange("friends")}>
-        Accept friend request
-      </button>
-    );
-  return (
-    <button type="button" className="pill" onClick={() => onChange("sent")}>
-      + Add friend
-    </button>
-  );
-}
-
 /** How a note is signed: your account (your name links to your wall), another name, or no name. */
 type Sign = "account" | "name" | "anonymous";
 type Draft = { message: string; color: NoteColor; sign: Sign; name: string; hint: string; topic: string };
-const MIDDLE: Point = { x: 0, y: 0 };
 const BLANK: Draft = { message: "", color: "butter", sign: "account", name: "", hint: "", topic: "" };
 const COLORS: NoteColor[] = ["butter", "paper", "kraft", "ink"];
 
@@ -704,7 +671,7 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
               <span className="join-label">Topic</span>
               <select className="compose-topic" value={draft.topic} onChange={(e) => set({ topic: e.target.value })}>
                 <option value="">No topic</option>
-                {(wall.real?.topics ?? DEFAULT_TOPICS).map((t) => (
+                {wall.topics.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
@@ -722,7 +689,7 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
 function Missing({ username }: { username: string }) {
   return (
     <Lost title={`No wall called @${username}`} text="Check the spelling, or find them by name.">
-      <Link href="/wall" className="join-submit mt-5 inline-block">
+      <Link href="/wall" className="join-submit inline-block">
         Back to my wall
       </Link>
     </Lost>
@@ -735,7 +702,7 @@ function Lost({ title, text, children }: { title: string; text: string; children
       <div className="join-card max-w-sm text-center">
         <h1 className="font-display text-2xl font-bold tracking-tight">{title}</h1>
         <p className="mt-2 text-ink-soft">{text}</p>
-        {children}
+        <div className="mt-5">{children}</div>
       </div>
     </div>
   );

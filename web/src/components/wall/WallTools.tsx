@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LockIcon } from "./LockIcon";
-import type { WallNote } from "./sample";
+import type { WallNote } from "./model";
 
 /*
  * What both walls (your own and someone else's) share beyond the camera:

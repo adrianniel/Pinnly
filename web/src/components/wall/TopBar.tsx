@@ -11,7 +11,9 @@ import type { NewWall } from "../newWall";
 import { Avatar } from "./Avatar";
 import { Menu, type MenuProps } from "./Menu";
 import { travelTo } from "./travel";
-import { FRIENDS, PEOPLE, WALLS, type Person } from "./sample";
+import { api, photoUrl } from "../api";
+import { useFriends } from "./friends";
+import type { Person } from "./model";
 
 /*
  * Across the top of a wall: the logo, "Find a wall" in the middle, and the
@@ -24,6 +26,7 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
   const [focused, setFocused] = useState(false);
   /** What's typed: while there is some, the results stay up, and so does the wide search. */
   const [query, setQuery] = useState("");
+  const requests = useFriends().incoming.length;
   const searching = focused || query !== "";
   return (
     <header className={`topbar ${hidden ? "is-hidden" : ""} ${searching ? "is-searching" : ""}`}>
@@ -36,7 +39,7 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
         onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocused(false)}
       >
         <HomeButton />
-        <FindWall me={me} onQuery={setQuery} />
+        <FindWall me={me} photo={menu.photo ?? null} onQuery={setQuery} />
         {/* On a phone, out of the search (the bar comes back). */}
         <button
           type="button"
@@ -58,7 +61,7 @@ export function TopBar({ me, hidden, ...menu }: { me: NewWall; hidden?: boolean 
         <span />
         <span />
         <span />
-        {(menu.requests ?? 0) > 0 && <i className="topbar-dot" aria-label={`${menu.requests} friend requests`} />}
+        {requests > 0 && <i className="topbar-dot" aria-label={requests === 1 ? "1 friend request" : `${requests} friend requests`} />}
       </button>
       {open && <Menu me={me} onClose={() => setOpen(false)} {...menu} />}
     </header>
@@ -126,10 +129,13 @@ const DROPLETS_SHOWN_MS = 5000;
 /** How long a hover waits before they bud off. */
 const DROPLETS_AFTER_MS = 500;
 
+type Found = Person & { private: boolean; closed: boolean };
+
 /** Search walls by username or name: the kit's liquid glass search, with friends and everyone as its layers. */
-function FindWall({ me, onQuery }: { me: NewWall; onQuery?: (query: string) => void }) {
+function FindWall({ me, photo, onQuery }: { me: NewWall; photo: string | null; onQuery?: (query: string) => void }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
+  const { friends } = useFriends();
 
   // Every so often the search lets its Friends and Everyone droplets out for a
   // moment, then takes them back in: 10 s tucked, 5 s out. It does this when
@@ -191,23 +197,30 @@ function FindWall({ me, onQuery }: { me: NewWall; onQuery?: (query: string) => v
   }, []);
 
   const layers = useMemo<GlassSearchLayer[]>(() => {
-    const item = (p: Person): GlassSearchItem => {
-      const w = WALLS[p.username];
-      const tag = w?.friendship === "friends" ? "Friend" : w?.private ? "Friends only" : w?.closed ? "Closed" : "";
-      return { value: p.username, label: p.name, description: `@${p.username}${tag ? ` · ${tag}` : ""}`, icon: <Avatar person={p} size={28} />, keywords: [p.username] };
-    };
-    const you: GlassSearchItem = {
-      value: me.username,
-      label: me.name || me.username,
-      description: `@${me.username} · that's you`,
-      icon: <Avatar person={{ name: me.name, username: me.username, tint: "#e9e0cc" }} size={28} />,
-      keywords: [me.username],
+    const item = (p: Person, tag = ""): GlassSearchItem => ({
+      value: p.username,
+      label: p.name || p.username,
+      description: `@${p.username}${tag && ` · ${tag}`}`,
+      icon: <Avatar person={p} size={28} />,
+      keywords: [p.username],
+    });
+    const you = item({ ...me, photo }, "that's you");
+    const isFriend = new Set(friends.map((p) => p.username));
+    const search = async (query: string, signal: AbortSignal) => {
+      const q = query.trim();
+      if (q.replace(/^@/, "").length < 2) return [];
+      // Once typing pauses, not on every letter.
+      await new Promise((r) => window.setTimeout(r, 220));
+      if (signal.aborted) return [];
+      const answer = await api<{ walls: Found[] }>(`/walls?q=${encodeURIComponent(q)}`);
+      if (!answer.ok) return [];
+      return answer.walls.filter((w) => !isFriend.has(w.username)).map((w) => item({ ...w, photo: photoUrl(w.photo) }, w.private ? "Friends only" : w.closed ? "Closed" : ""));
     };
     return [
-      { value: "friends", label: "Friends", icon: <PeopleIcon />, items: FRIENDS.map(item) },
-      { value: "walls", label: "Everyone", icon: <WallIcon />, items: [you, ...PEOPLE.filter((p) => !FRIENDS.includes(p)).map(item)] },
+      { value: "friends", label: "Friends", icon: <PeopleIcon />, items: friends.map((p) => item(p, "Friend")) },
+      { value: "walls", label: "Everyone", icon: <WallIcon />, items: [you], search },
     ];
-  }, [me]);
+  }, [me, photo, friends]);
 
   return (
     <div ref={boxRef} className="find min-w-0 flex-1">

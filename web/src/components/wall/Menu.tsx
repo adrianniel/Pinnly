@@ -12,7 +12,7 @@ import { MenuIcon, type MenuIconName } from "./MenuIcon";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
 import { REWARDS, RewardsPanel } from "./Rewards";
 import { FeedbackPanel } from "./Feedback";
-import { FRIENDS } from "./sample";
+import { useFriends } from "./friends";
 import { TRAVEL } from "./travel";
 import { signOut } from "../newWall";
 
@@ -30,7 +30,6 @@ export type MenuProps = {
   setAccount: (change: AccountChange) => Promise<boolean>;
   /** Notes on your wall: no set limit, only the room they take. */
   noteCount: number;
-  requests?: number;
   /** Edit mode, on your own wall; elsewhere the item goes there. */
   onEdit?: () => void;
   onUpgrade: () => void;
@@ -44,11 +43,12 @@ export type MenuProps = {
 type View = "home" | "profile" | "topics" | "pinned" | "friends" | "rewards" | "plan" | "settings" | "feedback";
 
 export function Menu(props: MenuProps) {
-  const { me, photo, account, onEdit, onTopic, onClose, noteCount, requests = 0 } = props;
+  const { me, photo, account, onEdit, onTopic, onClose, noteCount } = props;
   const plus = account.plan === "plus";
   const router = useRouter();
   const [view, setView] = useState<View>("home");
   const pinned = usePinned();
+  const { friends, incoming } = useFriends();
   const [leaving, setLeaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -113,7 +113,7 @@ export function Menu(props: MenuProps) {
         {view === "home" && (
           <div className="menu-page is-home">
             <button type="button" className="menu-me" onClick={() => setView("profile")}>
-              <Avatar person={{ name: me.name, username: me.username, tint: "#e9e0cc" }} photo={photo} size={52} />
+              <Avatar person={{ ...me, photo }} size={52} />
               <span>
                 <b>{me.name}</b>
                 <small>@{me.username}</small>
@@ -145,8 +145,8 @@ export function Menu(props: MenuProps) {
             </Group>
 
             <Group label="People">
-              <Item icon="friends" title="Friends" sub="Your friends, and requests" badge={requests} onClick={() => setView("friends")} />
-              <Item icon="rewards" title="Rewards" sub={rewardSub(FRIENDS.length)} onClick={() => setView("rewards")} />
+              <Item icon="friends" title="Friends" sub="Your friends, and requests" badge={incoming.length} onClick={() => setView("friends")} />
+              <Item icon="rewards" title="Rewards" sub={rewardSub(friends.length)} onClick={() => setView("rewards")} />
               <Item icon="pinned" title="My pinned notes" sub="Notes you left on other walls" count={pinned?.length} onClick={() => setView("pinned")} />
             </Group>
 
