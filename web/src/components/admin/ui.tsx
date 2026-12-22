@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Avatar } from "../wall/Avatar";
-import { USERS, type AdminUser, type UserStatus } from "./data";
-import { useAdminState } from "./store";
+import type { UserStatus } from "./data";
 
 /*
  * The admin side's building blocks, shared by every screen so they look and
@@ -73,31 +72,21 @@ export function Badge({ tone = "muted", children }: { tone?: Tone; children: Rea
 const STATUS_TONE: Record<UserStatus, Tone> = { active: "ok", warned: "warn", suspended: "bad", banned: "bad" };
 export const StatusBadge = ({ status }: { status: UserStatus }) => <Badge tone={STATUS_TONE[status]}>{status}</Badge>;
 
-/** Avatar, name and @username; the name opens their profile in Users. Give `person` for a real account; a username alone is looked up in the sample ones. */
-export function Person({ size = 28, sub, ...who }: { size?: number; sub?: ReactNode } & ({ username: string; person?: undefined } | { person: { username: string; name: string; photo?: string | null } })) {
-  const username = who.person?.username ?? (who as { username: string }).username;
-  const u = who.person ?? USERS.find((x) => x.username === username);
-  const person = { name: u?.name ?? username, username, photo: who.person?.photo };
+/** Avatar, name and @username; the name opens their profile in Users. Null once their account is gone. */
+export function Person({ person, size = 28, sub }: { person: { username: string; name: string; photo?: string | null } | null; size?: number; sub?: ReactNode }) {
+  if (!person) return <span className="text-sm text-ink-soft">Deleted account</span>;
+  const { username, name } = person;
   return (
     <span className="adm-person">
-      <Avatar person={person} size={size} />
+      <Avatar person={{ name, username, photo: person.photo }} size={size} />
       <span className="min-w-0">
         <Link className="adm-person-name" href={`/admin/users?u=${encodeURIComponent(username)}`}>
-          {u?.name ?? `@${username}`}
+          {name}
         </Link>
         <span className="adm-person-sub">{sub ?? `@${username}`}</span>
       </span>
     </span>
   );
-}
-
-/** The sample users with the admin's changes on top (status, verified). */
-export function useUsers(): AdminUser[] {
-  const s = useAdminState();
-  return USERS.map((u) => {
-    const o = s.users[u.username];
-    return o ? { ...u, status: o.status ?? u.status, verified: o.verified ?? u.verified } : u;
-  });
 }
 
 /* ------------------------------------------------------------ Controls */

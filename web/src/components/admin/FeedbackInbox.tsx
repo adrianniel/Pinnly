@@ -4,16 +4,15 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Feedback, FeedbackKind } from "../wall/Feedback";
-import { agoMs, allFeedback, userBy, type AdminFeedback } from "./data";
-import { act, useAdminState, type AdminState } from "./store";
-import { Badge, Card, Chips, Drawer, Empty, PageHead, Person, SearchBox, Split, Stat, toast, type Tone } from "./ui";
+import { agoMs } from "./data";
+import { ask, send, short, toInbox, useLive, type Inbox, type LiveFeedback } from "./live";
+import { Badge, Card, Chips, Drawer, Empty, Loading, PageHead, Person, SearchBox, Split, Stat, toast, type Tone } from "./ui";
 import "./feedback.css";
 
 /*
  * The inbox for Feedback & suggestions, sent from the site menu. Opening one
  * marks it read; the team sets where it stands (planned, fixed, closed) and
- * writes back when the sender said that's okay. Every change goes through
- * act(), so it lands in the audit log. ?f=<id> opens one directly.
+ * writes back when the sender said that's okay. ?f=<id> opens one directly.
  */
 
 type Status = Feedback["status"];
@@ -48,20 +47,8 @@ const TOPICS: { id: string; label: string; match: RegExp }[] = [
 
 /* ------------------------------------------------------------ Helpers */
 
-const statusIn = (s: AdminState, f: AdminFeedback): Status => s.feedback[f.id]?.status ?? f.status;
-const replyIn = (s: AdminState, f: AdminFeedback) => s.feedback[f.id]?.reply;
-
-const withStatus = (s: AdminState, ids: string[], status: Status): AdminState => ({
-  ...s,
-  feedback: ids.reduce((all, id) => ({ ...all, [id]: { ...all[id], status } }), s.feedback),
-});
-
-/** Feedback sent on this device has a long id; keep the log short. */
-const short = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
 const clip = (text: string, n = 60) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const firstName = (username: string) => userBy(username)?.name.split(" ")[0] ?? username;
-
 /** Midnight on the 1st of this month. */
 function monthStart() {
   const d = new Date();
@@ -73,27 +60,11 @@ function monthStart() {
 const fullDate = (at: number) =>
   new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Sample feedback plus what was sent on this device; localStorage, so after mount. */
-function useFeedback() {
-  const [list, setList] = useState<AdminFeedback[] | null>(null);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
-    setList(allFeedback());
-    // Feedback sent from another tab shows up here too.
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "pinnly:feedback") setList(allFeedback());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-  return list;
-}
-
 /* ------------------------------------------------------------ Page */
 
 export function FeedbackInbox() {
-  const state = useAdminState();
-  const list = useFeedback();
+  const { data, setData, error, load } = useLive("/feedback", toInbox);
+  const list = data?.feedback;
   const router = useRouter();
   const openId = useSearchParams().get("f");
   const [status, setStatus] = useState<Status | "all">("new");
@@ -107,24 +78,33 @@ export function FeedbackInbox() {
   const openItem = useCallback((id: string) => router.replace(`/admin/feedback?f=${encodeURIComponent(id)}`, { scroll: false }), [router]);
   const close = useCallback(() => router.replace("/admin/feedback", { scroll: false }), [router]);
 
-  // Opening a new one marks it read (a link with ?f= counts too). The ref keeps
-  // it to one log line, even when React runs the effect twice in dev.
+  // Opening a new one marks it read (a link with ?f= counts too), once.
   const markedRef = useRef<string | null>(null);
+  const unread = open?.status === "new" ? open.id : null;
   useEffect(() => {
-    if (!open || statusIn(state, open) !== "new" || markedRef.current === open.id) return;
-    markedRef.current = open.id;
-    act((s) => withStatus(s, [open.id], "read"), { action: "Read feedback", target: `feedback ${short(open.id)}`, detail: clip(open.message), area: "feedback" });
-  }, [open, state]);
+    if (!unread || markedRef.current === unread) return;
+    markedRef.current = unread;
+    void ask<Inbox>(`/feedback/${unread}/status`, { status: "read" }).then((answer) => answer.ok && setData(toInbox(answer)));
+  }, [unread, setData]);
+
+  /** Change one, and show the inbox as it is after. */
+  const change = async (path: string, body: object, done: string) => {
+    const answer = await send<Inbox>(`/feedback/${path}`, body);
+    if (!answer) return false;
+    setData(toInbox(answer));
+    toast(done);
+    return true;
+  };
 
   /* Counts */
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  for (const f of items) byStatus[statusIn(state, f)]++;
+  for (const f of items) byStatus[f.status]++;
   // Dates only once the list is in (client), so the server render never reads the clock or locale.
   const since = list ? monthStart() : null;
   const thisMonth = since ? items.filter((f) => f.at >= since.getTime()).length : 0;
-  const canReply = items.filter((f) => f.reply);
-  const replied = canReply.filter((f) => replyIn(state, f)).length;
-  const waiting = canReply.filter((f) => !replyIn(state, f) && statusIn(state, f) !== "closed").length;
+  const canReply = items.filter((f) => f.mayReply);
+  const replied = canReply.filter((f) => f.reply).length;
+  const waiting = canReply.filter((f) => !f.reply && f.status !== "closed").length;
 
   const topics = TOPICS.map((t) => ({ ...t, items: items.filter((f) => t.match.test(f.message)) }))
     .filter((t) => t.items.length > 0)
@@ -135,21 +115,16 @@ export function FeedbackInbox() {
 
   /* Filters */
   const needle = q.trim().toLowerCase();
-  const inStatus = items.filter((f) => status === "all" || statusIn(state, f) === status);
-  const matches = (f: AdminFeedback) =>
+  const inStatus = items.filter((f) => status === "all" || f.status === status);
+  const matches = (f: LiveFeedback) =>
     (kind === "all" || f.kind === kind) &&
     (!activeTopic || activeTopic.match.test(f.message)) &&
-    (!needle || [f.message, f.username, userBy(f.username)?.name ?? "", f.page].some((s) => s.toLowerCase().includes(needle)));
+    (!needle || [f.message, f.from?.username ?? "", f.from?.name ?? "", f.page].some((s) => s.toLowerCase().includes(needle)));
   // The open one stays in place, even once it no longer fits the filter (a new one turns read).
-  const shown = items.filter((f) => f.id === openId || ((status === "all" || statusIn(state, f) === status) && matches(f)));
+  const shown = items.filter((f) => f.id === openId || ((status === "all" || f.status === status) && matches(f)));
   const at = shown.findIndex((f) => f.id === openId);
 
-  const markAllRead = () => {
-    const ids = items.filter((f) => statusIn(state, f) === "new").map((f) => f.id);
-    if (!ids.length) return;
-    act((s) => withStatus(s, ids, "read"), { action: "Marked all feedback read", target: "feedback", detail: plural(ids.length, "message"), area: "feedback" });
-    toast(`${plural(ids.length, "message")} marked read`);
-  };
+  const markAllRead = () => change("read-all", {}, `${plural(byStatus.new, "message")} marked read`);
 
   const clearFilters = () => {
     setStatus("all");
@@ -157,6 +132,8 @@ export function FeedbackInbox() {
     setTopic(null);
     setQ("");
   };
+
+  if (!data) return <Loading error={error} onRetry={load} />;
 
   return (
     <>
@@ -226,7 +203,7 @@ export function FeedbackInbox() {
         </Card>
       </div>
 
-      <Card title="Inbox" aside={list && <span className="adm-kicker">{plural(shown.length, "message")}</span>}>
+      <Card title="Inbox" aside={<span className="adm-kicker">{data.total > items.length ? `Newest ${items.length} of ${data.total}` : plural(shown.length, "message")}</span>}>
         <div className="adm-feedback-filters">
           <Chips
             label="Status"
@@ -258,9 +235,7 @@ export function FeedbackInbox() {
           )}
         </div>
 
-        {!list ? (
-          <p className="py-8 text-center text-sm text-ink-soft">Loading feedback…</p>
-        ) : shown.length === 0 ? (
+        {shown.length === 0 ? (
           <Empty title={status === "new" && !needle && kind === "all" && !activeTopic ? "All caught up" : "Nothing here"}>
             {status === "new" && !needle && kind === "all" && !activeTopic ? "There's nothing new to read. " : "No feedback fits these filters. "}
             <button type="button" className="adm-feedback-link" onClick={clearFilters}>
@@ -270,7 +245,7 @@ export function FeedbackInbox() {
         ) : (
           <ul className="adm-feedback-list">
             {shown.map((f) => (
-              <Row key={f.id} f={f} status={statusIn(state, f)} replied={!!replyIn(state, f)} isOpen={f.id === openId} onOpen={openItem} />
+              <Row key={f.id} f={f} isOpen={f.id === openId} onOpen={openItem} />
             ))}
           </ul>
         )}
@@ -279,8 +254,7 @@ export function FeedbackInbox() {
       {open && (
         <FeedbackDrawer
           f={open}
-          status={statusIn(state, open)}
-          reply={replyIn(state, open)}
+          change={change}
           onClose={close}
           newer={at > 0 ? () => openItem(shown[at - 1].id) : undefined}
           older={at >= 0 && at < shown.length - 1 ? () => openItem(shown[at + 1].id) : undefined}
@@ -290,16 +264,20 @@ export function FeedbackInbox() {
   );
 }
 
+/** Send a change to the inbox; true if it went through. */
+type Change = (path: string, body: object, done: string) => Promise<boolean>;
+
 /* ------------------------------------------------------------ List row */
 
-function Row({ f, status, replied, isOpen, onOpen }: { f: AdminFeedback; status: Status; replied: boolean; isOpen: boolean; onOpen: (id: string) => void }) {
+function Row({ f, isOpen, onOpen }: { f: LiveFeedback; isOpen: boolean; onOpen: (id: string) => void }) {
+  const { status } = f;
   return (
     <li className={`adm-feedback-item ${status === "new" ? "is-new" : ""} ${isOpen ? "is-open" : ""}`}>
       <div className="adm-feedback-top">
         <Badge tone={KIND[f.kind].tone}>{KIND[f.kind].label}</Badge>
         <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
-        {f.reply && <Badge tone="muted">Can reply</Badge>}
-        {replied && (
+        {f.mayReply && <Badge tone="muted">Can reply</Badge>}
+        {f.reply && (
           <span className="adm-feedback-replied">
             <ReplyIcon /> Replied
           </span>
@@ -312,7 +290,7 @@ function Row({ f, status, replied, isOpen, onOpen }: { f: AdminFeedback; status:
         <span className="adm-feedback-msg">{f.message}</span>
       </button>
       <div className="adm-feedback-foot">
-        <Person username={f.username} size={24} />
+        <Person person={f.from} size={24} />
         <span className="adm-feedback-page">from {f.page}</span>
       </div>
     </li>
@@ -323,29 +301,19 @@ function Row({ f, status, replied, isOpen, onOpen }: { f: AdminFeedback; status:
 
 function FeedbackDrawer({
   f,
-  status,
-  reply,
+  change,
   onClose,
   newer,
   older,
 }: {
-  f: AdminFeedback;
-  status: Status;
-  reply?: string;
+  f: LiveFeedback;
+  change: Change;
   onClose: () => void;
   newer?: () => void;
   older?: () => void;
 }) {
-  const setStatus = (next: Status) => {
-    if (next === status) return;
-    act((s) => withStatus(s, [f.id], next), {
-      action: `Marked feedback ${STATUS[next].label.toLowerCase()}`,
-      target: `feedback ${short(f.id)}`,
-      detail: clip(f.message),
-      area: "feedback",
-    });
-    toast(`Marked ${STATUS[next].label.toLowerCase()}`);
-  };
+  const { status } = f;
+  const setStatus = (next: Status) => next !== status && void change(`${f.id}/status`, { status: next }, `Marked ${STATUS[next].label.toLowerCase()}`);
 
   return (
     <Drawer
@@ -369,7 +337,7 @@ function FeedbackDrawer({
       <div className="flex flex-wrap gap-1.5">
         <Badge tone={KIND[f.kind].tone}>{KIND[f.kind].label}</Badge>
         <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
-        {f.reply ? <Badge tone="muted">Can reply</Badge> : <Badge tone="muted">No contact</Badge>}
+        {f.mayReply ? <Badge tone="muted">Can reply</Badge> : <Badge tone="muted">No contact</Badge>}
       </div>
 
       <blockquote className="adm-note is-paper adm-feedback-full">
@@ -380,7 +348,7 @@ function FeedbackDrawer({
       <dl className="adm-dl adm-feedback-dl">
         <dt>From</dt>
         <dd>
-          <Person username={f.username} size={24} />
+          <Person person={f.from} size={24} />
         </dd>
         <dt>Sent from</dt>
         <dd>
@@ -393,7 +361,7 @@ function FeedbackDrawer({
           {fullDate(f.at)} <span className="font-normal text-ink-soft">· {agoMs(f.at)}</span>
         </dd>
         <dt>May we reply?</dt>
-        <dd>{f.reply ? "Yes" : "No, they asked not to be contacted"}</dd>
+        <dd>{f.mayReply ? "Yes" : f.from ? "No, they asked not to be contacted" : "No, their account is gone"}</dd>
       </dl>
 
       <section aria-labelledby="fb-status">
@@ -410,15 +378,18 @@ function FeedbackDrawer({
         </div>
       </section>
 
-      <ReplyBox key={f.id} f={f} reply={reply} />
+      <ReplyBox key={f.id} f={f} change={change} />
     </Drawer>
   );
 }
 
 /** The team's reply: a box when they said we may write back, the sent message once it's gone. */
-function ReplyBox({ f, reply }: { f: AdminFeedback; reply?: string }) {
+function ReplyBox({ f, change }: { f: LiveFeedback; change: Change }) {
   const [draft, setDraft] = useState("");
-  const name = firstName(f.username);
+  const [busy, setBusy] = useState(false);
+  const { reply } = f;
+  const username = f.from?.username;
+  const name = f.from?.name.split(" ")[0] ?? "";
   const templates: [string, string][] = [
     ["Thanks", `Hi ${name}, thank you for this! We read every message.`],
     ["It's planned", `Hi ${name}, great idea. It's on our list now, and we'll let you know when it's out.`],
@@ -432,29 +403,25 @@ function ReplyBox({ f, reply }: { f: AdminFeedback; reply?: string }) {
         <p className="adm-label">Your reply</p>
         <p className="adm-feedback-bubble">{reply}</p>
         <small className="adm-feedback-bubble-meta">
-          <ReplyIcon /> Sent as the Pinnly team to @{f.username}
+          <ReplyIcon /> Sent as the Pinnly team to {username ? `@${username}` : "a deleted account"}
         </small>
       </section>
     );
 
-  if (!f.reply)
+  if (!f.mayReply)
     return (
       <section aria-label="Reply" className="adm-feedback-noreply">
         <p className="font-semibold">No reply for this one</p>
-        <p className="text-sm text-ink-soft">They asked not to be contacted about it. You can still mark it planned or fixed to keep track.</p>
+        <p className="text-sm text-ink-soft">{f.from && !f.from.deleted ? "They asked not to be contacted about it." : "Their account is gone."} You can still mark it planned or fixed to keep track.</p>
       </section>
     );
 
-  const send = () => {
+  const sendReply = async () => {
     const text = draft.trim();
-    if (!text) return;
-    act((s) => ({ ...s, feedback: { ...s.feedback, [f.id]: { ...s.feedback[f.id], reply: text } } }), {
-      action: "Replied to feedback",
-      target: `@${f.username}`,
-      detail: clip(text, 120),
-      area: "feedback",
-    });
-    toast("Reply sent");
+    if (!text || busy) return;
+    setBusy(true);
+    await change(`${f.id}/reply`, { text }, "Reply sent");
+    setBusy(false);
   };
 
   return (
@@ -462,11 +429,11 @@ function ReplyBox({ f, reply }: { f: AdminFeedback; reply?: string }) {
       className="adm-field"
       onSubmit={(e) => {
         e.preventDefault();
-        send();
+        void sendReply();
       }}
     >
       <label htmlFor={`fb-reply-${f.id}`} className="adm-label">
-        Reply to @{f.username}
+        Reply to @{username}
       </label>
       <div className="adm-chips is-small" role="group" aria-label="Start from">
         {templates.map(([label, text]) => (
@@ -485,8 +452,8 @@ function ReplyBox({ f, reply }: { f: AdminFeedback; reply?: string }) {
         onChange={(e) => setDraft(e.target.value)}
       />
       <div className="flex items-center justify-between gap-3">
-        <small className="text-xs text-ink-soft">{draft.length} / 1000 · They see it as from the Pinnly team.</small>
-        <button type="submit" className="adm-btn is-ember is-small" disabled={!draft.trim()}>
+        <small className="text-xs text-ink-soft">{draft.length} / 1000 · They see it in Feedback and by email.</small>
+        <button type="submit" className="adm-btn is-ember is-small" disabled={!draft.trim() || busy}>
           Send reply
         </button>
       </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, photoUrl, type Answer } from "../api";
 import type { ReportReason, ReportStatus, UserStatus } from "./data";
+import type { Feedback, FeedbackKind } from "../wall/Feedback";
 import { toast } from "./ui";
 
 /*
@@ -19,7 +20,7 @@ export type LogEntry = {
   id: string;
   /** Epoch ms. */
   at: number;
-  area: "users" | "reports" | "site" | "session";
+  area: "users" | "reports" | "content" | "feedback" | "income" | "site" | "session";
   action: string;
   target: string;
   detail?: string;
@@ -99,6 +100,130 @@ const REASON: Record<Reason, ReportReason> = {
   OTHER: "Something else",
 };
 
+/** Something with a person who may be gone, their photo made an address on this site. */
+const withFrom = <T extends { from: LivePerson | null }>(x: T): T => ({ ...x, from: x.from && withPhoto(x.from) });
+
+/* ------------------------------------------------------------ Feedback */
+
+export type LiveFeedback = {
+  id: string;
+  kind: FeedbackKind;
+  message: string;
+  page: string;
+  /** They said yes, and there's still someone to write to. */
+  mayReply: boolean;
+  status: Feedback["status"];
+  reply: string | null;
+  /** Epoch ms. */
+  at: number;
+  /** Null once their account is gone. */
+  from: LivePerson | null;
+};
+export type Inbox = { total: number; feedback: LiveFeedback[] };
+export const toInbox = (a: Inbox): Inbox => ({ total: a.total, feedback: a.feedback.map(withFrom) });
+
+/* ------------------------------------------------------------ Notes and walls */
+
+export type NoteFilter = "all" | "reported" | "held" | "hidden" | "anonymous";
+export type LiveNote = {
+  id: string;
+  message: string;
+  anonymous: boolean;
+  signedAs: string | null;
+  at: number;
+  /** On the wall, hidden by the team, held for a blocked word, or taken down by the wall's owner. */
+  state: "up" | "hidden" | "held" | "gone";
+  heldFor: string | null;
+  approved: boolean;
+  reports: number;
+  /** The report it was removed over, if one was. */
+  removedBy: string | null;
+  sender: LivePerson;
+  wall: LivePerson;
+};
+export type NoteList = { total: number; words: string[]; counts: Record<NoteFilter, number>; notes: LiveNote[] };
+export const toNotes = (a: NoteList): NoteList => ({ ...a, notes: a.notes.map((n) => ({ ...n, sender: withPhoto(n.sender), wall: withPhoto(n.wall) })) });
+
+export type LiveWall = {
+  owner: LivePerson;
+  extensions: number;
+  private: boolean;
+  closed: boolean;
+  /** Closed by the team, till then (null: until reopened). */
+  team: { until: number | null } | null;
+  notes: number;
+  reports: number;
+  activeAt: number;
+};
+export type WallList = { total: number; walls: LiveWall[] };
+export const toWalls = (a: WallList): WallList => ({ total: a.total, walls: a.walls.map((w) => ({ ...w, owner: withPhoto(w.owner) })) });
+
+/* ------------------------------------------------------------ Announcements and settings */
+
+export type Audience = "everyone" | "free" | "plus";
+export type LiveAnnouncement = { id: string; title: string; body: string; audience: Audience; at: number; active: boolean };
+export type Board = { reach: Record<Audience, number>; announcements: LiveAnnouncement[] };
+export const toBoard = (a: Board): Board => a;
+
+export type Settings = {
+  maintenance: boolean;
+  signups: boolean;
+  anonymous: boolean;
+  blockedWords: string[];
+  /** Hours. */
+  newAccountWait: number;
+  pinsPerHour: number;
+  /** In pesos. */
+  extensionPrice: number;
+  revealPrice: number;
+  /** Friends it takes. */
+  extensionReward: number;
+  revealReward: number;
+};
+export type Sheet = {
+  settings: Settings;
+  changed: Record<"site" | "safety" | "prices" | "rewards", { at: number; detail: string | null } | null>;
+  signIns: { id: string; at: number }[];
+  signedOutAll: number | null;
+};
+export const toSheet = (a: Sheet): Sheet => a;
+
+/* ------------------------------------------------------------ Income and overview */
+
+export type Product = "extension" | "reveal";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+export type LivePayment = {
+  id: string;
+  product: Product;
+  /** In pesos. */
+  amount: number;
+  status: PaymentStatus;
+  provider: string | null;
+  ref: string | null;
+  at: number;
+  from: LivePerson | null;
+};
+export type Till = { total: number; people: number; payments: LivePayment[] };
+export const toTill = (a: Till): Till => ({ ...a, payments: a.payments.map(withFrom) });
+
+type TodoReport<R> = { id: string; reason: R; at: number; message: string; wall: string; alsoReported: number };
+export type Today<R = ReportReason> = {
+  maintenance: boolean;
+  signupsOpen: boolean;
+  /** `on`: in about the last day. */
+  users: { total: number; week: number; before: number; on: number; paying: number };
+  counts: { open: number; escalated: number; feedback: number; problems: number; held: number };
+  open: TodoReport<R>[];
+  escalated: TodoReport<R>[];
+  feedback: LiveFeedback[];
+  watch: { username: string; name: string; reports: number }[];
+  signups: number[];
+  sales: { at: number; amount: number; product: Product }[];
+  recent: LogEntry[];
+};
+const inWords = (r: TodoReport<Reason>) => ({ ...r, reason: REASON[r.reason] });
+export const toToday = (a: Today<Reason>): Today => ({ ...a, open: a.open.map(inWords), escalated: a.escalated.map(inWords), feedback: a.feedback.map(withFrom) });
+
 export type Queue = { counts: Record<ReportStatus, number>; reports: LiveReport[] };
 export type RawQueue = { counts: Queue["counts"]; reports: (Omit<LiveReport, "reason"> & { reason: Reason })[]; logs?: string[] };
 
@@ -150,12 +275,16 @@ export function onOut(fn: () => void) {
   return () => window.removeEventListener(OUT, fn);
 }
 
-/** Something from the API, loaded on arrival. `read` must stay the same between renders. */
+/** Something from the API, loaded on arrival, and again when the path changes (what was there stays meanwhile). `read` must stay the same between renders. */
 export function useLive<Raw, T>(path: string, read: (raw: Raw) => T) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
+  // Asked again before the answer came: only the last one counts.
+  const last = useRef(0);
   const load = useCallback(async () => {
+    const turn = ++last.current;
     const answer = await ask<Raw>(path);
+    if (turn !== last.current) return;
     if (answer.ok) {
       setData(read(answer));
       setError("");

@@ -42,10 +42,6 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-/** Screens still on sample data: what's done there changes nothing on Pinnly. */
-const SAMPLES = ["/admin/content", "/admin/feedback", "/admin/income", "/admin/announcements", "/admin/settings"];
-const isSample = (path: string) => path === "/admin" || SAMPLES.some((p) => path.startsWith(p));
-
 export function AdminShell({ children }: { children: ReactNode }) {
   const [gate, setGate] = useState<Gate | null>(null);
   const [error, setError] = useState("");
@@ -276,11 +272,6 @@ function Frame({ children, look, onSignOut }: { children: ReactNode; look: () =>
             <span className="hidden sm:inline">@{me.username}</span>
           </div>
         </header>
-        {isSample(path) && (
-          <p className="adm-banner" role="status">
-            Sample data. This page isn&apos;t connected yet, so nothing you do here changes Pinnly.
-          </p>
-        )}
         <main className="adm-page">{children}</main>
       </div>
       <Toasts />

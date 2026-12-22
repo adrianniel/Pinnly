@@ -1,3 +1,5 @@
+"use client";
+
 /*
  * Pricing and About, each on its own far-off part of the wall. Pricing is three
  * cards pinned side by side (two plans and the Reveal add-on); on a phone they swipe one at a time, like How it
@@ -5,11 +7,13 @@
  */
 
 import { BackHome } from "./BackHome";
+import { Price } from "./site";
 import { StringBoard } from "./StringBoard";
 
 type Plan = {
   name: string;
-  price: string;
+  /** Free unless it's something you buy. */
+  price?: "extension" | "reveal";
   per: string;
   size: string;
   lead?: string;
@@ -23,7 +27,6 @@ type Plan = {
 const PLANS: Plan[] = [
   {
     name: "Free",
-    price: "₱0",
     per: "free, for good",
     size: "A 1,200 × 1,200 px wall. No note limit: pin as many as fit, close but never overlapping.",
     perks: [
@@ -39,7 +42,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Wall+",
-    price: "₱49",
+    price: "extension",
     per: "one-time, per wall extension",
     size: "Each one adds another 1,200 × 1,200 px on the side you choose: room for many more notes. One doubles your wall.",
     lead: "Everything in Free, plus:",
@@ -56,7 +59,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Reveal",
-    price: "₱99",
+    price: "reveal",
     per: "per note",
     size: "Wondering who pinned a note? Reveal one and find out, anonymous or not.",
     kind: "reveal",
@@ -92,7 +95,7 @@ export function PricingRegion() {
               {plan.kind && <span className="price-badge">{plan.kind === "plus" ? "Premium" : "Add-on"}</span>}
             </h3>
             <p className="mt-1 flex items-baseline gap-2">
-              <span className="font-display text-4xl font-bold tracking-tight">{plan.price}</span>
+              <span className="font-display text-4xl font-bold tracking-tight">{plan.price ? <Price of={plan.price} /> : "₱0"}</span>
               <span className="text-sm text-ink-soft">{plan.per}</span>
             </p>
             <p className="mt-3 text-sm leading-relaxed text-ink-soft">{plan.size}</p>

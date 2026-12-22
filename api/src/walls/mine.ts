@@ -4,6 +4,7 @@ import { db, transact } from '../db.js'
 import { Prisma, type User, type Wall } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
+import { teamClosing } from './closed.js'
 import { dropPhoto, keepPhoto, MAX_PHOTO, photoPath } from './photos.js'
 import { photoFits, problem, px } from './space.js'
 import { DEFAULT_TOPICS, inOrder, MAX_TOPICS, startTopics } from './topics.js'
@@ -45,6 +46,7 @@ async function whole(tx: Tx, userId: string) {
       plan: plus ? 'plus' : 'free',
       private: wall.friendsOnly,
       closed: wall.closed,
+      teamClosed: teamClosing(wall),
       deletesUsed: wall.deletedCount,
       topics: inOrder(wall.topics),
       photoAt: { x: wall.photoX, y: wall.photoY },
@@ -191,7 +193,7 @@ mine.delete('/topics/:name', async (req, res) => {
 mine.get('/pinned', async (req, res) => {
   const { user } = await mineOf(req, res)
   const notes = await db.note.findMany({
-    where: { authorId: user.id, deletedAt: null, wall: { owner: { deletedAt: null, status: { not: 'BANNED' } } } },
+    where: { authorId: user.id, OR: [{ deletedAt: null }, { heldFor: { not: null }, approvedAt: null, removedByTeam: false }], wall: { owner: { deletedAt: null, status: { not: 'BANNED' } } } },
     include: { wall: { select: { owner: { select: { username: true } } } } },
     orderBy: { createdAt: 'desc' },
     take: 200,
@@ -203,6 +205,8 @@ mine.get('/pinned', async (req, res) => {
       wall: n.wall.owner.username,
       message: n.message,
       anonymous: n.anonymous,
+      // Waiting for the team: not on the wall yet.
+      held: !!n.deletedAt,
       color: n.color.toLowerCase(),
       pinnedAt: n.createdAt.toISOString(),
     })),

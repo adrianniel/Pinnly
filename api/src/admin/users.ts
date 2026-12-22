@@ -12,7 +12,7 @@ export const users = Router()
 
 const DAY = 24 * 60 * 60_000
 /** A session is renewed as it's used, a day at most behind: its end tells when it was last on. */
-const SESSION = 30 * DAY
+export const SESSION = 30 * DAY
 /** The list is filtered on the page: past this many accounts it needs paging. */
 const MOST = 5000
 

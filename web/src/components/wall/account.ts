@@ -20,6 +20,8 @@ export type Account = {
   private: boolean;
   /** Closed: people can still look, but no one can pin. */
   closed: boolean;
+  /** Closed by the team, till then (epoch ms; null: until they open it). */
+  teamClosed: { until: number | null } | null;
   deletesUsed: number;
   /** The wall's topics (Wall+): the built-in ones, then any added. */
   topics: string[];
@@ -40,7 +42,7 @@ type ApiMine = { wall: Account & NewWall; notes: ApiNote[] };
 
 const START: Mine = {
   me: null,
-  account: { bio: "", plan: "free", private: false, closed: false, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } },
+  account: { bio: "", plan: "free", private: false, closed: false, teamClosed: null, deletesUsed: 0, topics: [...DEFAULT_TOPICS], photoAt: { x: 0, y: 0 } },
   notes: [],
 };
 

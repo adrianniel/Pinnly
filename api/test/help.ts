@@ -15,6 +15,8 @@ const host = new URL(process.env.DATABASE_URL ?? 'mysql://missing').hostname
 if (!['127.0.0.1', 'localhost'].includes(host) || process.env.NODE_ENV === 'production') throw new Error('These tests only run on a local database')
 const uploads = mkdtempSync(path.join(tmpdir(), 'pinnly-test-'))
 process.env.UPLOAD_DIR = uploads
+// Its own site settings: test files run side by side, and yours stay as they are.
+process.env.SITE_SETTINGS_ID = String(randomBytes(3).readUIntBE(0, 3) + 1000)
 
 const { app } = await import('../src/app.js')
 export const { db } = await import('../src/db.js')
@@ -40,6 +42,8 @@ beforeEach(() => resetLimits())
 after(async () => {
   const email = { endsWith: `.${run}@pinnly.test` }
   await db.adminLog.deleteMany({ where: { admin: { email } } })
+  await db.feedback.deleteMany({ where: { user: { email } } })
+  await db.siteSettings.deleteMany({ where: { id: Number(process.env.SITE_SETTINGS_ID) } })
   await db.note.deleteMany({ where: { author: { email } } })
   await db.emailCode.deleteMany({ where: { email } })
   await db.user.deleteMany({ where: { email } })

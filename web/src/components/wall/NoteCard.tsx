@@ -1,5 +1,6 @@
 "use client";
 
+import { Price } from "../site";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
@@ -146,7 +147,7 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
                 )}
               </p>
               <button type="button" className="pnote-btn is-reveal" onClick={() => onReveal?.(note)}>
-                Who pinned this? <b>₱99</b>
+                Who pinned this? <b><Price of="reveal" /></b>
               </button>
             </div>
           )}

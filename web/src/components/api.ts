@@ -27,6 +27,8 @@ export async function api<T = object>(path: string, body?: object, method = body
     });
     const data = (await res.json()) as Answer<T>;
     if (data.ok) return data;
+    // Every page hears of it: see site.ts.
+    if (data.error === "maintenance") window.dispatchEvent(new Event("pinnly-maintenance"));
     return { ok: false, error: data.error, message: data.message ?? "Something went wrong. Try again." };
   } catch {
     return OFFLINE;

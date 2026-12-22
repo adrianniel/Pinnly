@@ -2,15 +2,15 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { MouseEvent } from "react";
-import { PAYMENTS, REWARDS_GIVEN, USERS, agoHours, peso, userBy, type Payment, type PaymentStatus, type Product } from "./data";
-import { act, logOnly, useAdminState } from "./store";
-import { Badge, Bars, Card, Chips, Confirm, Drawer, Empty, PageHead, Person, SearchBox, Spark, Stat, toast, type Tone } from "./ui";
+import { agoMs, peso } from "./data";
+import { ask, short, toTill, useLive, type LivePayment, type LivePerson, type PaymentStatus, type Product, type Till } from "./live";
+import { Badge, Bars, Card, Chips, Drawer, Empty, Loading, PageHead, Person, SearchBox, Spark, Stat, toast, type Tone } from "./ui";
 import "./income.css";
 
 /*
  * Income: money in from Wall+ extensions and Reveals. One range at the top
  * scopes everything below it (stats, charts, top spenders, transactions).
- * Refunds the team makes are kept in the admin store and counted right away.
+ * Refunding from here comes with real payments.
  */
 
 type Range = "7" | "30" | "90" | "all";
@@ -27,43 +27,47 @@ const DAY = 86_400_000;
 const PAGE = 20;
 
 const PRODUCT_NAME: Record<Product, string> = { extension: "Wall+ extension", reveal: "Reveal" };
-const STATUS_TONE: Record<PaymentStatus, Tone> = { paid: "ok", refunded: "warn", failed: "bad" };
-const METHODS: Payment["method"][] = ["GCash", "Maya", "Card"];
+const STATUS_TONE: Record<PaymentStatus, Tone> = { pending: "info", paid: "ok", refunded: "warn", failed: "bad" };
 
 /* Category colours for the split bars, in fixed order (checked for colour-blind separation). */
 const SLOTS = ["adm-income-c1", "adm-income-c2", "adm-income-c3"];
 
-const REFUND_REASONS = ["Charged twice", "Didn't get what they paid for", "Goodwill"];
-
-/** A payment as it stands now: the team's refunds on top, and which day it falls on. */
-type Tx = Payment & { state: PaymentStatus; day: number };
+/** A payment, and which day it falls on. */
+type Tx = LivePayment & { day: number };
+const methodOf = (t: LivePayment) => t.provider ?? "Not known";
+/** Whose it is: payments of deleted accounts can't be told apart, so each counts alone. */
+const payer = (t: LivePayment) => t.from?.username ?? `gone:${t.id}`;
 
 /* ------------------------------------------------------------ Time */
 
-/*
- * "Now" is read only in the browser: the server render stays the same each
- * time (and Next can prerender it), then dates fill in after hydration.
- */
-let clientNow: number | null = null;
 /** Each minute, "now" moves on: a tab left open past midnight starts a new day. */
+let clock = Date.now();
 const subscribeNow = (fn: () => void) => {
   const t = window.setInterval(() => {
-    clientNow = Date.now();
+    clock = Date.now();
     fn();
   }, 60_000);
   return () => window.clearInterval(t);
 };
-const readNow = () => (clientNow ??= Date.now());
-const useNow = () => useSyncExternalStore(subscribeNow, readNow, () => null);
+const useNow = () =>
+  useSyncExternalStore(
+    subscribeNow,
+    () => clock,
+    () => clock,
+  );
 
-/** Which day a payment falls on: 0 is today. Calendar days once "now" is known. */
-function dayIndex(daysAgo: number, now: number | null) {
-  if (now === null) return Math.floor(daysAgo);
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-  const at = now - daysAgo * DAY;
-  return at >= midnight.getTime() ? 0 : Math.floor((midnight.getTime() - at) / DAY) + 1;
-}
+/** Midnight, that many days before today, by the calendar. */
+const dayStart = (now: number, daysAgo: number) => {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysAgo).getTime();
+};
+
+/** Which day a payment falls on: 0 is today. */
+const dayIndex = (at: number, now: number) => {
+  const d = new Date(at);
+  // Rounded: a day is an hour short or long when the clocks change.
+  return Math.max(0, Math.round((dayStart(now, 0) - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / DAY));
+};
 
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const longDate = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -86,14 +90,14 @@ type Sums = {
 function sum(list: Tx[]): Sums {
   const s: Sums = { net: 0, refunds: 0, refunded: 0, failed: 0, payers: new Set(), extensions: 0, reveals: 0, extensionAmount: 0, revealAmount: 0 };
   for (const t of list) {
-    if (t.state === "failed") s.failed++;
-    if (t.state === "refunded") {
+    if (t.status === "failed") s.failed++;
+    if (t.status === "refunded") {
       s.refunds++;
       s.refunded += t.amount;
     }
-    if (t.state !== "paid") continue;
+    if (t.status !== "paid") continue;
     s.net += t.amount;
-    s.payers.add(t.username);
+    s.payers.add(payer(t));
     if (t.product === "extension") {
       s.extensions++;
       s.extensionAmount += t.amount;
@@ -109,20 +113,19 @@ function sum(list: Tx[]): Sums {
 const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : undefined);
 
 /** Revenue per day (short ranges) or per week (long ones), oldest first. */
-function revenueSeries(list: Tx[], days: number, now: number | null) {
+function revenueSeries(list: Tx[], days: number, now: number) {
   const weekly = days > 30;
   const span = Number.isFinite(days) ? days : Math.max(0, ...list.map((t) => t.day)) + 1;
   const size = weekly ? 7 : 1;
   const sums: number[] = Array.from({ length: Math.ceil(span / size) }, () => 0);
   for (const t of list) {
     const b = Math.floor(t.day / size);
-    if (t.state === "paid" && b < sums.length) sums[b] += t.amount;
+    if (t.status === "paid" && b < sums.length) sums[b] += t.amount;
   }
   const label = (b: number) => {
-    if (weekly) return b === 0 ? "This week" : now === null ? `${b}w ago` : shortDate(now - (b * 7 + 6) * DAY);
+    if (weekly) return b === 0 ? "This week" : shortDate(dayStart(now, b * 7 + 6));
     if (b === 0) return "Today";
-    if (now === null) return `${b}d ago`;
-    return days <= 7 ? new Date(now - b * DAY).toLocaleDateString("en-US", { weekday: "short" }) : shortDate(now - b * DAY);
+    return days <= 7 ? new Date(dayStart(now, b)).toLocaleDateString("en-US", { weekday: "short" }) : shortDate(dayStart(now, b));
   };
   return { weekly, data: sums.map((value, b) => ({ value, label: label(b) })).reverse() };
 }
@@ -151,23 +154,22 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 /* ------------------------------------------------------------ Page */
 
 export function Income() {
-  const s = useAdminState();
+  const { data, error, load } = useLive("/income", toTill);
+  return data ? <Page data={data} /> : <Loading error={error} onRetry={load} />;
+}
+
+function Page({ data }: { data: Till }) {
   const now = useNow();
   const [range, setRange] = useState<Range>("30");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [refundId, setRefundId] = useState<string | null>(null);
 
   const days = RANGES.find((r) => r.value === range)?.days ?? Infinity;
   const rangeLabel = RANGES.find((r) => r.value === range)?.label ?? "All";
 
-  // Every payment with the team's refunds applied.
-  const all = useMemo<Tx[]>(() => {
-    const refunded = new Set(s.refunds);
-    return PAYMENTS.map((p) => ({ ...p, state: refunded.has(p.id) ? "refunded" : p.status, day: dayIndex(p.at, now) }));
-  }, [s.refunds, now]);
+  const all = useMemo<Tx[]>(() => data.payments.map((p) => ({ ...p, day: dayIndex(p.at, now) })), [data.payments, now]);
 
   const inRange = useMemo(() => all.filter((t) => t.day < days), [all, days]);
   const cur = useMemo(() => sum(inRange), [inRange]);
@@ -179,28 +181,28 @@ export function Income() {
 
   // Top spenders in this range.
   const top = useMemo(() => {
-    const by = new Map<string, { total: number; extensions: number; reveals: number }>();
+    const by = new Map<string, { from: LivePerson | null; total: number; extensions: number; reveals: number }>();
     for (const t of inRange) {
-      if (t.state !== "paid") continue;
-      const e = by.get(t.username) ?? { total: 0, extensions: 0, reveals: 0 };
+      if (t.status !== "paid") continue;
+      const e = by.get(payer(t)) ?? { from: t.from, total: 0, extensions: 0, reveals: 0 };
       e.total += t.amount;
       if (t.product === "extension") e.extensions++;
       else e.reveals++;
-      by.set(t.username, e);
+      by.set(payer(t), e);
     }
     return [...by.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 6);
   }, [inRange]);
 
   // By payment method, with failed payments (a provider having a bad day shows up here).
-  const methods = METHODS.map((m, i) => {
-    const list = inRange.filter((t) => t.method === m);
-    const paid = list.filter((t) => t.state === "paid");
-    const failed = list.filter((t) => t.state === "failed").length;
+  const methods = [...new Set(inRange.filter((t) => t.status !== "pending").map(methodOf))].sort().map((m, i) => {
+    const list = inRange.filter((t) => t.status !== "pending" && methodOf(t) === m);
+    const paid = list.filter((t) => t.status === "paid");
+    const failed = list.filter((t) => t.status === "failed").length;
     return {
       label: m,
       value: paid.reduce((n, t) => n + t.amount, 0),
       note: `${paid.length} paid${failed ? ` · ${failed} failed` : ""}`,
-      slot: SLOTS[i],
+      slot: SLOTS[i % SLOTS.length],
     };
   });
 
@@ -208,49 +210,26 @@ export function Income() {
   const searched = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^@/, "");
     if (!q) return inRange;
-    return inRange.filter((t) => {
-      const u = userBy(t.username);
-      return t.username.toLowerCase().includes(q) || t.ref.toLowerCase().includes(q) || t.id.includes(q) || (u?.name.toLowerCase().includes(q) ?? false);
-    });
+    return inRange.filter((t) => [t.from?.username, t.from?.name, t.ref, t.id].some((v) => v?.toLowerCase().includes(q)));
   }, [inRange, query]);
-  const visible = status === "all" ? searched : searched.filter((t) => t.state === status);
-  const count = (st: PaymentStatus) => searched.filter((t) => t.state === st).length;
+  const visible = status === "all" ? searched : searched.filter((t) => t.status === status);
+  const count = (st: PaymentStatus) => searched.filter((t) => t.status === st).length;
 
   const open = openId ? all.find((t) => t.id === openId) : undefined;
   // Stable, so the drawer doesn't grab focus again on every render.
   const closeDrawer = useCallback(() => setOpenId(null), []);
-  const refunding = refundId ? all.find((t) => t.id === refundId) : undefined;
-
-  const freeExt = REWARDS_GIVEN.extensions * s.settings.prices.extension;
-  const freeRev = REWARDS_GIVEN.reveals * s.settings.prices.reveal;
-
-  const whenOf = (t: Tx) => (now === null ? agoHours(t.at * 24) : longDate(now - t.at * DAY));
-
-  function refund(t: Tx, reason: string) {
-    act((st) => ({ ...st, refunds: st.refunds.includes(t.id) ? st.refunds : [...st.refunds, t.id] }), {
-      action: "Refunded payment",
-      target: `@${t.username} · ${t.ref}`,
-      detail: `${peso(t.amount)} ${PRODUCT_NAME[t.product]} via ${t.method}. Reason: ${reason}`,
-      area: "income",
-    });
-    toast(`Refunded ${peso(t.amount)} to @${t.username}`);
-  }
 
   function exportCsv() {
-    // Same "now" as the table, so the dates in the file match the screen.
-    const stamp = now ?? Date.now();
     const rows: (string | number)[][] = [
       ["date", "username", "name", "product", "method", "amount_php", "status", "ref", "payment_id"],
-      ...visible.map((t) => [new Date(stamp - t.at * DAY).toISOString(), t.username, userBy(t.username)?.name ?? "", PRODUCT_NAME[t.product], t.method, t.amount, t.state, t.ref, t.id]),
+      ...visible.map((t) => [new Date(t.at).toISOString(), t.from?.username ?? "", t.from?.name ?? "Deleted account", PRODUCT_NAME[t.product], methodOf(t), t.amount, t.status, t.ref ?? "", t.id]),
     ];
-    const d = new Date(stamp);
+    const d = new Date(now);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     downloadCsv(`pinnly-transactions-${range === "all" ? "all" : `${range}d`}-${date}.csv`, rows);
-    logOnly({
-      action: "Exported transactions",
-      target: "income",
+    void ask("/exported", {
+      what: "income",
       detail: `${visible.length} rows · ${rangeLabel} · ${status === "all" ? "all statuses" : status}${query.trim() ? ` · search "${query.trim()}"` : ""}`,
-      area: "income",
     });
     toast(`Exported ${visible.length} transactions`);
   }
@@ -269,13 +248,14 @@ export function Income() {
   return (
     <>
       <PageHead kicker="Money" title="Income" sub="Money in from Wall+ extensions and Reveals. Amounts are before payment provider fees." />
+      {data.total > data.payments.length && <p className="mb-4 text-sm text-ink-soft">These numbers cover the newest {data.payments.length.toLocaleString("en-US")} of {data.total.toLocaleString("en-US")} payments.</p>}
 
       {/* One range for everything below. */}
       <div className="adm-toolbar adm-income-range">
         <Chips label="Time range" value={range} onChange={changeRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
-        {now !== null && range !== "all" && (
+        {range !== "all" && (
           <p className="adm-income-span">
-            {shortDate(now - (days - 1) * DAY)} – today
+            {shortDate(dayStart(now, days - 1))} – today
           </p>
         )}
       </div>
@@ -297,7 +277,7 @@ export function Income() {
           label="Paying users"
           value={cur.payers.size}
           delta={prev ? change(cur.payers.size, prev.payers.size) : undefined}
-          hint={`${Math.round((cur.payers.size / USERS.length) * 100)}% of everyone`}
+          hint={`${data.people ? Math.round((cur.payers.size / data.people) * 100) : 0}% of everyone`}
         />
         <Stat label="Avg per paying user" value={peso(cur.payers.size ? Math.round(cur.net / cur.payers.size) : 0)} hint="paid, after refunds" />
         <Stat label="Extensions sold" value={cur.extensions} hint={peso(cur.extensionAmount)} />
@@ -340,13 +320,13 @@ export function Income() {
         <Card title="Top spenders" aside={<Badge>{rangeLabel}</Badge>}>
           {top.length ? (
             <ol className="adm-income-top">
-              {top.map(([username, e], i) => (
-                <li key={username}>
+              {top.map(([key, e], i) => (
+                <li key={key}>
                   <span className="adm-income-rank" aria-hidden>
                     {i + 1}
                   </span>
                   <Person
-                    username={username}
+                    person={e.from}
                     sub={[e.extensions && `${e.extensions} extension${e.extensions > 1 ? "s" : ""}`, e.reveals && `${e.reveals} Reveal${e.reveals > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}
                   />
                   <b className="adm-income-total">{peso(e.total)}</b>
@@ -356,24 +336,6 @@ export function Income() {
           ) : (
             <Empty title="Nobody paid in this range" />
           )}
-        </Card>
-
-        <Card title="Given free" aside={<Badge>All time</Badge>}>
-          <p className="text-sm text-ink-soft">
-            Rewards for reaching {s.settings.rewards.extensionAt} and {s.settings.rewards.revealAt} friends. Not income: this is what they&apos;d cost at today&apos;s prices.
-          </p>
-          <dl className="adm-dl adm-income-free">
-            <dt>
-              {REWARDS_GIVEN.extensions} Wall+ extension{REWARDS_GIVEN.extensions === 1 ? "" : "s"}
-            </dt>
-            <dd>{peso(freeExt)}</dd>
-            <dt>
-              {REWARDS_GIVEN.reveals} Reveal{REWARDS_GIVEN.reveals === 1 ? "" : "s"}
-            </dt>
-            <dd>{peso(freeRev)}</dd>
-            <dt className="adm-income-free-total">Not charged</dt>
-            <dd className="adm-income-free-total">{peso(freeExt + freeRev)}</dd>
-          </dl>
         </Card>
       </div>
 
@@ -409,6 +371,7 @@ export function Income() {
               { value: "paid", label: "Paid", count: count("paid") },
               { value: "refunded", label: "Refunded", count: count("refunded") },
               { value: "failed", label: "Failed", count: count("failed") },
+              { value: "pending", label: "Not finished", count: count("pending") },
             ]}
           />
         </div>
@@ -427,40 +390,30 @@ export function Income() {
                   </th>
                   <th scope="col">Ref</th>
                   <th scope="col">Status</th>
-                  <th scope="col">
-                    <span className="sr-only">Actions</span>
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {visible.slice(0, shown).map((t) => (
                   <tr key={t.id} className="is-link" onClick={rowClick(t)}>
                     <td className="adm-income-when">
-                      <span className="whitespace-nowrap">{whenOf(t)}</span>
+                      <span className="whitespace-nowrap">{longDate(t.at)}</span>
                     </td>
                     <td className="adm-income-who">
-                      <Person username={t.username} size={26} />
+                      <Person person={t.from} size={26} />
                     </td>
                     <td className="adm-income-what">
                       {PRODUCT_NAME[t.product]}
-                      <span className="adm-income-phone"> · {t.method}</span>
+                      <span className="adm-income-phone"> · {methodOf(t)}</span>
                     </td>
-                    <td className="adm-income-method">{t.method}</td>
-                    <td className={`is-num adm-income-amt ${t.state === "paid" ? "" : "is-void"}`}>{peso(t.amount)}</td>
+                    <td className="adm-income-method">{methodOf(t)}</td>
+                    <td className={`is-num adm-income-amt ${t.status === "paid" ? "" : "is-void"}`}>{peso(t.amount)}</td>
                     <td className="adm-income-refcell">
-                      <button type="button" className="adm-income-ref" onClick={() => setOpenId(t.id)} aria-label={`Details for payment ${t.ref}`}>
-                        {t.ref}
+                      <button type="button" className="adm-income-ref" onClick={() => setOpenId(t.id)} aria-label={`Details for payment ${t.ref ?? short(t.id)}`}>
+                        {t.ref ?? short(t.id)}
                       </button>
                     </td>
                     <td className="adm-income-status">
-                      <Badge tone={STATUS_TONE[t.state]}>{t.state}</Badge>
-                    </td>
-                    <td className="adm-income-act">
-                      {t.state === "paid" && (
-                        <button type="button" className="adm-btn is-quiet is-small" onClick={() => setRefundId(t.id)}>
-                          Refund
-                        </button>
-                      )}
+                      <Badge tone={STATUS_TONE[t.status]}>{t.status}</Badge>
                     </td>
                   </tr>
                 ))}
@@ -481,30 +434,17 @@ export function Income() {
 
       {open && (
         <Drawer
-          kicker={`Payment ${open.id}`}
+          kicker={`Payment ${short(open.id)}`}
           title={`${peso(open.amount)} · ${PRODUCT_NAME[open.product]}`}
           onClose={closeDrawer}
           footer={
             <>
-              {open.state === "paid" && (
-                <button
-                  type="button"
-                  className="adm-btn is-bad"
-                  onClick={() => {
-                    // Swap the drawer for the confirm step, so Escape only closes one.
-                    setOpenId(null);
-                    setRefundId(open.id);
-                  }}
-                >
-                  Refund {peso(open.amount)}
-                </button>
-              )}
               <button
                 type="button"
                 className="adm-btn is-quiet"
                 onClick={() => {
                   if (!navigator.clipboard) return toast("Couldn't copy the ref");
-                  navigator.clipboard.writeText(open.ref).then(
+                  navigator.clipboard.writeText(open.ref ?? open.id).then(
                     () => toast("Ref copied"),
                     () => toast("Couldn't copy the ref"),
                   );
@@ -518,27 +458,10 @@ export function Income() {
             </>
           }
         >
-          <PaymentDetails t={open} when={whenOf(open)} all={all} />
+          <PaymentDetails t={open} when={longDate(open.at)} all={all} />
         </Drawer>
       )}
 
-      {refunding && (
-        <Confirm
-          tone="bad"
-          title={`Refund ${peso(refunding.amount)} to ${userBy(refunding.username)?.name ?? `@${refunding.username}`}?`}
-          body={
-            <>
-              For a {PRODUCT_NAME[refunding.product]}, paid with {refunding.method} (ref <span className="font-mono">{refunding.ref}</span>). The money goes back to them and this
-              can&apos;t be undone.
-            </>
-          }
-          confirm="Refund"
-          reason="Why are you refunding?"
-          reasons={REFUND_REASONS}
-          onConfirm={(why) => refund(refunding, why)}
-          onClose={() => setRefundId(null)}
-        />
-      )}
     </>
   );
 }
@@ -578,47 +501,49 @@ function Parts({ parts }: { parts: { label: string; value: number; note: string;
 /* ------------------------------------------------------------ Details */
 
 function PaymentDetails({ t, when, all }: { t: Tx; when: string; all: Tx[] }) {
-  const theirs = all.filter((x) => x.username === t.username);
-  const paid = theirs.filter((x) => x.state === "paid");
+  const theirs = all.filter((x) => payer(x) === payer(t));
+  const paid = theirs.filter((x) => x.status === "paid");
   // The 8 most recent, always including the one that's open.
   const recent = theirs.slice(0, 8);
   const list = recent.some((x) => x.id === t.id) ? recent : [...recent.slice(0, 7), t];
   return (
     <>
-      <Person username={t.username} size={40} />
+      <Person person={t.from} size={40} />
       <dl className="adm-dl">
         <dt>Status</dt>
         <dd>
-          <Badge tone={STATUS_TONE[t.state]}>{t.state}</Badge>
+          <Badge tone={STATUS_TONE[t.status]}>{t.status}</Badge>
         </dd>
         <dt>Amount</dt>
         <dd>{peso(t.amount)}</dd>
         <dt>Product</dt>
         <dd>{PRODUCT_NAME[t.product]}</dd>
         <dt>Paid with</dt>
-        <dd>{t.method}</dd>
+        <dd>{methodOf(t)}</dd>
         <dt>When</dt>
         <dd>{when}</dd>
         <dt>Provider ref</dt>
-        <dd className="font-mono">{t.ref}</dd>
+        <dd className="font-mono">{t.ref ?? "None"}</dd>
         <dt>Payment id</dt>
         <dd className="font-mono">{t.id}</dd>
       </dl>
-      {t.state === "failed" && <p className="text-sm text-ink-soft">This payment didn&apos;t go through, so nothing was charged and nothing was given.</p>}
-      {t.state === "refunded" && <p className="text-sm text-ink-soft">The money went back to them. It doesn&apos;t count in revenue.</p>}
+      {t.status === "failed" && <p className="text-sm text-ink-soft">This payment didn&apos;t go through, so nothing was charged and nothing was given.</p>}
+      {t.status === "pending" && <p className="text-sm text-ink-soft">They started this payment but it hasn&apos;t gone through. It doesn&apos;t count in revenue.</p>}
+      {t.status === "paid" && <p className="text-sm text-ink-soft">Refunds from here come with real payments. Until then, refund it on the payment provider&apos;s site.</p>}
+      {t.status === "refunded" && <p className="text-sm text-ink-soft">The money went back to them. It doesn&apos;t count in revenue.</p>}
 
       <section>
         <p className="adm-label">All their payments</p>
         <p className="mt-1 text-sm">
           {paid.length} paid, {peso(paid.reduce((n, x) => n + x.amount, 0))} in all
-          {theirs.length > paid.length ? ` · ${theirs.length - paid.length} refunded or failed` : ""}
+          {theirs.length > paid.length ? ` · ${theirs.length - paid.length} not paid or given back` : ""}
         </p>
         <ul className="adm-income-history">
           {list.map((x) => (
             <li key={x.id} className={x.id === t.id ? "is-this" : ""}>
               <span>{PRODUCT_NAME[x.product]}</span>
-              <span className="adm-income-history-when">{agoHours(x.at * 24)}</span>
-              <b className={x.state === "paid" ? "" : "is-void"}>{peso(x.amount)}</b>
+              <span className="adm-income-history-when">{agoMs(x.at)}</span>
+              <b className={x.status === "paid" ? "" : "is-void"}>{peso(x.amount)}</b>
             </li>
           ))}
         </ul>

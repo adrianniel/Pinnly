@@ -19,6 +19,9 @@ type Filter = "all" | Area;
 const AREAS: { value: Area; label: string; tone: Tone }[] = [
   { value: "users", label: "Users", tone: "info" },
   { value: "reports", label: "Reports", tone: "bad" },
+  { value: "content", label: "Walls & notes", tone: "warn" },
+  { value: "feedback", label: "Feedback", tone: "ok" },
+  { value: "income", label: "Income", tone: "ember" },
   { value: "site", label: "Site", tone: "muted" },
   { value: "session", label: "Session", tone: "muted" },
 ];

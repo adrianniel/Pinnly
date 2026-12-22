@@ -2,32 +2,23 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useState, useSyncExternalStore } from "react";
-import { NOTES, REPORTS, USERS, agoHours, userBy, type AdminNote, type AdminUser } from "./data";
-import { act, useAdminState, type AuditEntry } from "./store";
-import { Badge, Card, Chips, Confirm, Empty, PageHead, Person, SearchBox, StatusBadge, toast, useUsers } from "./ui";
+import { Fragment, useEffect, useState } from "react";
+import { agoMs } from "./data";
+import { send, short, toNotes, toWalls, useLive, type LiveNote, type LiveWall, type NoteFilter, type NoteList, type WallList } from "./live";
+import { Badge, Card, Chips, Confirm, Empty, Loading, PageHead, Person, SearchBox, StatusBadge, toast } from "./ui";
 import "./content.css";
 
 /*
  * Walls & notes: every note on every wall, and every wall. The admin can
  * hide a note (soft: it comes back with Unhide), approve one held for a
  * blocked word, and close a wall for pinning for a while. Deleting a note
- * stays with the wall owner.
- *
- * The store has no field for approved notes or closed walls yet, so both
- * are read back from the audit log, which act() writes for every action.
+ * stays with the wall owner. Notes are searched and filtered by the API, a
+ * page at a time; walls come whole and are filtered here.
  */
 
 type Tab = "notes" | "walls";
-type NoteFilter = "all" | "reported" | "hidden" | "anonymous" | "held";
 type WallFilter = "all" | "closed" | "private";
-type WallSort = "visits" | "notes" | "reports";
-
-const APPROVED = "Approved held note";
-const HID = "Hid note";
-const UNHID = "Unhid note";
-const CLOSED = "Closed wall for pinning";
-const REOPENED = "Reopened wall";
+type WallSort = "notes" | "reports" | "active";
 
 /** How long a wall can be closed for; 0 means until the admin reopens it. */
 const CLOSE_FOR = [
@@ -49,59 +40,24 @@ function blockedPattern(words: string[]) {
   return list.length ? new RegExp(`(${list.join("|")})`, "gi") : null;
 }
 
-/** The first blocked word in a message, if any (case doesn't matter). */
-function heldWord(message: string, words: string[]) {
-  const m = message.toLowerCase();
-  return words.find((w) => w.trim() && m.includes(w.trim().toLowerCase()));
-}
-
-/** Notes the admin approved, from the audit log. */
-function approvedNotes(audit: AuditEntry[]) {
-  return new Set(audit.filter((e) => e.area === "content" && e.action === APPROVED).map((e) => e.target.replace(/^note /, "")));
-}
-
-/** Walls the team closed and when each opens again (Infinity: until reopened), from the audit log. */
-function teamClosures(audit: AuditEntry[], now: number) {
-  const out = new Map<string, number>();
-  const seen = new Set<string>();
-  // Newest first: the latest close or reopen for each wall decides.
-  for (const e of audit) {
-    if (e.area !== "content" || (e.action !== CLOSED && e.action !== REOPENED)) continue;
-    const u = e.target.replace(/^@/, "");
-    if (seen.has(u)) continue;
-    seen.add(u);
-    if (e.action === REOPENED) continue;
-    const span = CLOSE_FOR.find((c) => e.detail?.startsWith(c.label));
-    const until = span && span.hours ? e.at + span.hours * 3600_000 : Infinity;
-    if (until > now) out.set(u, until);
-  }
-  return out;
-}
-
 /** "Sat, Dec 14, 3:00 PM" */
 const when = (ms: number) => new Date(ms).toLocaleString("en-PH", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Now, to the minute, kept fresh so timed closures open on their own. */
-const subscribeClock = (fn: () => void) => {
-  const t = window.setInterval(fn, 30_000);
-  return () => window.clearInterval(t);
-};
-const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
-const useNow = () => useSyncExternalStore(subscribeClock, minuteNow, () => 0);
+const PAGE = 50;
 
-/** Reports about notes on each wall (from the reports inbox and the notes here). */
-const WALL_REPORTS = new Map<string, number>();
-for (const r of REPORTS) WALL_REPORTS.set(r.wall, (WALL_REPORTS.get(r.wall) ?? 0) + 1);
-for (const n of NOTES) if (n.reports) WALL_REPORTS.set(n.wall, (WALL_REPORTS.get(n.wall) ?? 0) + n.reports);
-
-/** Hours since the newest note on each wall. */
-const LATEST_NOTE = new Map<string, number>();
-for (const n of NOTES) LATEST_NOTE.set(n.wall, Math.min(LATEST_NOTE.get(n.wall) ?? Infinity, n.at));
-
-/** Searchable text for a note: words, wall, sender, id. */
-const noteText = (n: AdminNote) => [n.message, n.id, n.wall, userBy(n.wall)?.name, n.sender, userBy(n.sender)?.name].join(" ").toLowerCase();
+/** What was typed, once the typing pauses. */
+function useSettled(value: string) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(value), 300);
+    return () => window.clearTimeout(t);
+  }, [value]);
+  return settled;
+}
 
 /* ------------------------------------------------------------ Page */
+
+const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
 
 export function Content() {
   const params = useSearchParams();
@@ -113,10 +69,7 @@ function ContentPage({ params }: { params: Pick<URLSearchParams, "get"> }) {
   const [tab, setTab] = useState<Tab>(params.get("tab") === "walls" ? "walls" : "notes");
   // The notes search and wall live here so a wall's "See notes" can set them.
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [wall, setWall] = useState(() => {
-    const w = clean(params.get("wall") ?? "");
-    return userBy(w) ? w : "";
-  });
+  const [wall, setWall] = useState(() => clean(params.get("wall") ?? ""));
 
   return (
     <>
@@ -127,13 +80,13 @@ function ContentPage({ params }: { params: Pick<URLSearchParams, "get"> }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "notes", label: "Notes", count: NOTES.length },
-            { value: "walls", label: "Walls", count: USERS.length },
+            { value: "notes", label: "Notes" },
+            { value: "walls", label: "Walls" },
           ]}
         />
       </div>
       {tab === "notes" ? (
-        <NotesTab q={q} setQ={setQ} wall={wall} setWall={setWall} />
+        <NotesTab first={params.get("filter") === "held" ? "held" : "all"} q={q} setQ={setQ} wall={wall} setWall={setWall} />
       ) : (
         <WallsTab
           onSeeNotes={(u) => {
@@ -149,55 +102,22 @@ function ContentPage({ params }: { params: Pick<URLSearchParams, "get"> }) {
 
 /* ------------------------------------------------------------ Notes */
 
-function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => void; wall: string; setWall: (v: string) => void }) {
-  const s = useAdminState();
-  const [filter, setFilter] = useState<NoteFilter>("all");
-  const [hiding, setHiding] = useState<AdminNote | null>(null);
+function NotesTab({ first, q, setQ, wall, setWall }: { first: NoteFilter; q: string; setQ: (v: string) => void; wall: string; setWall: (v: string) => void }) {
+  const [filter, setFilter] = useState<NoteFilter>(first);
+  const [hiding, setHiding] = useState<LiveNote | null>(null);
+  const [take, setTake] = useState(PAGE);
+  const query = clean(useSettled(q));
 
-  const words = s.settings.blockedWords;
+  const { data, error, load } = useLive<NoteList, NoteList>(`/content/notes?${new URLSearchParams({ filter, q: query, wall, take: String(take) })}`, toNotes);
+  const counts = data?.counts;
+  const words = data?.words ?? [];
   const pattern = blockedPattern(words);
-  const approved = approvedNotes(s.audit);
-  const hiddenSet = new Set(s.hiddenNotes);
+  const shown = data?.notes ?? [];
 
-  // "See notes" on a wall narrows the list to that one wall.
-  const rows = (wall ? NOTES.filter((n) => n.wall === wall) : NOTES).map((n) => {
-    const word = heldWord(n.message, words);
-    const hidden = n.hidden || hiddenSet.has(n.id);
-    return { n, word, hidden, approved: !!word && approved.has(n.id), held: !!word && !approved.has(n.id) && !hidden };
-  });
-
-  const counts: Record<NoteFilter, number> = {
-    all: rows.length,
-    reported: rows.filter((r) => r.n.reports > 0).length,
-    hidden: rows.filter((r) => r.hidden).length,
-    anonymous: rows.filter((r) => r.n.anonymous).length,
-    held: rows.filter((r) => r.held).length,
-  };
-
-  const query = clean(q);
-  const shown = rows
-    .filter((r) => {
-      if (filter === "reported" && !r.n.reports) return false;
-      if (filter === "hidden" && !r.hidden) return false;
-      if (filter === "anonymous" && !r.n.anonymous) return false;
-      if (filter === "held" && !r.held) return false;
-      return !query || noteText(r.n).includes(query);
-    })
-    .sort((a, b) => (filter === "reported" ? b.n.reports - a.n.reports : 0) || a.n.at - b.n.at);
-
-  const approve = (n: AdminNote, word: string) => {
-    act((st) => st, { action: APPROVED, target: `note ${n.id}`, detail: `Held for "${word}", on @${n.wall}'s wall`, area: "content" });
-    toast("Approved. The note shows on the wall now.");
-  };
-
-  const unhide = (n: AdminNote) => {
-    act((st) => ({ ...st, hiddenNotes: st.hiddenNotes.filter((id) => id !== n.id) }), {
-      action: UNHID,
-      target: `note ${n.id}`,
-      detail: `Back on @${n.wall}'s wall`,
-      area: "content",
-    });
-    toast("The note is back on the wall.");
+  /** Do something to a note, then see how things stand. */
+  const change = async (n: LiveNote, action: "hide" | "unhide" | "approve", done: string, body = {}) => {
+    if (await send(`/content/notes/${n.id}/${action}`, body)) toast(done);
+    await load();
   };
 
   return (
@@ -209,13 +129,16 @@ function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => 
         <Chips
           label="Filter notes"
           value={filter}
-          onChange={setFilter}
+          onChange={(f) => {
+            setFilter(f);
+            setTake(PAGE);
+          }}
           options={[
-            { value: "all", label: "All", count: counts.all },
-            { value: "reported", label: "Reported", count: counts.reported },
-            { value: "held", label: "Held for review", count: counts.held },
-            { value: "hidden", label: "Hidden", count: counts.hidden },
-            { value: "anonymous", label: "Anonymous", count: counts.anonymous },
+            { value: "all", label: "All", count: counts?.all },
+            { value: "reported", label: "Reported", count: counts?.reported },
+            { value: "held", label: "Held for review", count: counts?.held },
+            { value: "hidden", label: "Hidden", count: counts?.hidden },
+            { value: "anonymous", label: "Anonymous", count: counts?.anonymous },
           ]}
         />
       </div>
@@ -242,7 +165,7 @@ function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => 
       )}
 
       <p className="adm-content-count" aria-live="polite">
-        {shown.length === rows.length ? `${rows.length} notes` : `${shown.length} of ${rows.length} notes`}
+        {data && (shown.length === data.total ? plural(data.total, "note") : `${shown.length} of ${plural(data.total, "note")}`)}
         {query && (
           <button type="button" className="adm-content-clear" onClick={() => setQ("")}>
             Clear search
@@ -250,7 +173,15 @@ function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => 
         )}
       </p>
 
-      {shown.length === 0 ? (
+      {data && error && (
+        <p className="adm-content-hint" role="alert">
+          {error}
+        </p>
+      )}
+
+      {!data ? (
+        <Loading error={error} onRetry={load} />
+      ) : shown.length === 0 ? (
         <Card>
           <Empty title={filter === "held" ? "Nothing held for review" : "No notes here"}>
             {query ? "Try another word, wall or sender." : filter === "all" ? (wall ? "No one has pinned on this wall yet." : "Notes will show here as people pin them.") : "Good news: nothing to look at."}
@@ -258,72 +189,96 @@ function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => 
         </Card>
       ) : (
         <ul className="adm-content-list">
-          {shown.map(({ n, word, hidden, held, approved: ok }) => (
-            <li key={n.id} className={`adm-content-item${hidden ? " is-hidden" : ""}${held ? " is-held" : ""}`}>
-              <div className="adm-content-paper">
-                <blockquote className="adm-note adm-content-note">
-                  <Marked text={n.message} pattern={pattern} />
-                  <small>
-                    {agoHours(n.at)} · <span className="font-mono">{n.id}</span>
-                  </small>
-                </blockquote>
-                {hidden && (
-                  <span className="adm-content-stamp" aria-hidden>
-                    Hidden
-                  </span>
-                )}
-              </div>
-
-              <div className="adm-content-meta">
-                <div className="adm-content-badges">
-                  {held && <Badge tone="warn">Held for review: &ldquo;{word}&rdquo;</Badge>}
-                  {ok && !hidden && <Badge tone="ok">Approved</Badge>}
-                  {hidden && <Badge tone="muted">Hidden by the team</Badge>}
-                  {n.reports > 0 && (
-                    <Badge tone="bad">
-                      {n.reports} {n.reports === 1 ? "report" : "reports"}
-                    </Badge>
+          {shown.map((n) => {
+            const hidden = n.state === "hidden";
+            const held = n.state === "held";
+            return (
+              <li key={n.id} className={`adm-content-item${hidden ? " is-hidden" : ""}${held ? " is-held" : ""}`}>
+                <div className="adm-content-paper">
+                  <blockquote className="adm-note adm-content-note">
+                    <Marked text={n.message} pattern={pattern} />
+                    <small>
+                      {agoMs(n.at)} · <span className="font-mono">{short(n.id)}</span>
+                    </small>
+                  </blockquote>
+                  {hidden && (
+                    <span className="adm-content-stamp" aria-hidden>
+                      Hidden
+                    </span>
                   )}
-                  {!held && !hidden && !ok && !n.reports && <Badge tone="ok">On the wall</Badge>}
                 </div>
 
-                <dl className="adm-content-who">
-                  <div>
-                    <dt className="adm-label">On the wall of</dt>
-                    <dd>
-                      <Person username={n.wall} />
-                    </dd>
+                <div className="adm-content-meta">
+                  <div className="adm-content-badges">
+                    {held && <Badge tone="warn">Held for review: &ldquo;{n.heldFor}&rdquo;</Badge>}
+                    {n.approved && n.state === "up" && <Badge tone="ok">Approved</Badge>}
+                    {hidden && <Badge tone="muted">{n.removedBy ? "Removed over a report" : "Hidden by the team"}</Badge>}
+                    {n.state === "gone" && <Badge tone="muted">Taken down by the owner</Badge>}
+                    {n.reports > 0 && (
+                      <Badge tone="bad">
+                        {n.reports} {n.reports === 1 ? "report" : "reports"}
+                      </Badge>
+                    )}
+                    {n.state === "up" && !n.approved && !n.reports && <Badge tone="ok">On the wall</Badge>}
                   </div>
-                  <div>
-                    <dt className="adm-label">Pinned by</dt>
-                    <dd>
-                      <Person username={n.sender} />
-                      {n.anonymous && <Badge tone="info">Anonymous to everyone else</Badge>}
-                    </dd>
-                  </div>
-                </dl>
 
-                <div className="adm-content-actions">
-                  {held && word && (
-                    <button type="button" className="adm-btn is-ember is-small" onClick={() => approve(n, word)}>
-                      Approve
-                    </button>
-                  )}
-                  {hidden ? (
-                    <button type="button" className="adm-btn is-small" onClick={() => unhide(n)}>
-                      Unhide
-                    </button>
-                  ) : (
-                    <button type="button" className="adm-btn is-quiet is-small" onClick={() => setHiding(n)}>
-                      Hide
-                    </button>
-                  )}
-                  <OpenWall username={n.wall} />
+                  <dl className="adm-content-who">
+                    <div>
+                      <dt className="adm-label">On the wall of</dt>
+                      <dd>
+                        <Person person={n.wall} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="adm-label">Pinned by</dt>
+                      <dd>
+                        <Person person={n.sender} />
+                        {n.signedAs && <span className="text-sm text-ink-soft">Signed “{n.signedAs}”</span>}
+                        {n.anonymous && <Badge tone="info">Anonymous to everyone else</Badge>}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="adm-content-actions">
+                    {held && (
+                      <button type="button" className="adm-btn is-ember is-small" onClick={() => void change(n, "approve", "Approved. The note shows on the wall now.")}>
+                        Approve
+                      </button>
+                    )}
+                    {hidden && n.removedBy && (
+                      <Link href={`/admin/reports?r=${n.removedBy}`} className="adm-btn is-small">
+                        Open report
+                      </Link>
+                    )}
+                    {hidden && !n.removedBy && (
+                      <button type="button" className="adm-btn is-small" onClick={() => void change(n, "unhide", "The note is back on the wall.")}>
+                        Unhide
+                      </button>
+                    )}
+                    {(n.state === "up" || held) && (
+                      <button type="button" className="adm-btn is-quiet is-small" onClick={() => setHiding(n)}>
+                        Hide
+                      </button>
+                    )}
+                    <OpenWall username={n.wall.username} />
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
+      )}
+
+      {data && shown.length < data.total && (
+        <div className="mt-4 text-center">
+          {shown.length < 1000 ? (
+            <button type="button" className="adm-btn is-quiet" onClick={() => setTake(shown.length + PAGE)}>
+              Show more ({data.total - shown.length} left)
+            </button>
+          ) : (
+            <p className="text-sm text-ink-soft">These are the first 1,000. Search to find the rest.</p>
+          )}
+        </div>
       )}
 
       {hiding && (
@@ -334,23 +289,14 @@ function NotesTab({ q, setQ, wall, setWall }: { q: string; setQ: (v: string) => 
           body={
             <>
               <p>
-                It comes off @{hiding.wall}&rsquo;s wall for everyone. It isn&rsquo;t deleted: you can unhide it any time.
+                It comes off @{hiding.wall.username}&rsquo;s wall for everyone. It isn&rsquo;t deleted: you can unhide it any time.
               </p>
               <blockquote className="adm-note adm-content-note is-quote">{hiding.message}</blockquote>
             </>
           }
           reason="Why hide it?"
           reasons={["Hurtful or bullying", "Shares private info", "Spam or a scam", "Breaks the rules"]}
-          onConfirm={(why) => {
-            const n = hiding;
-            act((st) => ({ ...st, hiddenNotes: st.hiddenNotes.includes(n.id) ? st.hiddenNotes : [...st.hiddenNotes, n.id] }), {
-              action: HID,
-              target: `note ${n.id}`,
-              detail: `${why} (on @${n.wall}'s wall)`,
-              area: "content",
-            });
-            toast("Note hidden. You can unhide it any time.");
-          }}
+          onConfirm={(why) => void change(hiding, "hide", "Note hidden. You can unhide it any time.", { why })}
           onClose={() => setHiding(null)}
         />
       )}
@@ -380,48 +326,40 @@ function Marked({ text, pattern }: { text: string; pattern: RegExp | null }) {
 /* ------------------------------------------------------------ Walls */
 
 function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
-  const s = useAdminState();
-  const users = useUsers();
-  const now = useNow();
+  const { data, error, load } = useLive<WallList, WallList>("/content/walls", toWalls);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<WallFilter>("all");
-  const [sort, setSort] = useState<WallSort>("visits");
-  const [closing, setClosing] = useState<AdminUser | null>(null);
+  const [sort, setSort] = useState<WallSort>("notes");
+  const [closing, setClosing] = useState<LiveWall | null>(null);
   const [span, setSpan] = useState<CloseFor>("24 hours");
+  if (!data) return <Loading error={error} onRetry={load} />;
 
-  const closures = teamClosures(s.audit, now);
-  const rows = users.map((u) => ({
-    u,
-    reports: WALL_REPORTS.get(u.username) ?? 0,
-    last: Math.min(u.lastSeen, LATEST_NOTE.get(u.username) ?? Infinity),
-    until: closures.get(u.username),
-  }));
-
+  const rows = data.walls;
   const counts: Record<WallFilter, number> = {
     all: rows.length,
-    closed: rows.filter((r) => r.until || r.u.closed).length,
-    private: rows.filter((r) => r.u.private).length,
+    closed: rows.filter((w) => w.team || w.closed).length,
+    private: rows.filter((w) => w.private).length,
   };
 
   const query = clean(q);
   const shown = rows
-    .filter((r) => {
-      if (filter === "closed" && !(r.until || r.u.closed)) return false;
-      if (filter === "private" && !r.u.private) return false;
-      return !query || `${r.u.username} ${r.u.name} ${r.u.city}`.toLowerCase().includes(query);
+    .filter((w) => {
+      if (filter === "closed" && !(w.team || w.closed)) return false;
+      if (filter === "private" && !w.private) return false;
+      return !query || `${w.owner.username} ${w.owner.name}`.toLowerCase().includes(query);
     })
-    .sort((a, b) => (sort === "visits" ? b.u.visits - a.u.visits : sort === "notes" ? b.u.notesOnWall - a.u.notesOnWall : b.reports - a.reports || b.u.visits - a.u.visits));
+    .sort((a, b) => (sort === "active" ? b.activeAt - a.activeAt : sort === "notes" ? b.notes - a.notes : b.reports - a.reports || b.notes - a.notes));
 
-  const reopen = (u: AdminUser) => {
-    act((st) => st, { action: REOPENED, target: `@${u.username}`, detail: "Open for pinning again", area: "content" });
-    toast(`@${u.username}'s wall is open for pinning again.`);
+  const reopen = async ({ owner }: LiveWall) => {
+    if (await send(`/content/walls/${owner.username}/reopen`)) toast(`@${owner.username}'s wall is open for pinning again.`);
+    await load();
   };
 
   return (
     <>
       <Card>
         <div className="adm-toolbar">
-          <SearchBox value={q} onChange={setQ} placeholder="Search name, @username or city" label="Search walls" />
+          <SearchBox value={q} onChange={setQ} placeholder="Search name or @username" label="Search walls" />
         </div>
         <div className="adm-toolbar adm-content-wall-tools">
           <Chips
@@ -443,9 +381,9 @@ function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
               value={sort}
               onChange={setSort}
               options={[
-                { value: "visits", label: "Visits" },
                 { value: "notes", label: "Notes" },
                 { value: "reports", label: "Reports" },
+                { value: "active", label: "Last active" },
               ]}
             />
           </div>
@@ -456,15 +394,12 @@ function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
         ) : (
           <div className="adm-table-wrap">
             <table className="adm-table adm-content-walls">
-              <caption className="sr-only">Walls, sorted by {sort}</caption>
+              <caption className="sr-only">Walls, sorted by {sort === "active" ? "last active" : sort}</caption>
               <thead>
                 <tr>
                   <th scope="col">Wall</th>
                   <th scope="col" className="is-num">
                     Notes
-                  </th>
-                  <th scope="col" className="is-num">
-                    Visits
                   </th>
                   <th scope="col">Size</th>
                   <th scope="col" className="is-num">
@@ -477,65 +412,65 @@ function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
                 </tr>
               </thead>
               <tbody>
-                {shown.map(({ u, reports, last, until }) => (
-                  <tr key={u.username} className={until ? "is-closed" : undefined}>
-                    <td className="adm-content-cell-wall">
-                      <Person username={u.username} size={32} />
-                      {(u.private || u.closed || until || u.status !== "active") && (
-                        <div className="adm-content-wall-badges">
-                          {until && <Badge tone="warn">{until === Infinity ? "Closed by the team" : `Closed till ${when(until)}`}</Badge>}
-                          {u.closed && <Badge tone="muted">Closed by owner</Badge>}
-                          {u.private && <Badge tone="muted">Private</Badge>}
-                          {u.status !== "active" && <StatusBadge status={u.status} />}
-                        </div>
-                      )}
-                    </td>
-                    <td className="is-num" data-label="Notes">
-                      {u.notesOnWall.toLocaleString("en-US")}
-                    </td>
-                    <td className="is-num" data-label="Visits">
-                      {u.visits.toLocaleString("en-US")}
-                    </td>
-                    <td data-label="Size" className="adm-content-cell-size">
-                      <WallSize extensions={u.extensions} />
-                    </td>
-                    <td className="is-num" data-label="Reports">
-                      {reports ? <Badge tone="bad">{reports}</Badge> : <span className="text-ink-soft">0</span>}
-                    </td>
-                    <td data-label="Last active" className="whitespace-nowrap">
-                      {agoHours(last)}
-                    </td>
-                    <td className="adm-content-cell-actions">
-                      <div className="adm-content-row-actions">
-                        <button type="button" className="adm-btn is-quiet is-small" onClick={() => onSeeNotes(u.username)}>
-                          See notes
-                        </button>
-                        <OpenWall username={u.username} />
-                        <Link className="adm-btn is-quiet is-small" href={`/admin/users?u=${encodeURIComponent(u.username)}`}>
-                          Open user
-                        </Link>
-                        {until ? (
-                          <button type="button" className="adm-btn is-small" onClick={() => reopen(u)}>
-                            Reopen pinning
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="adm-btn is-quiet is-small"
-                            disabled={u.closed}
-                            title={u.closed ? "The owner already closed this wall" : "No new notes until it opens again"}
-                            onClick={() => {
-                              setSpan("24 hours");
-                              setClosing(u);
-                            }}
-                          >
-                            Close pinning
-                          </button>
+                {shown.map((w) => {
+                  const { owner: u, team } = w;
+                  return (
+                    <tr key={u.username} className={team ? "is-closed" : undefined}>
+                      <td className="adm-content-cell-wall">
+                        <Person person={u} size={32} />
+                        {(w.private || w.closed || team || u.status !== "active") && (
+                          <div className="adm-content-wall-badges">
+                            {team && <Badge tone="warn">{team.until ? `Closed till ${when(team.until)}` : "Closed by the team"}</Badge>}
+                            {w.closed && <Badge tone="muted">Closed by owner</Badge>}
+                            {w.private && <Badge tone="muted">Private</Badge>}
+                            {u.status !== "active" && <StatusBadge status={u.status} />}
+                          </div>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="is-num" data-label="Notes">
+                        {w.notes.toLocaleString("en-US")}
+                      </td>
+                      <td data-label="Size" className="adm-content-cell-size">
+                        <WallSize extensions={w.extensions} />
+                      </td>
+                      <td className="is-num" data-label="Reports">
+                        {w.reports ? <Badge tone="bad">{w.reports}</Badge> : <span className="text-ink-soft">0</span>}
+                      </td>
+                      <td data-label="Last active" className="whitespace-nowrap">
+                        {agoMs(w.activeAt)}
+                      </td>
+                      <td className="adm-content-cell-actions">
+                        <div className="adm-content-row-actions">
+                          <button type="button" className="adm-btn is-quiet is-small" onClick={() => onSeeNotes(u.username)}>
+                            See notes
+                          </button>
+                          <OpenWall username={u.username} />
+                          <Link className="adm-btn is-quiet is-small" href={`/admin/users?u=${encodeURIComponent(u.username)}`}>
+                            Open user
+                          </Link>
+                          {team ? (
+                            <button type="button" className="adm-btn is-small" onClick={() => void reopen(w)}>
+                              Reopen pinning
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="adm-btn is-quiet is-small"
+                              disabled={w.closed}
+                              title={w.closed ? "The owner already closed this wall" : "No new notes until it opens again"}
+                              onClick={() => {
+                                setSpan("24 hours");
+                                setClosing(w);
+                              }}
+                            >
+                              Close pinning
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -544,7 +479,7 @@ function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
 
       {closing && (
         <Confirm
-          title={`Close @${closing.username}'s wall?`}
+          title={`Close @${closing.owner.username}'s wall?`}
           confirm="Close wall"
           body={
             <>
@@ -557,10 +492,11 @@ function WallsTab({ onSeeNotes }: { onSeeNotes: (username: string) => void }) {
           }
           reason="Why close it?"
           reasons={["A pile-on of mean notes", "A wave of spam", "The owner asked us", "While we look into reports"]}
-          onConfirm={(why) => {
-            const u = closing;
-            act((st) => st, { action: CLOSED, target: `@${u.username}`, detail: `${span} · ${why}`, area: "content" });
-            toast(span === "Until I reopen it" ? `@${u.username}'s wall is closed for pinning.` : `@${u.username}'s wall is closed for ${span}.`);
+          onConfirm={async (why) => {
+            const { username } = closing.owner;
+            const hours = CLOSE_FOR.find((c) => c.label === span)?.hours;
+            if (await send(`/content/walls/${username}/close`, { hours, why })) toast(hours ? `@${username}'s wall is closed for ${span}.` : `@${username}'s wall is closed for pinning.`);
+            await load();
           }}
           onClose={() => setClosing(null)}
         />

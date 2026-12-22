@@ -1,5 +1,6 @@
 "use client";
 
+import { Price } from "../site";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../api";
@@ -314,7 +315,7 @@ export function ShareSheet({
   );
 }
 
-/** Reveal: ₱99 for one note, anonymous or not. */
+/** Reveal: paid for one note, anonymous or not. */
 export function RevealSheet({ note, onClose }: { note: WallNote; onClose: () => void }) {
   const [soon, setSoon] = useState(false);
   return (
@@ -329,11 +330,13 @@ export function RevealSheet({ note, onClose }: { note: WallNote; onClose: () => 
       </ul>
       <p className="mt-2 text-sm text-ink-soft">They won&apos;t be told. Senders agree to this when they pin.</p>
       <p className="mt-3 flex items-baseline gap-2">
-        <span className="font-display text-3xl font-bold tracking-tight">₱99</span>
+        <span className="font-display text-3xl font-bold tracking-tight">
+          <Price of="reveal" />
+        </span>
         <span className="text-sm text-ink-soft">this note, one-time</span>
       </p>
       <button type="button" className="join-submit mt-3 w-full" onClick={() => setSoon(true)}>
-        Reveal for ₱99
+        Reveal for <Price of="reveal" />
       </button>
       {soon && (
         <p className="join-note mt-3" role="status">
@@ -447,14 +450,14 @@ export function ReportSheet({ note, owner, signedIn, onClose }: { note: WallNote
   );
 }
 
-/** Wall+: pick the side to extend, ₱49 each, one-time. */
+/** Wall+: pick the side to extend, paid for each, one-time. */
 export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Side, number>>; onClose: () => void }) {
   const [side, setSide] = useState<Side>("right");
   const [soon, setSoon] = useState(false);
   const sides: Side[] = ["top", "right", "bottom", "left"];
   return (
     <Sheet title="Wall+" onClose={onClose}>
-      <p className="join-label">Wall+ · ₱49 one-time</p>
+      <p className="join-label">Wall+ · <Price of="extension" /> one-time</p>
       <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">Extend your wall</h2>
       <p className="mt-1 text-sm text-ink-soft">Another 1,200 × 1,200 px on the side you pick, room for many more notes. Every extension also unlocks:</p>
       <ul className="sheet-list">
@@ -474,7 +477,7 @@ export function UpgradeSheet({ waiting, onClose }: { waiting: Partial<Record<Sid
         ))}
       </div>
       <button type="button" className="join-submit mt-4 w-full" onClick={() => setSoon(true)}>
-        Extend {side} · ₱49
+        Extend {side} · <Price of="extension" />
       </button>
       {soon && (
         <p className="join-note mt-3" role="status">

@@ -10,7 +10,7 @@ import { Avatar } from "./Avatar";
 import { LockIcon } from "./LockIcon";
 import { MenuIcon, type MenuIconName } from "./MenuIcon";
 import { FriendsPanel, PinnedPanel, PlanPanel, ProfilePanel, SettingsPanel, TopicsPanel } from "./MenuPanels";
-import { REWARDS, RewardsPanel } from "./Rewards";
+import { RewardsPanel, useRewards } from "./Rewards";
 import { FeedbackPanel } from "./Feedback";
 import { useFriends } from "./friends";
 import { TRAVEL } from "./travel";
@@ -49,6 +49,7 @@ export function Menu(props: MenuProps) {
   const [view, setView] = useState<View>("home");
   const pinned = usePinned();
   const { friends, incoming } = useFriends();
+  const rewardSub = useRewardSub(friends.length);
   const [leaving, setLeaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -146,7 +147,7 @@ export function Menu(props: MenuProps) {
 
             <Group label="People">
               <Item icon="friends" title="Friends" sub="Your friends, and requests" badge={incoming.length} onClick={() => setView("friends")} />
-              <Item icon="rewards" title="Rewards" sub={rewardSub(friends.length)} onClick={() => setView("rewards")} />
+              <Item icon="rewards" title="Rewards" sub={rewardSub} onClick={() => setView("rewards")} />
               <Item icon="pinned" title="My pinned notes" sub="Notes you left on other walls" count={pinned?.length} onClick={() => setView("pinned")} />
             </Group>
 
@@ -201,8 +202,8 @@ export function Menu(props: MenuProps) {
 }
 
 /** The next reward, and how far off it is. */
-function rewardSub(friends: number) {
-  const next = REWARDS.find((r) => friends < r.at);
+function useRewardSub(friends: number) {
+  const next = useRewards().find((r) => friends < r.at);
   if (!next) return "Both rewards unlocked";
   return `${friends} of ${next.at} friends for ${next.short}`;
 }

@@ -83,6 +83,7 @@ model User {
   teamNotes      TeamNote[]
   teamMessages   TeamMessage[]
   adminLogs      AdminLog[]
+  feedback       Feedback[]
 
   @@index([status])
 }
@@ -140,6 +141,9 @@ model Wall {
   friendsOnly  Boolean  @default(false)
   // People can still look, but no one can pin.
   closed       Boolean  @default(false)
+  // Closed to new notes by the team, till then (or, with no time, till they open it).
+  teamClosed      Boolean   @default(false)
+  teamClosedUntil DateTime?
   // Where the photo is pinned, in wall px from the wall's middle.
   photoX       Int      @default(0)
   photoY       Int      @default(0)
@@ -192,6 +196,9 @@ model Note {
   deletedBy   User?     @relation("NoteDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
   // By the team, over a report: it can go back up if that was a mistake.
   removedByTeam Boolean @default(false)
+  // It has this blocked word: down (deletedAt) from the start, until the team approves it.
+  heldFor       String?   @db.VarChar(40)
+  approvedAt    DateTime?
 
   reactions Reaction[]
   reveal    Reveal?
@@ -199,8 +206,9 @@ model Note {
   purchases Purchase[]
 
   @@index([wallId, deletedAt])
-  @@index([authorId])
+  @@index([authorId, createdAt])
   @@index([topicId])
+  @@index([createdAt])
 }
 
 /// Topics people file their notes under. Every wall is made with the same five
@@ -398,4 +406,83 @@ model TeamMessage {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// ─── The site ───────────────────────────────────────────────────────────────
+
+enum FeedbackKind {
+  SUGGESTION
+  PROBLEM
+  OTHER
+}
+
+enum FeedbackStatus {
+  NEW
+  READ
+  PLANNED
+  FIXED
+  CLOSED
+}
+
+/// Feedback and suggestions, sent from the menu.
+model Feedback {
+  id        String         @id @default(cuid()) @db.VarChar(30)
+  userId    String?        @db.VarChar(30)
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind      FeedbackKind
+  message   String         @db.VarChar(1000)
+  // The page it was sent from.
+  page      String         @db.VarChar(200)
+  // Whether the team may write back.
+  mayReply  Boolean        @default(false)
+  status    FeedbackStatus @default(NEW)
+  // The team's answer: shown to them under what they sent, and emailed.
+  reply     String?        @db.VarChar(1000)
+  repliedAt DateTime?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([status, createdAt])
+}
+
+enum Audience {
+  EVERYONE
+  FREE
+  PLUS
+}
+
+/// A short note from the team across the top of people's own walls: the newest live one for their kind of wall.
+model Announcement {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  title     String   @db.VarChar(60)
+  body      String   @db.VarChar(200)
+  audience  Audience @default(EVERYONE)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, createdAt])
+}
+
+/// How Pinnly runs, for everyone. One row, id 1; without it, these defaults.
+model SiteSettings {
+  id              Int      @id @default(1)
+  // Everyone but the team sees "back soon", and the API serves only the team.
+  maintenance     Boolean  @default(false)
+  signups         Boolean  @default(true)
+  // Off: new notes are signed with the account.
+  anonymous       Boolean  @default(true)
+  // Notes with one of these wait for the team.
+  blockedWords    Json
+  // Hours a new account waits before it can pin, and the most notes it can pin in an hour.
+  newAccountWait  Int      @default(0)
+  pinsPerHour     Int      @default(20)
+  // In pesos, for new purchases.
+  extensionPrice  Int      @default(49)
+  revealPrice     Int      @default(99)
+  // Friends it takes for each free reward.
+  extensionReward Int      @default(20)
+  revealReward    Int      @default(40)
+  updatedAt       DateTime @updatedAt
 }

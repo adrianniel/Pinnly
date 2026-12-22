@@ -155,19 +155,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ------------------------------------------------------------ Given free */
-
-.adm-income-free {
-  margin-top: 14px;
-}
-
-.adm-income-free .adm-income-free-total {
-  padding-top: 8px;
-  border-top: 1px dashed var(--adm-line);
-  color: var(--color-ink);
-  font-weight: 600;
-}
-
 /* ------------------------------------------------------------ Transactions */
 
 .adm-income-tx td {

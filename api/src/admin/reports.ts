@@ -2,8 +2,8 @@ import { Router } from 'express'
 import { db, transact } from '../db.js'
 import type { Prisma, ReportStatus, User, UserStatus } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
-import { nearestSpot } from '../walls/space.js'
 import { lockWall } from '../walls/view.js'
+import { putUp } from './content.js'
 import { log, logView, seenLog, short, tellThem } from './log.js'
 import { personView, reportsAgainst, seenPerson } from './people.js'
 import { mustAdmin, type Admin } from './session.js'
@@ -115,13 +115,10 @@ function next(u: User, to: UserStatus): Standing {
   return suspended ? now : { status: 'WARNED', until: null }
 }
 
-/** Put a note the team took down back up: where it was, or as near as there's room. */
+/** Put a note the team took down back up, if it's still down. */
 async function putBack(tx: Tx, { note }: Held) {
   if (!note.removedByTeam) return false
-  const others = await tx.note.findMany({ where: { wallId: note.wallId, deletedAt: null }, select: { id: true, x: true, y: true, width: true, height: true, tilt: true } })
-  const at = nearestSpot(others, note, { x: note.wall.photoX, y: note.wall.photoY }, note.wall.bio)
-  if (!at) throw new HttpError(409, 'full', "There's no room left on that wall to put the note back.")
-  await tx.note.update({ where: { id: note.id }, data: { ...at, deletedAt: null, deletedById: null, removedByTeam: false } })
+  await putUp(tx, note)
   return true
 }
 
