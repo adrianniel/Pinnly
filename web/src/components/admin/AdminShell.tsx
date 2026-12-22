@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Logo } from "../Logo";
-import { REPORTS } from "./data";
-import { adminPending, adminSession, ADMIN_ACCOUNT, closeAdminSession, openAdminSession, touchAdminSession, type AdminSession } from "./session";
-import { logOnly, useAdminState } from "./store";
-import { Toasts } from "./ui";
+import { GateContext, useGate } from "./gate";
+import { ask, onOut, setWaiting, useWaiting, type Gate, type OpenGate } from "./live";
+import { toast, Toasts } from "./ui";
 import "./admin.css";
 
 /*
  * The admin side's frame: who may in (a code after Log in), the ink sidebar
  * that says "you're in admin" at a glance, the top bar with a jump-to-user
- * search, and a session that closes itself after 30 idle minutes.
+ * search, and a session that closes itself after 30 idle minutes. The API
+ * decides who is in; this only shows it.
  */
 
 type NavItem = { href: string; label: string; icon: IconName; count?: (c: Counts) => number };
-type Counts = { reports: number; feedback: number };
+type Counts = { reports: number };
 
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Watch", items: [{ href: "/admin", label: "Overview", icon: "overview" }] },
@@ -28,7 +28,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/users", label: "Users", icon: "users" },
       { href: "/admin/reports", label: "Reports", icon: "reports", count: (c) => c.reports },
       { href: "/admin/content", label: "Walls & notes", icon: "content" },
-      { href: "/admin/feedback", label: "Feedback", icon: "feedback", count: (c) => c.feedback },
+      { href: "/admin/feedback", label: "Feedback", icon: "feedback" },
     ],
   },
   { group: "Money", items: [{ href: "/admin/income", label: "Income", icon: "income" }] },
@@ -42,25 +42,48 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-export function AdminShell({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<AdminSession | null | undefined>(undefined);
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only after mount
-    setSession(adminSession());
-    setPending(adminPending());
-  }, []);
+/** Screens still on sample data: what's done there changes nothing on Pinnly. */
+const SAMPLES = ["/admin/content", "/admin/feedback", "/admin/income", "/admin/announcements", "/admin/settings"];
+const isSample = (path: string) => path === "/admin" || SAMPLES.some((p) => path.startsWith(p));
 
-  if (session === undefined) return <div className="adm-root" />;
-  if (!session)
+export function AdminShell({ children }: { children: ReactNode }) {
+  const [gate, setGate] = useState<Gate | null>(null);
+  const [error, setError] = useState("");
+  const look = useCallback(async () => {
+    const answer = await ask<Gate>("/session");
+    if (!answer.ok) return setError(answer.message);
+    setError("");
+    if (answer.state === "open") setWaiting(answer.waiting);
+    // Still in: the same session, so the screens aren't drawn again.
+    setGate((was) => (was?.state === "open" && answer.state === "open" ? was : answer));
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sets only once the answer is in
+    void look();
+    return onOut(() => setGate({ state: "none" }));
+  }, [look]);
+
+  if (!gate)
     return (
       <div className="adm-root adm-gate">
-        {pending ? (
+        {error && (
+          <div className="adm-gate-card">
+            <p>{error}</p>
+            <button type="button" className="adm-btn is-ember mt-4 w-full" onClick={look}>
+              Try again
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  if (gate.state !== "open")
+    return (
+      <div className="adm-root adm-gate">
+        {gate.state === "code" ? (
           <CodeStep
-            onDone={() => {
-              openAdminSession();
-              logOnly({ action: "Signed in", target: "admin", area: "session" });
-              setSession(adminSession());
+            onDone={(open) => {
+              setWaiting(open.waiting);
+              setGate(open);
             }}
           />
         ) : (
@@ -68,26 +91,44 @@ export function AdminShell({ children }: { children: ReactNode }) {
         )}
       </div>
     );
-  return <Frame onSignOut={() => setSession(null)}>{children}</Frame>;
+  return (
+    <GateContext value={gate}>
+      <Frame look={look} onSignOut={() => setGate({ state: "none" })}>
+        {children}
+      </Frame>
+    </GateContext>
+  );
 }
 
 /** The second step of the admin's log in: a 6-digit code. */
-function CodeStep({ onDone }: { onDone: () => void }) {
+function CodeStep({ onDone }: { onDone: (gate: OpenGate) => void }) {
   const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const ok = /^\d{6}$/.test(code);
+  const enter = async () => {
+    if (!ok || busy) return;
+    setBusy(true);
+    setError("");
+    const answer = await ask<OpenGate>("/code", { code });
+    setBusy(false);
+    if (answer.ok) return onDone(answer);
+    setError(answer.message);
+    setCode("");
+  };
   return (
     <form
       className="adm-gate-card"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ok) onDone();
+        void enter();
       }}
     >
       <span className="adm-gate-pin" aria-hidden />
       <Logo className="text-3xl" />
       <p className="adm-kicker mt-5">Admin · Step 2 of 2</p>
       <h1 className="font-display text-2xl font-bold tracking-tight">Enter your 6-digit code</h1>
-      <p className="mt-1 text-sm text-ink-soft">From your authenticator app, for @{ADMIN_ACCOUNT.username}. It keeps the admin side yours, even if your password gets out.</p>
+      <p className="mt-1 text-sm text-ink-soft">From your authenticator app. It keeps the admin side yours, even if your password gets out.</p>
       <input
         className="adm-code"
         inputMode="numeric"
@@ -99,10 +140,14 @@ function CodeStep({ onDone }: { onDone: () => void }) {
         onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
         placeholder="••••••"
       />
-      <button type="submit" className="adm-btn is-ember w-full" disabled={!ok}>
-        Open admin
+      {error && (
+        <p className="join-note is-error mb-3" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="adm-btn is-ember w-full" disabled={!ok || busy}>
+        {busy ? "Checking…" : "Open admin"}
       </button>
-      <p className="mt-3 text-xs text-ink-soft">Design preview: any 6 digits work for now. The real check comes with the backend.</p>
     </form>
   );
 }
@@ -124,34 +169,25 @@ function NoEntry() {
   );
 }
 
-function Frame({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
+function Frame({ children, look, onSignOut }: { children: ReactNode; look: () => void; onSignOut: () => void }) {
   const path = usePathname();
   const router = useRouter();
-  const state = useAdminState();
+  const { me } = useGate();
   const [open, setOpen] = useState(false);
   const [jump, setJump] = useState("");
-  const counts: Counts = {
-    reports: REPORTS.filter((r) => (state.reports[r.id] ?? r.status) === "open").length,
-    feedback: 0,
-  };
-  // New feedback includes what was sent on this device.
-  const [feedbackNew, setFeedbackNew] = useState(0);
-  useEffect(() => {
-    import("./data").then(({ allFeedback }) =>
-      setFeedbackNew(allFeedback().filter((f) => (state.feedback[f.id]?.status ?? f.status) === "new").length),
-    );
-  }, [state.feedback]);
-  counts.feedback = feedbackNew;
+  const counts: Counts = { reports: useWaiting() };
 
-  // Idle for 30 minutes: signed out. Any click or key keeps it going.
+  // Idle for 30 minutes: signed out, by the API. Any click or key keeps it
+  // going; looking every minute whether it's still open doesn't.
   const last = useRef(0);
   useEffect(() => {
+    last.current = Date.now();
     const touch = () => {
-      if (Date.now() - last.current < 30_000) return;
+      if (Date.now() - last.current < 60_000) return;
       last.current = Date.now();
-      if (!touchAdminSession()) onSignOut();
+      void ask("/touch", {});
     };
-    const tick = window.setInterval(() => !adminSession() && onSignOut(), 60_000);
+    const tick = window.setInterval(look, 60_000);
     window.addEventListener("pointerdown", touch);
     window.addEventListener("keydown", touch);
     return () => {
@@ -159,7 +195,7 @@ function Frame({ children, onSignOut }: { children: ReactNode; onSignOut: () => 
       window.removeEventListener("pointerdown", touch);
       window.removeEventListener("keydown", touch);
     };
-  }, [onSignOut]);
+  }, [look]);
 
   // A new page: the menu (on a phone) closes.
   useEffect(() => {
@@ -167,9 +203,9 @@ function Frame({ children, onSignOut }: { children: ReactNode; onSignOut: () => 
     setOpen(false);
   }, [path]);
 
-  const signOut = () => {
-    logOnly({ action: "Signed out", target: "admin", area: "session" });
-    closeAdminSession();
+  const signOut = async () => {
+    const answer = await ask("/signout", {});
+    if (!answer.ok) return toast(answer.message, true);
     onSignOut();
     router.push("/");
   };
@@ -237,15 +273,12 @@ function Frame({ children, onSignOut }: { children: ReactNode; onSignOut: () => 
           </form>
           <div className="adm-top-me">
             <span className="adm-live" aria-hidden />
-            <span className="hidden sm:inline">@{ADMIN_ACCOUNT.username}</span>
+            <span className="hidden sm:inline">@{me.username}</span>
           </div>
         </header>
-        {state.settings.maintenance && (
+        {isSample(path) && (
           <p className="adm-banner" role="status">
-            Maintenance is on: everyone else sees &ldquo;back soon&rdquo;.{" "}
-            <Link href="/admin/settings" className="underline">
-              Turn it off
-            </Link>
+            Sample data. This page isn&apos;t connected yet, so nothing you do here changes Pinnly.
           </p>
         )}
         <main className="adm-page">{children}</main>
