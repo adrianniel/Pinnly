@@ -419,7 +419,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         <Compose wall={wall} me={me} draft={draft} setDraft={setDraft} onNext={startPlacing} onClose={() => setSheet(null)} />
       )}
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={wall.plan} ownWall={false} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "report" && <ReportSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === "report" && <ReportSheet note={sheet.note} owner={wall.username} signedIn={signedIn} onClose={() => setSheet(null)} />}
       {sheet?.kind === "upgrade" && <UpgradeSheet waiting={{}} onClose={() => setSheet(null)} />}
     </>
   );

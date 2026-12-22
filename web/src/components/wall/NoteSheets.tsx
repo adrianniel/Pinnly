@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { api } from "../api";
 import { Logo } from "../Logo";
 import { Sheet } from "./Sheet";
 import { download, fitsStory, photoStyle, storyImage, type StoryPhoto } from "./storyImage";
@@ -375,32 +377,69 @@ export function DeleteSheet({ note, plan, used, onDelete, onUpgrade, onClose }: 
   );
 }
 
-export function ReportSheet({ onClose }: { onClose: () => void }) {
-  const [sent, setSent] = useState(false);
-  const reasons = ["It's hurtful or bullying", "It shares someone's private info", "It's spam", "Something else"];
-  const [why, setWhy] = useState(reasons[0]);
+const REASONS = [
+  ["hurtful", "It's hurtful or bullying"],
+  ["private", "It shares someone's private info"],
+  ["spam", "It's spam"],
+  ["other", "Something else"],
+] as const;
+
+/** Report a note to the Pinnly team: from someone's wall, or your own. It takes an account. */
+export function ReportSheet({ note, owner, signedIn, onClose }: { note: WallNote; owner: string; signedIn: boolean; onClose: () => void }) {
+  const [why, setWhy] = useState<(typeof REASONS)[number][0]>("hurtful");
+  const [details, setDetails] = useState("");
+  const [state, setState] = useState<"writing" | "sending" | "sent">("writing");
+  const [error, setError] = useState("");
+  const other = why === "other";
+
+  const send = async () => {
+    if (state !== "writing") return;
+    setState("sending");
+    setError("");
+    const answer = await api(`/walls/${owner}/notes/${note.id}/report`, { reason: why, details });
+    setState(answer.ok ? "sent" : "writing");
+    if (!answer.ok) setError(answer.message);
+  };
+
   return (
     <Sheet title="Report this note" onClose={onClose}>
       <h2 className="font-display text-2xl font-bold tracking-tight">Report this note</h2>
-      {sent ? (
+      {state === "sent" ? (
         <p className="join-note mt-4" role="status">
           Thanks. We&apos;ll look at it soon.
         </p>
+      ) : !signedIn ? (
+        <>
+          <p className="mt-1 text-sm text-ink-soft">Log in or make a wall first, so our team knows who a report comes from.</p>
+          <Link href="/#join" className="join-submit mt-4 inline-block">
+            Log in to report
+          </Link>
+        </>
       ) : (
         <form
           className="join-form"
           onSubmit={(e) => {
             e.preventDefault();
-            setSent(true);
+            void send();
           }}
         >
-          {reasons.map((r) => (
-            <label key={r} className="sheet-radio">
-              <input type="radio" name="why" checked={why === r} onChange={() => setWhy(r)} /> {r}
+          <p className="text-sm text-ink-soft">Only the Pinnly team sees this. We won&apos;t tell anyone you sent it.</p>
+          {REASONS.map(([key, label]) => (
+            <label key={key} className="sheet-radio">
+              <input type="radio" name="why" checked={why === key} onChange={() => setWhy(key)} /> {label}
             </label>
           ))}
-          <button type="submit" className="join-submit self-start">
-            Send report
+          <label className="flex flex-col gap-1">
+            <span className="join-label">{other ? "What's wrong with it?" : "Anything to add? (optional)"}</span>
+            <textarea className="menu-textarea" value={details} maxLength={500} rows={3} required={other} onChange={(e) => setDetails(e.target.value)} />
+          </label>
+          {error && (
+            <p className="join-note is-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="join-submit self-start" disabled={state === "sending" || (other && !details.trim())}>
+            {state === "sending" ? "Sending…" : "Send report"}
           </button>
         </form>
       )}
