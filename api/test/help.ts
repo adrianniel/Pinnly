@@ -39,6 +39,7 @@ before(async () => {
 beforeEach(() => resetLimits())
 after(async () => {
   const email = { endsWith: `.${run}@pinnly.test` }
+  await db.adminLog.deleteMany({ where: { admin: { email } } })
   await db.note.deleteMany({ where: { author: { email } } })
   await db.emailCode.deleteMany({ where: { email } })
   await db.user.deleteMany({ where: { email } })

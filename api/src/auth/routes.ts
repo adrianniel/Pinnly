@@ -22,7 +22,7 @@ export const auth = Router()
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const USERNAME = /^[a-z0-9._]{3,20}$/
-/** Would look official. The same list as RESERVED_USERNAMES in the web's admin/session.ts. */
+/** Would look official. The same list as RESERVED_USERNAMES in the web's admin/session.ts. The team account is `admin`. */
 const RESERVED = new Set(['admin', 'pinnly', 'pako', 'support', 'help', 'staff', 'moderator', 'mod', 'team', 'official', 'root', 'system'])
 
 const emailFrom = (v: string) => {
@@ -44,6 +44,9 @@ const taken = () => new HttpError(409, 'username_taken', 'Someone has that usern
 
 /** What the web may know about the signed-in person. */
 const me = (u: User) => ({ name: u.name, username: u.username, email: u.email, photo: photoPath(u.photoKey) })
+
+/** After signing in: who they are; the team account goes on to its 6-digit code instead. */
+const welcome = (u: User) => (u.role === 'ADMIN' ? { ok: true, admin: true } : { ok: true, user: me(u) })
 
 const isFree = async (username: string) => !RESERVED.has(username) && !(await db.user.findUnique({ where: { username }, select: { id: true } }))
 
@@ -138,7 +141,7 @@ auth.post('/login', async (req, res) => {
   if (user.status === 'BANNED') throw new HttpError(403, 'banned', 'This account was closed for breaking the rules.')
   unlimit(`login:${req.ip}:${login}`)
   await openSession(req, res, user.id)
-  res.json({ ok: true, user: me(user) })
+  res.json(welcome(user))
 })
 
 auth.post('/logout', async (req, res) => {
@@ -172,5 +175,5 @@ auth.post('/password/reset', async (req, res) => {
   })
   if (user.deletedAt || user.status === 'BANNED') throw new HttpError(403, 'banned', 'This account is closed.')
   await openSession(req, res, user.id)
-  res.json({ ok: true, user: me(user) })
+  res.json(welcome(user))
 })

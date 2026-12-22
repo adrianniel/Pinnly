@@ -45,6 +45,16 @@ export function problem(notes: (Box & { id: string })[], moved: Set<string>, pho
   return null
 }
 
+/** The free spot nearest to where a note was, for putting it back up; null when the wall is full. `others` are the notes up now. */
+export function nearestSpot(others: (Box & { id: string })[], note: Box, photo: { x: number; y: number }, bio: string) {
+  const fits = (at: { x: number; y: number }) => !problem([...others, { ...note, ...at, id: '' }], new Set(['']), photo, bio)
+  if (fits(note)) return { x: note.x, y: note.y }
+  const spots: { x: number; y: number }[] = []
+  for (let x = -WALL / 2; x <= WALL / 2; x += 20) for (let y = -WALL / 2; y <= WALL / 2; y += 20) spots.push({ x, y })
+  const far = (p: { x: number; y: number }) => (p.x - note.x) ** 2 + (p.y - note.y) ** 2
+  return spots.sort((a, b) => far(a) - far(b)).find(fits) ?? null
+}
+
 /** The photo itself stays on the wall. */
 export const photoFits = (at: { x: number; y: number }, bio: string) => inside(photoRect(at, bio))
 

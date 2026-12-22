@@ -43,11 +43,18 @@ export async function closeSession(req: Request, res: Response) {
   res.clearCookie(COOKIE, options())
 }
 
-/** Who's signed in on this browser, or null. */
+/** This browser's session, whoever it's for, as the database has it. */
+export async function sessionOf(req: Request) {
+  const token = tokenOf(req)
+  return token ? db.session.findUnique({ where: { tokenHash: hash(token) }, include: { user: true } }) : null
+}
+
+/** Who's signed in on this browser, or null. The team account isn't anyone here: it only has the admin side (admin/session.ts). */
 export async function userOf(req: Request, res: Response): Promise<User | null> {
   const token = tokenOf(req)
   if (!token) return null
-  const s = await db.session.findUnique({ where: { tokenHash: hash(token) }, include: { user: true } })
+  const s = await sessionOf(req)
+  if (s?.user.role === 'ADMIN') return null
   if (!s || s.expiresAt <= new Date() || s.user.deletedAt || s.user.status === 'BANNED') {
     await closeSession(req, res)
     return null
