@@ -41,6 +41,8 @@ export function useCamera({ enabled, box, onMove }: Options) {
   /** For the controls: the zoom, rounded to a percent. */
   const [zoom, setZoom] = useState(1);
   const glideRef = useRef(0);
+  /** Where the view belongs while a trip between walls has it off the board: put back when the page is left. */
+  const restRef = useRef<Point | null>(null);
   const opts = useRef({ box, onMove });
   useEffect(() => {
     opts.current = { box, onMove };
@@ -122,7 +124,10 @@ export function useCamera({ enabled, box, onMove }: Options) {
 
   /** Ease the camera (and the zoom, if given) to a spot, then carry on. */
   const glide = (to: Point, then?: () => void, ms = 550, z?: number) => {
+    // On the way to another wall, nothing else moves this one.
+    if (frameRef.current?.classList.contains("is-travelling")) return;
     cancelAnimationFrame(glideRef.current);
+    restRef.current = null;
     const from = { ...camRef.current };
     const z0 = zoomRef.current;
     const z1 = z === undefined ? z0 : Math.min(MAX_ZOOM, Math.max(minZoom(), z));
@@ -169,6 +174,8 @@ export function useCamera({ enabled, box, onMove }: Options) {
     aim(camRef.current);
     let drag: { id: number; x: number; y: number; cam: Point; moved: boolean; v: Point; t: number } | null = null;
     let coast = 0;
+    /** On the way to another wall: the wall can't be moved until it's done. */
+    let leaving = false;
     /** Fingers down, for pinching. */
     const touches = new Map<number, Point>();
     let pinch: { d: number; z: number; mid: Point } | null = null;
@@ -177,7 +184,9 @@ export function useCamera({ enabled, box, onMove }: Options) {
     };
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, textarea, select, label, .no-drag")) return;
+      if (leaving) return;
       cancelAnimationFrame(glideRef.current);
+      restRef.current = null;
       cancelAnimationFrame(coast);
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try {
@@ -251,7 +260,9 @@ export function useCamera({ enabled, box, onMove }: Options) {
     const wheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement).closest(".no-drag")) return;
       e.preventDefault();
+      if (leaving) return;
       cancelAnimationFrame(glideRef.current);
+      restRef.current = null;
       cancelAnimationFrame(coast);
       // Ctrl/⌘ + scroll, and a trackpad pinch (which comes as Ctrl + scroll): zoom.
       if (e.ctrlKey || e.metaKey) {
@@ -320,15 +331,18 @@ export function useCamera({ enabled, box, onMove }: Options) {
         const end = { ...camRef.current };
         if (!still && Date.now() - at < 4000) {
           const from = { x: end.x - x / z, y: end.y - y / z };
+          restRef.current = end;
           aim(from, true, false);
-          run(from, end, (k) => 1 - (1 - k) ** 3, () => session.remove(ARRIVE));
+          run(from, end, (k) => 1 - (1 - k) ** 3, () => {
+            restRef.current = null;
+            session.remove(ARRIVE);
+          });
         } else session.remove(ARRIVE);
       } catch {
         session.remove(ARRIVE);
       }
     }
     // Leaving for another wall: speed up off this one, in some direction, then go.
-    let leaving = false;
     /** If the page is still here well after go() (same wall, or the navigation failed), come back. */
     let stuck = 0;
     const travel = (e: Event) => {
@@ -343,6 +357,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
       const d = { x: Math.cos(a) * dist, y: Math.sin(a) * dist };
       const z = zoomRef.current;
       const from = { ...camRef.current };
+      restRef.current ??= from;
       frame.classList.add("is-travelling");
       run(from, { x: from.x + d.x / z, y: from.y + d.y / z }, (k) => k ** 3, () => {
         session.set(ARRIVE, JSON.stringify({ ...d, at: Date.now() }));
@@ -364,7 +379,7 @@ export function useCamera({ enabled, box, onMove }: Options) {
           session.remove(ARRIVE);
           frame.classList.remove("is-travelling");
           leaving = false;
-          glide(from, undefined, 600);
+          glide(restRef.current ?? from, undefined, 600);
         }, 4000);
       });
     };
@@ -382,6 +397,8 @@ export function useCamera({ enabled, box, onMove }: Options) {
       cancelAnimationFrame(glideRef.current);
       clearTimeout(wheelEnd);
       clearTimeout(stuck);
+      if (restRef.current) camRef.current = restRef.current;
+      restRef.current = null;
       frame.removeEventListener("pointerdown", down);
       frame.removeEventListener("pointermove", move);
       frame.removeEventListener("pointerup", up);
