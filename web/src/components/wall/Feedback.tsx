@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { isRecord, local, readJSON } from "../storage";
+import { useEffect, useState } from "react";
+import { api } from "../api";
 
 /*
- * Feedback and suggestions, sent from inside Pinnly to the Pinnly team. Each
- * one is shaped the way the admin side will read it (who, what kind, where
- * from, when, and its status), so the backend can take it as it is. No server
- * yet: it's kept on this device, and the list shows what you've sent.
+ * Feedback and suggestions, sent from inside Pinnly to the Pinnly team, who
+ * read them on the admin side. The list shows what you've sent, where each
+ * stands, and the team's answer.
  */
 
 export type FeedbackKind = "suggestion" | "problem" | "other";
@@ -16,17 +15,13 @@ export type Feedback = {
   id: string;
   kind: FeedbackKind;
   message: string;
-  /** The page it was sent from, to help find a problem. */
-  page: string;
-  username: string;
-  /** May the team write back about it? */
-  reply: boolean;
   at: number;
-  /** For the admin: new, read, planned, fixed, or closed. */
+  /** Where the team has it. */
   status: "new" | "read" | "planned" | "fixed" | "closed";
+  /** The team's answer. */
+  reply: string | null;
 };
 
-const KEY = "pinnly:feedback";
 const MAX = 1000;
 
 const KINDS: [FeedbackKind, string, string][] = [
@@ -35,40 +30,37 @@ const KINDS: [FeedbackKind, string, string][] = [
   ["other", "Other", "Anything else on your mind"],
 ];
 
-/** What was sent from this device; anything stored that isn't feedback is left out. */
-const load = (): Feedback[] => {
-  const v = readJSON(local, KEY);
-  return Array.isArray(v) ? (v.filter((f) => isRecord(f) && typeof f.id === "string" && typeof f.message === "string") as Feedback[]) : [];
-};
+const STANDS: Record<Feedback["status"], string> = { new: "Sent", read: "Read by the team", planned: "Planned", fixed: "Fixed", closed: "Closed" };
 
 export function FeedbackPanel({ username }: { username: string }) {
   const [kind, setKind] = useState<FeedbackKind>("suggestion");
   const [message, setMessage] = useState("");
   const [reply, setReply] = useState(true);
-  const [sent, setSent] = useState<Feedback[]>(() => (typeof window === "undefined" ? [] : load()));
+  const [mine, setMine] = useState<Feedback[]>([]);
   const [thanks, setThanks] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
 
-  const send = () => {
-    const text = message.trim();
-    if (!text) return;
-    const item: Feedback = {
-      id: crypto.randomUUID(),
-      kind,
-      message: text,
-      page: window.location.pathname,
-      username,
-      reply,
-      at: Date.now(),
-      status: "new",
+  useEffect(() => {
+    let live = true;
+    api<{ sent: Feedback[] }>("/feedback").then((answer) => live && answer.ok && setMine(answer.sent));
+    return () => {
+      live = false;
     };
-    const list = [item, ...load()];
-    local.set(KEY, JSON.stringify(list));
-    setSent(list.filter((f) => f.username === username));
+  }, []);
+
+  const send = async () => {
+    const text = message.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    setProblem("");
+    const answer = await api<{ sent: Feedback[] }>("/feedback", { kind, message: text, page: window.location.pathname, reply });
+    setBusy(false);
+    if (!answer.ok) return setProblem(answer.message);
+    setMine(answer.sent);
     setMessage("");
     setThanks(true);
   };
-
-  const mine = sent.filter((f) => f.username === username);
 
   return (
     <div className="menu-body">
@@ -76,7 +68,7 @@ export function FeedbackPanel({ username }: { username: string }) {
         <div className="feedback-thanks" role="status">
           <span className="locked-pin" aria-hidden />
           <p className="font-display text-lg font-bold">Thank you! It&apos;s on its way.</p>
-          <p className="text-sm text-ink-soft">The Pinnly team reads every one. {reply ? "If we need more, we'll message you here." : ""}</p>
+          <p className="text-sm text-ink-soft">The Pinnly team reads every one. {reply ? "If we write back, you'll see it here and in your email." : ""}</p>
           <button type="button" className="join-link mt-1 self-start" onClick={() => setThanks(false)}>
             Send another
           </button>
@@ -86,7 +78,7 @@ export function FeedbackPanel({ username }: { username: string }) {
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            send();
+            void send();
           }}
         >
           <p className="text-sm text-ink-soft">Tell us what to add, fix or change. It goes straight to the Pinnly team.</p>
@@ -122,12 +114,17 @@ export function FeedbackPanel({ username }: { username: string }) {
             <input type="checkbox" checked={reply} onChange={(e) => setReply(e.target.checked)} />
             <span>
               <b>You can reply to me</b>
-              <small>We may message @{username} about it.</small>
+              <small>We may write to @{username} about it.</small>
             </span>
           </label>
 
-          <button type="submit" className="join-submit" disabled={!message.trim()}>
-            Send
+          {problem && (
+            <p className="join-note is-error" role="alert">
+              {problem}
+            </p>
+          )}
+          <button type="submit" className="join-submit" disabled={!message.trim() || busy}>
+            {busy ? "Sending…" : "Send"}
           </button>
         </form>
       )}
@@ -141,8 +138,14 @@ export function FeedbackPanel({ username }: { username: string }) {
                 <span className="feedback-tag">{KINDS.find(([k]) => k === f.kind)?.[1]}</span>
                 <p className="line-clamp-2 text-sm">{f.message}</p>
                 <small className="text-xs text-ink-soft">
-                  {new Date(f.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {f.status === "new" ? "Sent" : f.status}
+                  {new Date(f.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {STANDS[f.status]}
                 </small>
+                {f.reply && (
+                  <p className="feedback-reply">
+                    <b>The Pinnly team</b>
+                    {f.reply}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

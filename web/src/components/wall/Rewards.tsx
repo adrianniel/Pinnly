@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { inviteLink, inviteMessage } from "./invite";
 import { useFriends } from "./friends";
+import { peso, useSite } from "../site";
 
 /*
  * Rewards for bringing friends to Pinnly, once each: a free wall extension at
- * your first 20 friends, a free Reveal at your first 40. A friend counts once
- * they accept. The count is real; claiming isn't kept yet: it comes with paying.
+ * your first friends, a free Reveal at more (how many is the team's to set). A
+ * friend counts once they accept. The count is real; claiming isn't kept yet: it comes with paying.
  */
 
 export type Reward = {
@@ -22,31 +23,35 @@ export type Reward = {
   tilt: number;
 };
 
-export const REWARDS: Reward[] = [
-  {
-    at: 20,
-    title: "1 free extension",
-    short: "a free extension",
-    what: "Another 1,200 × 1,200 px of wall, on the side you pick. Worth ₱49.",
-    paper: "#f6e7a1",
-    tilt: -1.2,
-  },
-  {
-    at: 40,
-    title: "1 free Reveal",
-    short: "a free Reveal",
-    what: "See who pinned one note, anonymous ones too. Worth ₱99.",
-    paper: "#fbf8f1",
-    tilt: 1,
-  },
-];
-
-const GOAL = REWARDS[REWARDS.length - 1].at;
+/** The rewards as they stand, the nearest first. */
+export function useRewards(): Reward[] {
+  const { prices, rewards } = useSite();
+  return [
+    {
+      at: rewards.extension,
+      title: "1 free extension",
+      short: "a free extension",
+      what: `Another 1,200 × 1,200 px of wall, on the side you pick. Worth ${peso(prices.extension)}.`,
+      paper: "#f6e7a1",
+      tilt: -1.2,
+    },
+    {
+      at: rewards.reveal,
+      title: "1 free Reveal",
+      short: "a free Reveal",
+      what: `See who pinned one note, anonymous ones too. Worth ${peso(prices.reveal)}.`,
+      paper: "#fbf8f1",
+      tilt: 1,
+    },
+  ].sort((a, b) => a.at - b.at);
+}
 
 export function RewardsPanel({ username, onFind }: { username: string; onFind: () => void }) {
   const friends = useFriends().friends.length;
-  const [claimed, setClaimed] = useState<number[]>([]);
-  const next = REWARDS.find((r) => friends < r.at);
+  const [claimed, setClaimed] = useState<string[]>([]);
+  const rewards = useRewards();
+  const goal = rewards[rewards.length - 1].at;
+  const next = rewards.find((r) => friends < r.at);
 
   return (
     <div className="menu-body">
@@ -56,11 +61,11 @@ export function RewardsPanel({ username, onFind }: { username: string; onFind: (
           <b>{friends}</b>
           <span>{next ? `${next.at - friends} more to ${next.short}` : "Both rewards unlocked"}</span>
         </p>
-        {/* The track to 40, with a pin at each reward. */}
-        <div className="rewards-track" role="progressbar" aria-valuemin={0} aria-valuemax={GOAL} aria-valuenow={Math.min(friends, GOAL)} aria-label="Friends toward rewards">
-          <span className="rewards-fill" style={{ width: `${Math.min(100, (friends / GOAL) * 100)}%` }} />
-          {REWARDS.map((r) => (
-            <span key={r.at} className={`rewards-stop ${friends >= r.at ? "is-reached" : ""}`} style={{ left: `${(r.at / GOAL) * 100}%` }}>
+        {/* The track to the last one, with a pin at each reward. */}
+        <div className="rewards-track" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(friends, goal)} aria-label="Friends toward rewards">
+          <span className="rewards-fill" style={{ width: `${Math.min(100, (friends / goal) * 100)}%` }} />
+          {rewards.map((r) => (
+            <span key={r.title} className={`rewards-stop ${friends >= r.at ? "is-reached" : ""}`} style={{ left: `${(r.at / goal) * 100}%` }}>
               <i aria-hidden />
               <small>{r.at}</small>
             </span>
@@ -69,19 +74,19 @@ export function RewardsPanel({ username, onFind }: { username: string; onFind: (
       </div>
 
       <ul className="rewards-list">
-        {REWARDS.map((r) => {
+        {rewards.map((r) => {
           const reached = friends >= r.at;
-          const got = claimed.includes(r.at);
+          const got = claimed.includes(r.title);
           return (
-            <li key={r.at} className={`reward ${reached ? "is-reached" : ""}`} style={{ background: r.paper, rotate: `${r.tilt}deg` }}>
+            <li key={r.title} className={`reward ${reached ? "is-reached" : ""}`} style={{ background: r.paper, rotate: `${r.tilt}deg` }}>
               <span className="locked-pin" aria-hidden />
-              <p className="join-label">Your first {r.at} friends</p>
+              <p className="join-label">Your first {r.at} {r.at === 1 ? "friend" : "friends"}</p>
               <p className="reward-title">{r.title}</p>
               <p className="text-sm text-ink-soft">{r.what}</p>
               {got ? (
                 <p className="reward-state is-done">✓ Claimed</p>
               ) : reached ? (
-                <button type="button" className="join-submit mt-2" onClick={() => setClaimed((c) => [...c, r.at])}>
+                <button type="button" className="join-submit mt-2" onClick={() => setClaimed((c) => [...c, r.title])}>
                   Claim it
                 </button>
               ) : (

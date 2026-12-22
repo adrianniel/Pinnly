@@ -22,6 +22,7 @@ import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallT
 import { ZoomControls } from "./ZoomControls";
 import { hereText, useWallStats } from "./WallStats";
 import { local } from "../storage";
+import { useSite } from "../site";
 
 /*
  * Someone else's wall, as you visit it. Their border shows how big their
@@ -129,7 +130,8 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
   const [tilt, setTilt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [spot, setSpot] = useState<Spot>("inside");
-  const [pinned, setPinned] = useState(false);
+  /** A note was pinned; or it waits for the team to check it. */
+  const [pinned, setPinned] = useState<false | "up" | "held">(false);
   /** A topic whose notes are gathered round the photo, for now (Wall+ walls). */
   const [topic, setTopic] = useState<string | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
@@ -213,7 +215,7 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
     if (s !== "inside") return setSpot(s);
     if (busy) return;
     setBusy(true);
-    const answer = await api<ApiWall>(`/walls/${wall.username}/notes`, { ...draft, ...c, tilt, height: ghostRef.current?.offsetHeight });
+    const answer = await api<ApiWall & { held: boolean }>(`/walls/${wall.username}/notes`, { ...draft, ...c, tilt, height: ghostRef.current?.offsetHeight });
     setBusy(false);
     if (!answer.ok) {
       tell(answer.message);
@@ -225,15 +227,15 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
       return;
     }
     setNotes(answer.notes.map(toNote));
-    done(c);
+    done(c, answer.held);
   };
   /** It's pinned: the view stays where you put it. */
-  const done = (c: Point) => {
+  const done = (c: Point, held: boolean) => {
     // What went wrong before is over.
     tell("");
     setPlacing(false);
     placingRef.current = false;
-    setPinned(true);
+    setPinned(held ? "held" : "up");
     setDraft(BLANK);
     // The view stays where you pinned it, if it can.
     glide(c, undefined, 300);
@@ -398,11 +400,11 @@ function Visit({ wall, me }: { wall: OwnedWall; me: string | null }) {
         <div className="visit-cta no-drag">
           {pinned && (
             <p className="join-note visit-pinned" role="status">
-              Pinned! @{wall.username} will see it on their wall.
+              {pinned === "held" ? "Sent! The Pinnly team takes a quick look at this one before it goes up." : `Pinned! @${wall.username} will see it on their wall.`}
             </p>
           )}
           {wall.closed ? (
-            <p className="editbar is-quiet is-static">@{wall.username} closed their wall to new notes. You can still read it.</p>
+            <p className="editbar is-quiet is-static">@{wall.username}&apos;s wall is closed to new notes. You can still read it.</p>
           ) : signedIn ? (
             <button type="button" className="join-submit visit-pin" onClick={() => setSheet({ kind: "compose" })}>
               Pin a note
@@ -599,7 +601,10 @@ const BLANK: Draft = { message: "", color: "butter", sign: "account", name: "", 
 const COLORS: NoteColor[] = ["butter", "paper", "kraft", "ink"];
 
 /** Writing the note: words, paper, anonymous or not. Then you choose where it goes. */
-function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWall; me: string | null; draft: Draft; setDraft: (d: Draft) => void; onNext: () => void; onClose: () => void }) {
+function Compose({ wall, me, draft: kept, setDraft, onNext, onClose }: { wall: OwnedWall; me: string | null; draft: Draft; setDraft: (d: Draft) => void; onNext: () => void; onClose: () => void }) {
+  // The team may have turned off notes that aren't signed with the account.
+  const { anonymous } = useSite();
+  const draft: Draft = anonymous ? kept : { ...kept, sign: "account" };
   const set = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const ok = draft.message.trim().length >= 2 && (draft.sign !== "name" || draft.name.trim().length > 0);
   return (
@@ -637,25 +642,29 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
                 <small>Your name links to your wall, so they can visit and add you.</small>
               </span>
             </label>
-            <label className="menu-choice">
-              <input type="radio" name="sign" checked={draft.sign === "name"} onChange={() => set({ sign: "name" })} />
-              <span>
-                <b>Another name</b>
-                <small>Shown as you write it, not linked to your account.</small>
-              </span>
-            </label>
-            {draft.sign === "name" && (
-              <span className="join-input">
-                <input value={draft.name} maxLength={30} autoFocus placeholder="your seatmate" aria-label="Name to sign with" onChange={(e) => set({ name: e.target.value })} />
-              </span>
+            {anonymous && (
+              <>
+                <label className="menu-choice">
+                  <input type="radio" name="sign" checked={draft.sign === "name"} onChange={() => set({ sign: "name" })} />
+                  <span>
+                    <b>Another name</b>
+                    <small>Shown as you write it, not linked to your account.</small>
+                  </span>
+                </label>
+                {draft.sign === "name" && (
+                  <span className="join-input">
+                    <input value={draft.name} maxLength={30} autoFocus placeholder="your seatmate" aria-label="Name to sign with" onChange={(e) => set({ name: e.target.value })} />
+                  </span>
+                )}
+                <label className="menu-choice">
+                  <input type="radio" name="sign" checked={draft.sign === "anonymous"} onChange={() => set({ sign: "anonymous" })} />
+                  <span>
+                    <b>Anonymous</b>
+                    <small>Your name stays hidden. @{wall.username} can still pay to reveal who pinned it.</small>
+                  </span>
+                </label>
+              </>
             )}
-            <label className="menu-choice">
-              <input type="radio" name="sign" checked={draft.sign === "anonymous"} onChange={() => set({ sign: "anonymous" })} />
-              <span>
-                <b>Anonymous</b>
-                <small>Your name stays hidden. @{wall.username} can still pay to reveal who pinned it.</small>
-              </span>
-            </label>
           </fieldset>
           {draft.sign === "anonymous" && (
             <label className="join-field">
@@ -677,7 +686,10 @@ function Compose({ wall, me, draft, setDraft, onNext, onClose }: { wall: OwnedWa
               </select>
             </label>
           )}
-          <button type="button" className="join-submit self-start" disabled={!ok} onClick={onNext}>
+          <button type="button" className="join-submit self-start" disabled={!ok} onClick={() => {
+              setDraft(draft);
+              onNext();
+            }}>
             Choose a spot →
           </button>
         </div>

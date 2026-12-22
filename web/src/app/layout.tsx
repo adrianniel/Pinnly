@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { SiteGate } from "@/components/SiteGate";
 import "./globals.css";
 
 // The fonts live in app/fonts (latin, variable weight), so they load the same
@@ -37,7 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${bricolage.variable} ${schibsted.variable} ${martian.variable} h-full`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <SiteGate>{children}</SiteGate>
+      </body>
     </html>
   );
 }

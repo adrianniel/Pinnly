@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLoader } from "./BrandLoader";
+import { Price } from "./site";
 import { api, type ApiUser } from "./api";
 import { ARRIVE_BRAND, enter, PHOTO_LOST, savePhotoSource, WELCOME_BACK, type NewWall, type PhotoSource } from "./newWall";
 import { putPhoto } from "./wall/account";
@@ -753,7 +754,7 @@ function Terms({ boxRef, onScroll }: { boxRef: React.RefObject<HTMLDivElement | 
           <b>Friends.</b> You can add people as friends, and they can add you. Either of you can unfriend at any time.
         </li>
         <li>
-          <b>Paying.</b> Wall+ is a one-time ₱49 per wall extension, not a subscription. Reveal is ₱99 per note.
+          <b>Paying.</b> Wall+ is a one-time <Price of="extension" /> per wall extension, not a subscription. Reveal is <Price of="reveal" /> per note.
         </li>
         <li>
           <b>Changes.</b> If these terms change, we&apos;ll tell you here before they take effect.

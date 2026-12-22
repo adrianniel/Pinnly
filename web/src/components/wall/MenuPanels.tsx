@@ -1,5 +1,6 @@
 "use client";
 
+import { Price } from "../site";
 import { isReserved } from "../admin/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadPhotoSource, type PhotoSource } from "../newWall";
@@ -192,7 +193,7 @@ export function Locked({ title, children, onUpgrade }: { title: string; children
         <p className="locked-title">
           <LockIcon /> {title}
         </p>
-        <p className="text-sm text-ink-soft">See it all here first. Unlock it with Wall+, ₱49 one-time.</p>
+        <p className="text-sm text-ink-soft">See it all here first. Unlock it with Wall+, <Price of="extension" /> one-time.</p>
         <button type="button" className="join-submit mt-2 self-start" onClick={onUpgrade}>
           Unlock with Wall+
         </button>
@@ -218,9 +219,10 @@ export function PinnedPanel({ pinned }: { pinned: PinnedByMe[] | null }) {
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {n.anonymous && <span className="tag">Sent anonymously</span>}
+              {n.held && <span className="tag is-ember">Waiting for the team to check it</span>}
               {n.waiting && <span className="tag is-ember">Waiting past their border</span>}
-              <TravelLink href={`/w/${n.wall}?note=${n.id}`} className="mini-note-view">
-                View →
+              <TravelLink href={n.held ? `/w/${n.wall}` : `/w/${n.wall}?note=${n.id}`} className="mini-note-view">
+                {n.held ? "Their wall →" : "View →"}
               </TravelLink>
             </div>
           </li>
@@ -347,7 +349,7 @@ export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
       </div>
 
       <div className="menu-card is-plus">
-        <p className="join-label">Wall+ · ₱49 one-time, per extension</p>
+        <p className="join-label">Wall+ · <Price of="extension" /> one-time, per extension</p>
         <p className="mt-1 font-display text-lg font-bold">Extend your wall</p>
         <ul className="sheet-list">
           <li>Another 1,200 × 1,200 px, on the side you pick</li>
@@ -361,7 +363,7 @@ export function PlanPanel({ account, noteCount, onUpgrade }: PanelProps) {
       </div>
 
       <div className="menu-card">
-        <p className="join-label">Reveal · ₱99 per note</p>
+        <p className="join-label">Reveal · <Price of="reveal" /> per note</p>
         <p className="mt-1 text-sm">Find out who pinned a note, anonymous ones too. Open a note on your wall and tap “Who pinned this?”.</p>
       </div>
 

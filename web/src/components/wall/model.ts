@@ -91,6 +91,8 @@ export type PinnedByMe = {
   anonymous: boolean;
   color: NoteColor;
   ago: number;
+  /** The team looks at it before it goes up. */
+  held?: boolean;
   /** Outside their border, waiting for them to extend. */
   waiting?: boolean;
 };

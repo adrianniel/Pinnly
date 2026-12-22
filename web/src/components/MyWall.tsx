@@ -21,6 +21,8 @@ import { snapshotWall } from "./wall/snapshot";
 import { gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./wall/WallTools";
 import { makeRoom, type Rect, type Spot } from "./wall/makeRoom";
 import { session } from "./storage";
+import { Announcement } from "./wall/Announcement";
+import { Price } from "./site";
 
 /*
  * A new wall, right after sign-up. First it's put up (Pako busy, a line at a
@@ -676,7 +678,16 @@ export function MyWall() {
           </button>
         </div>
       )}
-      {!editing && !only && shown && account.closed && (
+      {!editing && !only && phase === "done" && !welcome && <Announcement plan={account.plan} low={account.closed || !!account.teamClosed} />}
+      {!editing && !only && shown && account.teamClosed && (
+        <div className="editbar is-quiet" role="status">
+          <p>
+            <b>The Pinnly team closed your wall to new notes</b>
+            {account.teamClosed.until ? ` until ${new Date(account.teamClosed.until).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : " for now."} People can still look.
+          </p>
+        </div>
+      )}
+      {!editing && !only && shown && account.closed && !account.teamClosed && (
         <div className="editbar is-quiet" role="status">
           <p>
             <b>Your wall is closed.</b> People can still look, but no one can pin.
@@ -728,7 +739,9 @@ export function MyWall() {
                 Wall+ adds another 1,200 × 1,200 px on this side, room for many more notes: as many as fit without overlapping.
               </p>
               <p className="mt-2 flex items-baseline gap-2">
-                <span className="font-display text-2xl font-bold tracking-tight">₱49</span>
+                <span className="font-display text-2xl font-bold tracking-tight">
+                  <Price of="extension" />
+                </span>
                 <span className="text-sm text-ink-soft">one-time</span>
               </p>
               <button type="button" className="join-submit mt-3 w-full" onClick={extend}>
