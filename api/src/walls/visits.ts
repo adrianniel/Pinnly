@@ -1,6 +1,7 @@
 import { Router } from 'express'
-import { mustUser, userOf } from '../auth/session.js'
+import { mustActive, mustUser, userOf } from '../auth/session.js'
 import { db } from '../db.js'
+import { areFriends, HERE } from '../friends/pair.js'
 import type { User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
@@ -16,7 +17,7 @@ const MINUTE = 60_000
 
 async function wallOf(username: string) {
   const wall = await db.wall.findFirst({
-    where: { owner: { username: username.toLowerCase(), deletedAt: null, status: { not: 'BANNED' } } },
+    where: { owner: { ...HERE, username: username.toLowerCase() } },
     include: { owner: true, topics: true },
   })
   if (!wall) throw new HttpError(404, 'wall', 'There is no wall by that name.')
@@ -28,16 +29,7 @@ type Found = Awaited<ReturnType<typeof wallOf>>
 async function maySee(wall: Found, viewer: User | null) {
   if (!wall.friendsOnly || viewer?.id === wall.ownerId) return true
   if (!viewer) return false
-  const pair = { status: 'ACCEPTED' as const }
-  return !!(await db.friendship.findFirst({
-    where: {
-      OR: [
-        { ...pair, requesterId: viewer.id, addresseeId: wall.ownerId },
-        { ...pair, requesterId: wall.ownerId, addresseeId: viewer.id },
-      ],
-    },
-    select: { id: true },
-  }))
+  return areFriends(viewer.id, wall.ownerId)
 }
 
 async function shown(wall: Found, viewer: User | null) {
@@ -63,6 +55,36 @@ async function shown(wall: Found, viewer: User | null) {
   }
 }
 
+/** Find walls: a username that starts with it, or a name with it in. Only for people with a wall. */
+visits.get('/', async (req, res) => {
+  const user = await mustUser(req, res)
+  limit(`find:${user.id}`, 120, MINUTE)
+  const q = (typeof req.query.q === 'string' ? req.query.q : '').trim().replace(/^@/, '').slice(0, 60)
+  // % and _ mean "anything" to the database; here they're just characters.
+  const like = q.replace(/[\\%_]/g, '\\$&')
+  const found =
+    q.length < 2
+      ? []
+      : await db.wall.findMany({
+          where: { owner: { ...HERE, id: { not: user.id }, OR: [{ username: { startsWith: like } }, { name: { contains: like } }] } },
+          include: { owner: { select: { name: true, username: true, photoKey: true } } },
+          orderBy: { owner: { username: 'asc' } },
+          take: 20,
+        })
+  // The very username typed comes first.
+  found.sort((a, b) => Number(b.owner.username === q.toLowerCase()) - Number(a.owner.username === q.toLowerCase()))
+  res.set('cache-control', 'no-store').json({
+    ok: true,
+    walls: found.map((w) => ({
+      name: w.owner.name,
+      username: w.owner.username,
+      photo: w.friendsOnly ? null : photoPath(w.owner.photoKey),
+      private: w.friendsOnly,
+      closed: w.closed,
+    })),
+  })
+})
+
 visits.get('/:username', async (req, res) => {
   limit(`visit:${req.ip}`, 240, MINUTE)
   const viewer = await userOf(req, res)
@@ -72,7 +94,7 @@ visits.get('/:username', async (req, res) => {
 visits.post('/:username/notes', async (req, res) => {
   const user = await mustUser(req, res)
   limit(`pin:${user.id}`, 30, 10 * MINUTE)
-  if (user.status === 'SUSPENDED' && (!user.suspendedUntil || user.suspendedUntil > new Date())) throw new HttpError(403, 'suspended', "Your account can't pin notes for now.")
+  mustActive(user, 'pin notes')
   const wall = await wallOf(req.params.username)
   if (wall.ownerId === user.id) throw bad('own', 'This is your own wall.')
   if (!(await maySee(wall, user))) throw new HttpError(403, 'friends', "Only this wall's friends can pin on it.")

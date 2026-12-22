@@ -66,3 +66,8 @@ export async function mustUser(req: Request, res: Response) {
   if (!user) throw new HttpError(401, 'signed_out', 'Log in first.')
   return user
 }
+
+/** Suspended accounts can look, and look after their own wall, but not reach other people. */
+export function mustActive(user: User, what: string) {
+  if (user.status === 'SUSPENDED' && (!user.suspendedUntil || user.suspendedUntil > new Date())) throw new HttpError(403, 'suspended', `Your account can't ${what} for now.`)
+}

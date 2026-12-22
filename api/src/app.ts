@@ -2,6 +2,7 @@ import cors from 'cors'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { auth } from './auth/routes.js'
 import { db } from './db.js'
+import { friends } from './friends/routes.js'
 import { HttpError, ownOrigin } from './http.js'
 import { photos } from './walls/photos.js'
 import { mine } from './walls/mine.js'
@@ -37,6 +38,7 @@ app.get('/health/db', async (_req, res) => {
 })
 
 app.use('/auth', auth)
+app.use('/friends', friends)
 app.use('/photos', photos)
 app.use('/wall', mine)
 app.use('/walls', visits)
