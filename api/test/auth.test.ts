@@ -1,77 +1,17 @@
-import 'dotenv/config'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
-import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { after, before, beforeEach, test } from 'node:test'
+import { test } from 'node:test'
+import { call as ask, codeFor, db, emailOf, finish, inbox, nameOf, PASSWORD, start } from './help.js'
 
-/*
- * Signing up, in and out, against the local database. Everything made here
- * has a @pinnly.test email and is removed again; nothing else is touched.
- */
-const host = new URL(process.env.DATABASE_URL ?? 'mysql://missing').hostname
-if (!['127.0.0.1', 'localhost'].includes(host) || process.env.NODE_ENV === 'production') throw new Error('These tests only run on a local database')
-
-const { app } = await import('../src/app.js')
-const { db } = await import('../src/db.js')
-const { resetLimits } = await import('../src/limit.js')
-const { setSender } = await import('../src/mail.js')
-
-const run = randomBytes(3).toString('hex')
-const emailOf = (n: string) => `${n}.${run}@pinnly.test`
-const nameOf = (n: string) => `t${run}${n}`.slice(0, 20)
-const PASSWORD = 'correct horse battery'
-
-const inbox: { to: string; subject: string }[] = []
-let base = ''
-let server: Server
-
-const wipe = async () => {
-  const mine = { email: { endsWith: `.${run}@pinnly.test` } }
-  await db.emailCode.deleteMany({ where: mine })
-  await db.user.deleteMany({ where: mine })
-}
-
-before(async () => {
-  setSender(async (m) => void inbox.push(m))
-  server = await new Promise((r) => {
-    const s = app.listen(0, '127.0.0.1', () => r(s))
-  })
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/auth`
-})
-beforeEach(() => resetLimits())
-after(async () => {
-  await wipe()
-  server.close()
-  await db.$disconnect()
-})
-
-type Answer = { status: number; body: any; cookie: string; raw: string }
-async function call(path: string, body?: unknown, cookie = '', headers: Record<string, string> = {}): Promise<Answer> {
-  const res = await fetch(base + path, {
-    method: body ? 'POST' : 'GET',
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), cookie, ...headers },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const raw = res.headers.get('set-cookie') ?? ''
-  return { status: res.status, body: await res.json(), raw, cookie: raw.split(';')[0] }
-}
-const codeFor = (email: string) => inbox.findLast((m) => m.to === email && /^\d{6} /.test(m.subject))!.subject.slice(0, 6)
+/* Signing up, in and out. */
+const call: typeof ask = (path, ...rest) => ask(`/auth${path}`, ...rest)
 const wrongFor = (code: string) => (code === '000000' ? '111111' : '000000')
-
-async function start(n: string) {
-  await call('/signup/start', { email: emailOf(n), password: PASSWORD })
-  return codeFor(emailOf(n))
-}
-const finish = (n: string, code: string, extra = {}) =>
-  call('/signup/complete', { email: emailOf(n), password: PASSWORD, code, name: 'Test Person', username: nameOf(n), terms: '2026-12', agree: true, age: true, ...extra })
 
 test('sign up, stay signed in, log out, log in by email or username', async () => {
   const code = await start('a')
   assert.equal((await call('/signup/verify', { email: emailOf('a'), code })).status, 200)
   const made = await finish('a', code)
   assert.equal(made.status, 201)
-  assert.deepEqual(made.body.user, { name: 'Test Person', username: nameOf('a'), email: emailOf('a'), hasPhoto: false })
+  assert.deepEqual(made.body.user, { name: 'Test Person', username: nameOf('a'), email: emailOf('a'), photo: null })
   assert.match(made.raw, /HttpOnly/i)
   assert.match(made.raw, /SameSite=Lax/i)
 

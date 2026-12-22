@@ -4,6 +4,8 @@ import { Prisma, type User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit, unlimit } from '../limit.js'
 import { sendMail } from '../mail.js'
+import { photoPath } from '../walls/photos.js'
+import { startTopics } from '../walls/topics.js'
 import { checkCode, findCode, newCode, spend } from './codes.js'
 import { checkPassword, hashPassword } from './password.js'
 import { closeSession, openSession, userOf } from './session.js'
@@ -41,7 +43,7 @@ const usernameFrom = (v: string) => {
 const taken = () => new HttpError(409, 'username_taken', 'Someone has that username. Try another.')
 
 /** What the web may know about the signed-in person. */
-const me = (u: User) => ({ name: u.name, username: u.username, email: u.email, hasPhoto: !!u.photoKey })
+const me = (u: User) => ({ name: u.name, username: u.username, email: u.email, photo: photoPath(u.photoKey) })
 
 const isFree = async (username: string) => !RESERVED.has(username) && !(await db.user.findUnique({ where: { username }, select: { id: true } }))
 
@@ -112,7 +114,7 @@ auth.post('/signup/complete', async (req, res) => {
     user = await db.$transaction(async (tx) => {
       await spend(tx, codeId)
       return tx.user.create({
-        data: { email, emailVerifiedAt: now, passwordHash, name, username, termsVersion: terms, termsAcceptedAt: now, ageConfirmedAt: now, wall: { create: {} } },
+        data: { email, emailVerifiedAt: now, passwordHash, name, username, termsVersion: terms, termsAcceptedAt: now, ageConfirmedAt: now, wall: { create: { topics: { create: startTopics() } } } },
       })
     })
   } catch (err) {

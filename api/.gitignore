@@ -2,5 +2,7 @@ node_modules/
 dist/
 .env
 src/generated/
+# People's photos, in development
+uploads/
 # Filled-in copies of the setup SQL (they hold the local password)
 *.local.sql

@@ -125,6 +125,15 @@ model Wall {
   extensions   Int      @default(0)
   // Notes taken down so far: Free walls may take down 5, Wall+ any number.
   deletedCount Int      @default(0)
+  // The line under the photo.
+  bio          String   @default("") @db.VarChar(160)
+  // Only friends see it and pin on it.
+  friendsOnly  Boolean  @default(false)
+  // People can still look, but no one can pin.
+  closed       Boolean  @default(false)
+  // Where the photo is pinned, in wall px from the wall's middle.
+  photoX       Int      @default(0)
+  photoY       Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -152,9 +161,12 @@ model Note {
   anonymous   Boolean   @default(false)
   // A clue an anonymous sender may leave; Wall+ owners can see it.
   hint        String?   @db.VarChar(80)
+  // Signed with another name instead of the account's: shown as written. The
+  // web is never told whose account it is.
+  signedAs    String?   @db.VarChar(30)
   message     String    @db.VarChar(500)
   color       NoteColor @default(PAPER)
-  // Its centre on the wall, (0, 0) being the photo's middle; and its size.
+  // Its centre on the wall, (0, 0) being the wall's middle; and its size.
   x           Int
   y           Int
   width       Int
@@ -180,7 +192,8 @@ model Note {
   @@index([topicId])
 }
 
-/// Wall+: topics the owner makes; people tag their notes, anyone can filter by them.
+/// Topics people file their notes under. Every wall is made with the same five
+/// (see walls/topics.ts); Wall+ owners can use them and add their own.
 model Topic {
   id        String   @id @default(cuid()) @db.VarChar(30)
   wallId    String   @db.VarChar(30)

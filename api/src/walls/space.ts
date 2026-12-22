@@ -1,0 +1,66 @@
+import { bad } from '../http.js'
+
+/*
+ * The room on a wall. Notes stay inside it and never overlap each other or
+ * the photo. The web checks the same before it asks; this is what decides.
+ */
+
+/** A free wall is a square this size, (0, 0) in its middle. */
+const WALL = 1200
+/** Every note is this wide (.pnote on the web); its height depends on its words. */
+export const NOTE_WIDTH = 200
+/** Positions are whole px, and browsers measure text a hair differently. */
+const SLACK = 2
+
+export type Box = { x: number; y: number; width: number; height: number; tilt: number }
+type Rect = { l: number; t: number; r: number; b: number }
+
+/** The upright box around a note, tilt included. */
+function rectOf({ x, y, width, height, tilt }: Box): Rect {
+  const a = (Math.abs(tilt) * Math.PI) / 180
+  const w = (width * Math.cos(a) + height * Math.sin(a)) / 2
+  const h = (width * Math.sin(a) + height * Math.cos(a)) / 2
+  return { l: x - w, t: y - h, r: x + w, b: y + h }
+}
+
+/** The photo with its @username, bio and button, hung from its pin: as .mywall-center on the web, at its smallest. */
+function photoRect(at: { x: number; y: number }, bio: string): Rect {
+  const h = bio ? 314 : 270
+  return { l: at.x - 90, r: at.x + 90, t: at.y - h * 0.6, b: at.y + h * 0.4 }
+}
+
+const hit = (a: Rect, b: Rect) => a.l < b.r - SLACK && a.r > b.l + SLACK && a.t < b.b - SLACK && a.b > b.t + SLACK
+const inside = (r: Rect) => Math.max(-r.l, -r.t, r.r, r.b) <= WALL / 2 + SLACK
+
+/** Why these notes can't sit on the wall like this, if they can't. Only `moved` ones are checked, against everything. */
+export function problem(notes: (Box & { id: string })[], moved: Set<string>, photo: { x: number; y: number }, bio: string): 'outside' | 'overlap' | null {
+  const all = notes.map((n) => ({ id: n.id, rect: rectOf(n) }))
+  const face = photoRect(photo, bio)
+  for (const n of all) {
+    if (!moved.has(n.id)) continue
+    if (!inside(n.rect)) return 'outside'
+    if (hit(n.rect, face)) return 'overlap'
+    if (all.some((o) => o !== n && hit(n.rect, o.rect))) return 'overlap'
+  }
+  return null
+}
+
+/** The photo itself stays on the wall. */
+export const photoFits = (at: { x: number; y: number }, bio: string) => inside(photoRect(at, bio))
+
+/** A whole number of wall px from the request. */
+export function px(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 100_000) throw bad('place', "That spot doesn't look right.")
+  return Math.round(v)
+}
+
+/**
+ * How tall a note is, as the browser drew it. It can't claim to be smaller
+ * than its words could ever be: that would let notes be piled up.
+ */
+export function heightFrom(v: unknown, message: string): number {
+  const least = 78 + 19 * Math.max(1, Math.ceil(message.length / 52))
+  const h = px(v)
+  if (h < least || h > 700) throw bad('place', "That note's size doesn't look right.")
+  return h
+}
