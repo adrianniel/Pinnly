@@ -581,7 +581,7 @@ export function GlassSearch({
               />
               {/* The placeholder, drawn here: still while it fits, flowing without end (two copies, sliding by one) while it does not. */}
               {placeholder && (
-                <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-current/50" style={flow && !query ? FLOW_MASK : undefined}>
+                <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre opacity-50" style={flow && !query ? FLOW_MASK : undefined}>
                   <span ref={sizer} className="invisible absolute">
                     {placeholder}
                   </span>
