@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE `Report` ADD COLUMN `details` VARCHAR(500) NULL,
+    MODIFY `reason` ENUM('HURTFUL', 'PRIVATE_INFO', 'SPAM', 'OTHER') NOT NULL;
+

@@ -10,7 +10,7 @@ import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
 import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, useMine } from "./wall/account";
 import { NoteCard } from "./wall/NoteCard";
-import { DeleteSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
+import { DeleteSheet, ReportSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
 import { Notice, tell } from "./wall/Notice";
 import { MY_WAITING, OUTSIDE, type WallNote } from "./wall/model";
 import { TopBar } from "./wall/TopBar";
@@ -77,7 +77,7 @@ const WAITING: Partial<Record<Side, number>> = MY_WAITING.reduce<Partial<Record<
 const OUT: Record<Side, number> = { top: 0, right: 0, bottom: 0, left: 0 };
 for (const s of Object.keys(WAITING) as Side[]) OUT[s] = OUTSIDE;
 
-type Sheet = { kind: "share" | "reveal" | "delete"; note: WallNote } | { kind: "upgrade" } | null;
+type Sheet = { kind: "share" | "reveal" | "delete" | "report"; note: WallNote } | { kind: "upgrade" } | null;
 
 type Point = { x: number; y: number };
 
@@ -758,6 +758,7 @@ export function MyWall() {
                 onReact={(note, emoji) => reactTo(note.id, emoji)}
                 onShare={(note) => setSheet({ kind: "share", note })}
                 onReveal={(note) => setSheet({ kind: "reveal", note })}
+                onReport={(note) => setSheet({ kind: "report", note })}
                 onUpgrade={() => setSheet({ kind: "upgrade" })}
                 onDelete={(note) => setSheet({ kind: "delete", note })}
               />
@@ -831,6 +832,7 @@ export function MyWall() {
       <ZoomControls zoom={zoom} hidden={!shown} pako={phase === "done"} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(1 / 1.25)} onHome={goHome} onFit={fit} />
 
       {sheet?.kind === "share" && <ShareSheet note={sheet.note} owner={wall.username} plan={account.plan} photo={photo} onClose={closeSheet} onUpgrade={() => setSheet({ kind: "upgrade" })} />}
+      {sheet?.kind === "report" && <ReportSheet note={sheet.note} owner={wall.username} signedIn onClose={closeSheet} />}
       {sheet?.kind === "reveal" && <RevealSheet note={sheet.note} onClose={closeSheet} />}
       {sheet?.kind === "upgrade" && <UpgradeSheet waiting={WAITING} onClose={closeSheet} />}
       {sheet?.kind === "delete" && (

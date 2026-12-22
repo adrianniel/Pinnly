@@ -11,8 +11,8 @@ import { TravelLink } from "./TravelLink";
  * A note pinned on a wall. Its actions (react, share, who pinned it) stay out
  * of the way: they show on hover, or when you tap the note on a phone.
  *
- * The owner sees: reactions (Wall+), share as a story, and for anonymous
- * notes the sender's hint (Wall+) and Reveal (₱99 a note).
+ * The owner sees: reactions (Wall+), share as a story, report, and for
+ * anonymous notes the sender's hint (Wall+) and Reveal (₱99 a note).
  * A visitor sees: the owner's reaction, share, and report.
  *
  * Signed with their account (not anonymous, not another name), the author's
@@ -175,7 +175,7 @@ export function NoteCard({ note, viewer, plan, owner, me, away, topics, onTopic,
             <button type="button" className="pnote-btn" onClick={() => onShare?.(note)}>
               <ShareIcon /> Share
             </button>
-            {viewer === "visitor" && !note.mine && (
+            {!note.mine && (
               <button type="button" className="pnote-btn is-quiet" onClick={() => onReport?.(note)}>
                 Report
               </button>

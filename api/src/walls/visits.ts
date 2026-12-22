@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { mustActive, mustUser, userOf } from '../auth/session.js'
 import { db, transact } from '../db.js'
 import { areFriends, HERE } from '../friends/pair.js'
-import type { User } from '../generated/prisma/client.js'
+import type { ReportReason, User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
 import { photoPath } from './photos.js'
@@ -14,6 +14,7 @@ import { COLORS, lockWall, notesOf, noteView } from './view.js'
 export const visits = Router()
 
 const MINUTE = 60_000
+const REASONS = new Map<string, ReportReason>([['hurtful', 'HURTFUL'], ['private', 'PRIVATE_INFO'], ['spam', 'SPAM'], ['other', 'OTHER']])
 
 async function wallOf(username: string) {
   const wall = await db.wall.findFirst({
@@ -131,4 +132,35 @@ visits.post('/:username/notes', async (req, res) => {
     return note.id
   })
   res.status(201).json({ ...(await shown(await wallOf(req.params.username), user)), id })
+})
+
+/**
+ * Report a note to the team: by anyone who can see it, the wall's owner too.
+ * Only the team hears of it. One report per person per note: sent again while
+ * it's waiting, it takes the place of the first.
+ */
+visits.post('/:username/notes/:id/report', async (req, res) => {
+  const user = await mustUser(req, res)
+  limit(`report:${user.id}`, 30, 60 * MINUTE)
+  const wall = await wallOf(req.params.username)
+  if (!(await maySee(wall, user))) throw new HttpError(403, 'friends', "Only this wall's friends can see its notes.")
+  const reason = REASONS.get(text(req, 'reason'))
+  if (!reason) throw bad('reason', "Choose what's wrong with it.")
+  const details = text(req, 'details')
+  if (details.length > 500) throw bad('details', 'Keep it to 500 characters.')
+  if (reason === 'OTHER' && !details) throw bad('details', "Tell us what's wrong with it.")
+
+  await transact(async (tx) => {
+    // One at a time on a note: sent twice at once, it's still one report.
+    await tx.$queryRaw`SELECT id FROM Note WHERE id = ${req.params.id} FOR UPDATE`
+    const note = await tx.note.findFirst({ where: { id: req.params.id, wallId: wall.id, deletedAt: null }, select: { id: true, authorId: true } })
+    if (!note) throw new HttpError(404, 'note', 'That note is gone.')
+    if (note.authorId === user.id) throw bad('own', 'You pinned this note yourself.')
+    const before = await tx.report.findUnique({ where: { noteId_reporterId: { noteId: note.id, reporterId: user.id } } })
+    const said = { reason, details: details || null }
+    if (!before) await tx.report.create({ data: { noteId: note.id, reporterId: user.id, ...said } })
+    else if (before.status === 'OPEN') await tx.report.update({ where: { id: before.id }, data: said })
+    else throw new HttpError(409, 'reported', 'You reported this note before, and the team has it already.')
+  })
+  res.status(201).json({ ok: true })
 })

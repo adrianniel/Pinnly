@@ -302,6 +302,13 @@ model Reveal {
 
 // ─── Keeping it kind ────────────────────────────────────────────────────────
 
+enum ReportReason {
+  HURTFUL
+  PRIVATE_INFO
+  SPAM
+  OTHER
+}
+
 enum ReportStatus {
   OPEN
   ESCALATED
@@ -317,7 +324,9 @@ model Report {
   // Null once the reporter's account is gone: the report stays in the queue.
   reporterId   String?      @db.VarChar(30)
   reporter     User?        @relation(fields: [reporterId], references: [id], onDelete: SetNull)
-  reason       String       @db.VarChar(500)
+  reason       ReportReason
+  // In the reporter's own words, if they added any.
+  details      String?      @db.VarChar(500)
   status       ReportStatus @default(OPEN)
   createdAt    DateTime     @default(now())
   // The team's call: who made it, when, and what they did or why.
