@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { db } from '../db.js'
+import { db, transact } from '../db.js'
 import { Prisma, type User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit, unlimit } from '../limit.js'
@@ -111,7 +111,7 @@ auth.post('/signup/complete', async (req, res) => {
   const now = new Date()
   let user: User
   try {
-    user = await db.$transaction(async (tx) => {
+    user = await transact(async (tx) => {
       await spend(tx, codeId)
       return tx.user.create({
         data: { email, emailVerifiedAt: now, passwordHash, name, username, termsVersion: terms, termsAcceptedAt: now, ageConfirmedAt: now, wall: { create: { topics: { create: startTopics() } } } },
@@ -163,7 +163,7 @@ auth.post('/password/reset', async (req, res) => {
   limit(`code-ip:${req.ip}`, 30, 10 * MINUTE)
   const codeId = await findCode(email, 'RESET_PASSWORD', text(req, 'code'))
   const passwordHash = await hashPassword(password)
-  const user = await db.$transaction(async (tx) => {
+  const user = await transact(async (tx) => {
     await spend(tx, codeId)
     const u = await tx.user.update({ where: { email }, data: { passwordHash } })
     // Whoever knew the old one is signed out, everywhere.

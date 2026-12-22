@@ -92,3 +92,9 @@ test('slows down guessing', async () => {
   for (let i = 0; i < 11; i++) tries.push((await call('/login', { login: 'nobody.here', password: 'wrong password' })).status)
   assert.equal(tries.at(-1), 429)
 })
+
+test('many people asking for a code at once all get one', async () => {
+  const { newCode } = await import('../src/auth/codes.js')
+  const codes = await Promise.all(Array.from({ length: 40 }, (_, i) => newCode(emailOf(`crowd${i}`), 'VERIFY_EMAIL')))
+  assert.equal(codes.length, 40)
+})
