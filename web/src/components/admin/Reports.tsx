@@ -1,18 +1,18 @@
 "use client";
 
 import "./reports.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { REPORTS, agoHours, agoMs, userBy, type AdminUser, type Report, type ReportReason, type ReportStatus, type UserStatus } from "./data";
-import { ADMIN_ACCOUNT } from "./session";
-import { act, useAdminState, withUser, type AdminState, type AuditEntry, type UserOverride } from "./store";
-import { Badge, Card, Chips, Confirm, Empty, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useUsers, type Tone } from "./ui";
+import { agoHours, agoMs, type ReportReason, type ReportStatus, type UserStatus } from "./data";
+import { send, setWaiting, short, toQueue, useLive, type LiveReport as Report, type RawQueue } from "./live";
+import { Badge, Card, Chips, Confirm, Empty, Loading, PageHead, Person, SearchBox, Stat, StatusBadge, toast, type Tone } from "./ui";
 
 /*
  * Reports: the queue of notes people flagged. Open ones come first, the most
  * urgent on top (what it's about, how many flagged it, how long it waited).
  * The admin sees who really pinned a note, even an anonymous one. Every call
- * is logged with its reason, can be undone, and brings up the next report.
+ * is logged with its reason, can be undone, and brings up the next report. The
+ * API makes the call and answers with the whole queue as it is then.
  */
 
 type Filter = ReportStatus | "all";
@@ -49,7 +49,6 @@ const STATUS_TONE: Record<ReportStatus, Tone> = { open: "info", escalated: "warn
 const RANK: Record<ReportStatus, number> = { open: 0, escalated: 1, removed: 2, dismissed: 2 };
 
 const canAct = (s: ReportStatus) => s === "open" || s === "escalated";
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const handledToday = (at: number) => Date.now() - at < DAY;
 /** "3h", "2d", or "a moment" for how long something has waited. */
 const waited = (h: number) => (h < 1 / 60 ? "a moment" : agoHours(h).replace(" ago", ""));
@@ -73,103 +72,27 @@ const removeWhy = (list: Report[]) => {
 const DISMISS_WHY = ["Doesn't break the rules", "Duplicate", "Not enough to act on"];
 const ESCALATE_WHY = ["Needs a second look", "Could be a real threat", "Unsure of the context"];
 
-const KINDS: Record<Kind, { status: ReportStatus; user?: UserStatus; action: string; done: string }> = {
-  remove: { status: "removed", action: "Removed note", done: "Note removed" },
-  warn: { status: "removed", user: "warned", action: "Removed note, warned sender", done: "Note removed, sender warned" },
-  suspend: { status: "removed", user: "suspended", action: "Removed note, suspended sender 7 days", done: "Note removed, sender suspended for 7 days" },
-  ban: { status: "removed", user: "banned", action: "Removed note, banned sender", done: "Note removed, sender banned" },
-  dismiss: { status: "dismissed", action: "Dismissed report", done: "Report dismissed" },
-  escalate: { status: "escalated", action: "Escalated report", done: "Escalated for a second look" },
+const KINDS: Record<Kind, { user?: UserStatus; action: string; done: string }> = {
+  remove: { action: "Removed note", done: "Note removed" },
+  warn: { user: "warned", action: "Removed note, warned sender", done: "Note removed" },
+  suspend: { user: "suspended", action: "Removed note, suspended sender 7 days", done: "Note removed" },
+  ban: { user: "banned", action: "Removed note, banned sender", done: "Note removed" },
+  dismiss: { action: "Dismissed report", done: "Report dismissed" },
+  escalate: { action: "Escalated report", done: "Escalated for a second look" },
 };
 
-/** What the sender is told (kept with their account until messages go out for real). */
-const MESSAGE: Partial<Record<UserStatus, (why: string) => string>> = {
-  warned: (why) => `A note you pinned was removed (${why}). Please keep Pinnly kind: next time it may lead to a suspension.`,
-  suspended: (why) => `A note you pinned was removed (${why}). Your account is suspended for 7 days.`,
-  banned: (why) => `A note you pinned was removed (${why}). Your account is banned.`,
-};
-
-const target = (r: Report) => `note ${r.noteId} · report ${r.id}`;
-
-/** Make one call on one report: status, the note, and the sender, in one logged act. */
-function decide(kind: Kind, r: Report, why: string, senderStatus: UserStatus) {
-  const k = KINDS[kind];
-  const to = k.user;
-  const now = Date.now();
-  // A warning never softens a suspension or a ban: say so in the log.
-  const kept = to === "warned" && senderStatus !== "active" && senderStatus !== "warned";
-  const did = to === "suspended" ? "suspended 7 days" : kept ? `warned (stays ${senderStatus})` : to;
-  act(
-    (s) => {
-      let next: AdminState = { ...s, reports: { ...s.reports, [r.id]: k.status } };
-      if (k.status === "removed" && !next.hiddenNotes.includes(r.noteId)) next = { ...next, hiddenNotes: [...next.hiddenNotes, r.noteId] };
-      if (to)
-        next = withUser(next, r.sender, (u) => ({
-          ...u,
-          // A warning never softens a suspension or a ban.
-          status: to === "warned" && senderStatus !== "active" ? u.status : to,
-          until: to === "suspended" ? now + 7 * DAY : to === "banned" ? undefined : u.until,
-          messages: [...(u.messages ?? []), { at: now, text: MESSAGE[to]!(why) }],
-        }));
-      return next;
-    },
-    { action: k.action, target: target(r), detail: to ? `${why} · @${r.sender} ${did}` : why, area: "reports" },
-  );
-}
-
-/** Back in the queue; a removed note goes back on the wall. */
-function reopen(r: Report, from: ReportStatus) {
-  act(
-    (s) => {
-      // Another report on the same note still has it removed: it stays off the wall.
-      const stillRemoved = REPORTS.some((o) => o.id !== r.id && o.noteId === r.noteId && (s.reports[o.id] ?? o.status) === "removed");
-      return {
-        ...s,
-        reports: { ...s.reports, [r.id]: "open" },
-        hiddenNotes: from === "removed" && !stillRemoved ? s.hiddenNotes.filter((n) => n !== r.noteId) : s.hiddenNotes,
-      };
-    },
-    { action: "Reopened report", target: target(r), detail: from === "removed" ? "Back in the queue, note back on the wall" : `Back in the queue (was ${from})`, area: "reports" },
-  );
-}
-
-/* ------------------------------------------------------------ Undo */
-
-/** How things were before a call, to put them back exactly. */
-type Snap = { id: string; noteId: string; status?: ReportStatus; hidden: boolean; sender: string; user?: UserOverride; touchedUser: boolean };
-type Done = { label: string; snaps: Snap[] };
-
-const snap = (s: AdminState, r: Report, touchedUser: boolean): Snap => ({
-  id: r.id,
-  noteId: r.noteId,
-  status: s.reports[r.id],
-  hidden: s.hiddenNotes.includes(r.noteId),
-  sender: r.sender,
-  user: s.users[r.sender],
-  touchedUser,
-});
-
-function restore(s: AdminState, snaps: Snap[]): AdminState {
-  return snaps.reduceRight((acc, sn) => {
-    const reports = { ...acc.reports };
-    if (sn.status) reports[sn.id] = sn.status;
-    else delete reports[sn.id];
-    const without = acc.hiddenNotes.filter((n) => n !== sn.noteId);
-    const users = { ...acc.users };
-    if (sn.touchedUser) {
-      if (sn.user) users[sn.sender] = sn.user;
-      else delete users[sn.sender];
-    }
-    return { ...acc, reports, hiddenNotes: sn.hidden ? [...without, sn.noteId] : without, users };
-  }, s);
-}
+/** What Undo takes back: the API's log entries for the last call. */
+type Done = { label: string; logs: string[]; first: string };
 
 /* ------------------------------------------------------------ Screen */
 
+const NONE: Report[] = [];
+
 export function Reports() {
   const params = useSearchParams();
-  const state = useAdminState();
-  const users = useUsers();
+  const { data, setData, error, load } = useLive<RawQueue, ReturnType<typeof toQueue>>("/reports", toQueue);
+  const [busy, setBusy] = useState(false);
+  const reports = data?.reports ?? NONE;
   // A link to one report (?r=r101) opens it wherever it sits.
   const linked = params.get("r");
   const linkedQ = params.get("q");
@@ -200,28 +123,19 @@ export function Reports() {
     if (linked) scrollTo.current = linked;
   }, [linked]);
 
-  const byName = new Map<string, AdminUser>(users.map((u) => [u.username, u]));
-  const statusOf = (r: Report): ReportStatus => state.reports[r.id] ?? r.status;
-  const senderStatus = (r: Report): UserStatus => byName.get(r.sender)?.status ?? "active";
+  const statusOf = (r: Report) => r.status;
 
-  // The newest log entry for each report, for "who did what, when".
-  const lastLog = useMemo(() => {
-    const m = new Map<string, AuditEntry>();
-    for (const e of state.audit) {
-      if (e.area !== "reports") continue;
-      for (const id of e.target.match(/\br\d+\b/g) ?? []) if (!m.has(id)) m.set(id, e);
-    }
-    return m;
-  }, [state.audit]);
-
-  const counts: Record<Filter, number> = { open: 0, escalated: 0, removed: 0, dismissed: 0, all: REPORTS.length };
-  for (const r of REPORTS) counts[statusOf(r)]++;
+  const counts: Record<Filter, number> = { open: 0, escalated: 0, removed: 0, dismissed: 0, ...data?.counts, all: 0 };
+  counts.all = counts.open + counts.escalated + counts.removed + counts.dismissed;
+  useEffect(() => {
+    if (data) setWaiting(data.counts.open);
+  }, [data]);
 
   const needle = q.trim().toLowerCase().replace(/^@/, "");
-  const visible = REPORTS.filter((r) => filter === "all" || statusOf(r) === filter)
+  const visible = reports.filter((r) => filter === "all" || statusOf(r) === filter)
     .filter((r) => {
       if (!needle) return true;
-      const people = [r.sender, r.wall, r.reporter].flatMap((u) => [u, userBy(u)?.name ?? ""]);
+      const people = [r.sender, r.wall, r.reporter].flatMap((u) => (u ? [u.username, u.name] : []));
       return [r.id, r.noteId, r.message, r.details ?? "", SHORT[r.reason], ...people].join(" ").toLowerCase().includes(needle);
     })
     .sort((a, b) => {
@@ -229,7 +143,7 @@ export function Reports() {
       const sb = statusOf(b);
       if (RANK[sa] !== RANK[sb]) return RANK[sa] - RANK[sb];
       if (canAct(sa)) return priority(b).score - priority(a).score;
-      return (lastLog.get(b.id)?.at ?? 0) - (lastLog.get(a.id)?.at ?? 0) || a.at - b.at;
+      return (b.log?.at ?? 0) - (a.log?.at ?? 0) || a.at - b.at;
     });
 
   const active = visible.find((r) => r.id === activeId) ?? visible[0];
@@ -237,12 +151,12 @@ export function Reports() {
   const chosen = selectable.filter((r) => selected.includes(r.id));
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
 
-  const open = REPORTS.filter((r) => canAct(statusOf(r)));
+  const open = reports.filter((r) => canAct(statusOf(r)));
   const high = open.filter((r) => priority(r).level === "High").length;
-  const oldest = Math.max(0, ...REPORTS.filter((r) => statusOf(r) === "open").map((r) => r.at));
+  const oldest = Math.max(0, ...reports.filter((r) => statusOf(r) === "open").map((r) => r.at));
   // Reports whose latest call (not undone or reopened since) came in the last day.
-  const handled = REPORTS.filter((r) => {
-    const e = lastLog.get(r.id);
+  const handled = reports.filter((r) => {
+    const e = r.log;
     return e && !NOT_A_CALL.has(e.action) && !canAct(statusOf(r)) && handledToday(e.at);
   }).length;
 
@@ -258,38 +172,53 @@ export function Reports() {
     return (left.find((r) => visible.indexOf(r) > at) ?? left[0])?.id ?? null;
   };
 
-  function run(kind: Kind, ids: string[], why: string) {
-    const list = REPORTS.filter((r) => ids.includes(r.id));
-    if (!list.length) return;
-    const k = KINDS[kind];
-    const snaps = list.map((r) => snap(state, r, !!k.user));
-    // One log entry each, even in bulk.
-    for (const r of list) decide(kind, r, why, senderStatus(r));
-    const one = list.length === 1 ? list[0] : null;
-    const verb = kind === "dismiss" ? "Dismissed" : kind === "escalate" ? "Escalated" : "Removed";
-    setDone({ label: one ? `${k.action} · note ${one.noteId}` : `${verb} ${list.length} reports`, snaps });
-    setSelected((s) => s.filter((id) => !ids.includes(id)));
-    focus(nextAfter(ids));
-    toast(one ? (k.user ? `${k.done.split(",")[0]}, @${one.sender} ${k.user === "suspended" ? "suspended for 7 days" : k.user}` : k.done) : kind === "dismiss" ? `Dismissed ${list.length} reports` : `Removed ${list.length} notes`);
+  /** Make a change, then show the queue as it is now. */
+  async function change(path: string, body: object) {
+    if (busy) return null;
+    setBusy(true);
+    const answer = await send<RawQueue>(path, body);
+    setBusy(false);
+    if (answer) setData(toQueue(answer));
+    // It may have been decided meanwhile, somewhere else.
+    else void load();
+    return answer;
   }
 
-  function undoLast() {
+  async function run(kind: Kind, ids: string[], why: string) {
+    const list = reports.filter((r) => ids.includes(r.id));
+    if (!list.length) return;
+    const k = KINDS[kind];
+    const after = nextAfter(ids);
+    const answer = await change("/reports/decide", { ids, kind, why });
+    if (!answer) return;
+    const one = list.length === 1 ? list[0] : null;
+    const verb = kind === "dismiss" ? "Dismissed" : kind === "escalate" ? "Escalated" : "Removed";
+    setDone({ label: one ? `${k.action} · note ${short(one.noteId)}` : `${verb} ${list.length} reports`, logs: answer.logs ?? [], first: ids[0] });
+    setSelected((s) => s.filter((id) => !ids.includes(id)));
+    // Removing a note closes the other reports on it too.
+    focus(answer.reports.some((r) => r.id === after && canAct(r.status)) ? after : null);
+    // A warning never softens a suspension or a ban: say how they really stand.
+    const stands = one && answer.reports.find((r) => r.id === one.id)?.sender.status;
+    toast(one ? (k.user ? `${k.done}, @${one.sender.username} ${stands === k.user ? (stands === "suspended" ? "suspended for 7 days" : stands) : `stays ${stands}`}` : k.done) : `${verb} ${list.length} ${kind === "dismiss" ? "reports" : "notes"}`);
+  }
+
+  async function undoLast() {
     if (!done) return;
-    const snaps = done.snaps;
-    act((s) => restore(s, snaps), { action: "Undid", target: snaps.map((sn) => `report ${sn.id}`).join(", "), detail: done.label, area: "reports" });
+    const { logs, first } = done;
     setDone(null);
+    if (!(await change("/reports/undo", { logs }))) return;
     // Show it again where it is now.
-    if (filter !== "all" && !snaps.some((sn) => (sn.status ?? REPORTS.find((r) => r.id === sn.id)?.status) === filter)) setFilter("all");
-    focus(snaps[0].id);
+    setFilter("all");
+    focus(first);
     toast("Undone");
   }
 
-  function back(r: Report) {
-    const from = statusOf(r);
-    reopen(r, from);
+  async function back(r: Report) {
+    const answer = await change(`/reports/${r.id}/reopen`, {});
+    if (!answer) return;
     setDone(null);
     focus(r.id);
-    toast(from === "removed" ? "Reopened, note back on the wall" : "Back in the open queue");
+    toast(r.gone && !answer.reports.find((x) => x.id === r.id)?.gone ? "Reopened, note back on the wall" : "Back in the open queue");
   }
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -323,7 +252,7 @@ export function Reports() {
       else if (key === "d" && live) setDialog({ kind: "dismiss", ids: [active.id] });
       else if (key === "e" && live && statusOf(active) === "open") setDialog({ kind: "escalate", ids: [active.id] });
       else if (key === "x" && live) toggle(active.id);
-      else if (key === "u" && done) undoLast();
+      else if (key === "u" && done) void undoLast();
       else return;
       e.preventDefault();
     };
@@ -342,11 +271,20 @@ export function Reports() {
       <Empty title={`No ${filter === "all" ? "" : filter + " "}reports`}>Reports you close show up here with who did it and when.</Empty>
     );
 
-  const dialogList = dialog ? REPORTS.filter((r) => dialog.ids.includes(r.id)) : [];
+  const dialogList = dialog ? reports.filter((r) => dialog.ids.includes(r.id)) : [];
+
+  const head = <PageHead kicker="People" title="Reports" sub="Notes people reported. You see who really pinned each one, even anonymous ones. Every call is logged." />;
+  if (!data)
+    return (
+      <div className="adm-reports">
+        {head}
+        <Loading error={error} onRetry={load} />
+      </div>
+    );
 
   return (
     <div className="adm-reports">
-      <PageHead kicker="People" title="Reports" sub="Notes people reported. You see who really pinned each one, even anonymous ones. Every call is logged." />
+      {head}
 
       <div className="adm-grid is-stats">
         <Stat label="Open" value={counts.open} tone="info" hint={counts.open ? `Oldest has waited ${waited(oldest)}` : "Nothing waiting"} />
@@ -399,7 +337,7 @@ export function Reports() {
       {done && (
         <div className="adm-reports-undo" role="status">
           <span className="min-w-0 flex-1 truncate">{done.label}</span>
-          <button type="button" className="adm-btn is-small is-quiet" onClick={undoLast}>
+          <button type="button" className="adm-btn is-small is-quiet" onClick={() => void undoLast()} disabled={busy}>
             Undo
           </button>
           <button type="button" className="adm-icon-btn adm-reports-undo-x" aria-label="Hide" onClick={() => setDone(null)}>
@@ -421,14 +359,10 @@ export function Reports() {
                 status={status}
                 active={active?.id === r.id}
                 selected={selected.includes(r.id)}
-                sender={byName.get(r.sender)}
-                until={state.users[r.sender]?.until}
-                hidden={state.hiddenNotes.includes(r.noteId)}
-                log={lastLog.get(r.id)}
                 onActive={() => setActiveId(r.id)}
                 onSelect={() => toggle(r.id)}
                 onDecide={(kind) => setDialog({ kind, ids: [r.id] })}
-                onBack={() => back(r)}
+                onBack={() => void back(r)}
               />
             );
           })}
@@ -456,7 +390,7 @@ export function Reports() {
         <Confirm
           key={`${dialog.kind}:${dialog.ids.join(",")}`}
           {...ask(dialog.kind, dialogList)}
-          onConfirm={(why) => run(dialog.kind, dialog.ids, why)}
+          onConfirm={(why) => void run(dialog.kind, dialog.ids, why)}
           onClose={() => setDialog(null)}
         />
       )}
@@ -473,7 +407,7 @@ function ask(kind: Kind, list: Report[]) {
     case "remove":
       return {
         title: many ? `Remove ${n} notes?` : "Remove this note?",
-        body: many ? "They come off their walls and the reports close. Each one is logged." : `It comes off @${r.wall}'s wall and the report closes. Reopen brings it back.`,
+        body: many ? "They come off their walls and the reports close. Each one is logged." : `It comes off @${r.wall.username}'s wall, and every report on it closes. Reopen brings it back.`,
         confirm: many ? `Remove ${n}` : "Remove note",
         tone: "bad" as const,
         reason: "Why (goes in the log)",
@@ -481,8 +415,8 @@ function ask(kind: Kind, list: Report[]) {
       };
     case "warn":
       return {
-        title: `Remove and warn @${r.sender}?`,
-        body: "The note comes off the wall and they get a warning with your reason.",
+        title: `Remove and warn @${r.sender.username}?`,
+        body: "The note comes off the wall and we email them a warning with your reason.",
         confirm: "Remove & warn",
         tone: "bad" as const,
         reason: "Reason (they'll see this)",
@@ -490,8 +424,8 @@ function ask(kind: Kind, list: Report[]) {
       };
     case "suspend":
       return {
-        title: `Suspend @${r.sender} for 7 days?`,
-        body: "The note comes off the wall. They can't sign in or pin for 7 days, and they're told why.",
+        title: `Suspend @${r.sender.username} for 7 days?`,
+        body: "The note comes off the wall. They can't pin notes or add friends for 7 days, and we email them why.",
         confirm: "Remove & suspend",
         tone: "bad" as const,
         reason: "Reason (they'll see this)",
@@ -499,8 +433,8 @@ function ask(kind: Kind, list: Report[]) {
       };
     case "ban":
       return {
-        title: `Ban @${r.sender}?`,
-        body: "The note comes off the wall and they can't sign in or pin anymore. You can lift a ban in Users.",
+        title: `Ban @${r.sender.username}?`,
+        body: "The note comes off the wall, they can't log in anymore, and their own wall is hidden. We email them why. You can lift a ban in Users.",
         confirm: "Remove & ban",
         tone: "bad" as const,
         reason: "Reason (they'll see this)",
@@ -534,10 +468,6 @@ function ReportCard({
   status,
   active,
   selected,
-  sender,
-  until,
-  hidden,
-  log,
   onActive,
   onSelect,
   onDecide,
@@ -547,10 +477,6 @@ function ReportCard({
   status: ReportStatus;
   active: boolean;
   selected: boolean;
-  sender?: AdminUser;
-  until?: number;
-  hidden: boolean;
-  log?: AuditEntry;
   onActive: () => void;
   onSelect: () => void;
   onDecide: (kind: Kind) => void;
@@ -558,17 +484,16 @@ function ReportCard({
 }) {
   const live = canAct(status);
   const p = priority(r);
-  const gone = status === "removed" || hidden;
-  const senderNow = sender?.status ?? "active";
+  const { gone, sender, past, log } = r;
+  const senderNow = sender.status;
   const banned = senderNow === "banned";
-  const past = sender?.reportsAgainst ?? 0;
 
   return (
     <article
       id={`report-${r.id}`}
       tabIndex={-1}
       className={`adm-card adm-reports-item${active ? " is-active" : ""}${live ? ` is-${p.level.toLowerCase()}` : " is-closed"}`}
-      aria-label={`Report ${r.id}: ${SHORT[r.reason]}`}
+      aria-label={`Report ${short(r.id)}: ${SHORT[r.reason]}`}
       aria-current={active || undefined}
       onFocus={onActive}
       onClick={onActive}
@@ -577,7 +502,7 @@ function ReportCard({
         {live && (
           <label className="adm-reports-check">
             <input type="checkbox" checked={selected} onChange={onSelect} />
-            <span className="sr-only">Select report {r.id}</span>
+            <span className="sr-only">Select report {short(r.id)}</span>
           </label>
         )}
         {live && <Badge tone={LEVEL_TONE[p.level]}>{p.level}</Badge>}
@@ -586,7 +511,7 @@ function ReportCard({
         <span className="adm-reports-meta">
           {live ? `Waiting ${waited(r.at)}` : `Reported ${agoHours(r.at)}`}
           <span aria-hidden> · </span>
-          {r.id}
+          {short(r.id)}
         </span>
       </header>
 
@@ -596,10 +521,10 @@ function ReportCard({
             <blockquote className="adm-reports-msg">{r.message}</blockquote>
             <figcaption>
               <small>
-                Note {r.noteId} · {r.anonymous ? "pinned anonymously" : "pinned with their name"}
+                Note {short(r.noteId)} · {r.anonymous ? "pinned anonymously" : r.signedAs ? <>signed &ldquo;{r.signedAs}&rdquo;</> : "pinned with their name"}
               </small>
             </figcaption>
-            {gone && <span className="adm-reports-stamp">{status === "removed" ? "Removed" : "Hidden"}</span>}
+            {gone && <span className="adm-reports-stamp">{status === "removed" ? "Removed" : "Taken down"}</span>}
           </figure>
 
           <div className="adm-reports-why">
@@ -618,46 +543,40 @@ function ReportCard({
           <div>
             <dt className="adm-label">Pinned by</dt>
             <dd>
-              <Person username={r.sender} />
+              <Person person={sender} />
               {r.anonymous && (
                 <span>
                   <Badge tone="info">Anonymous to everyone else</Badge>
                 </span>
               )}
               <p className="adm-reports-history">
-                <StatusBadge status={senderNow} />
-                {senderNow === "suspended" && until && <span>until {new Date(until).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
-                <span className={past >= 3 ? "is-bad" : ""}>{past === 0 ? "No past reports" : `${past} past ${past === 1 ? "report" : "reports"} against them`}</span>
-                {sender && <span>Joined {agoHours(sender.joined * 24)}</span>}
+                {sender.deleted ? <Badge>deleted</Badge> : <StatusBadge status={senderNow} />}
+                {senderNow === "suspended" && sender.until && <span>until {new Date(sender.until).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
+                <span className={past >= 3 ? "is-bad" : ""}>{past === 0 ? "No reports on their other notes" : `${past} ${past === 1 ? "report" : "reports"} on their other notes`}</span>
+                <span>Joined {agoMs(sender.joinedAt)}</span>
               </p>
             </dd>
           </div>
           <div>
             <dt className="adm-label">On the wall of</dt>
             <dd>
-              <Person username={r.wall} />
+              <Person person={r.wall} />
             </dd>
           </div>
           <div>
             <dt className="adm-label">Reported by</dt>
             <dd>
-              <Person username={r.reporter} />
+              {r.reporter ? <Person person={r.reporter} /> : <span className="adm-reports-meta">Their account is gone</span>}
             </dd>
           </div>
         </dl>
       </div>
 
       <footer className="adm-reports-foot">
-        {(log || !live) && (
+        {log && (
           <p className="adm-reports-log">
-            {log ? (
-              <>
-                <b>{log.action}</b> by {ADMIN_ACCOUNT.name} · {agoMs(log.at)}
-                {log.detail && <> · &ldquo;{log.detail}&rdquo;</>}
-              </>
-            ) : (
-              <>{cap(status)} before this device kept a log.</>
-            )}
+            <b>{log.action}</b> by {log.by} · {agoMs(log.at)}
+            {log.detail && <> · &ldquo;{log.detail}&rdquo;</>}
           </p>
         )}
 
@@ -680,9 +599,9 @@ function ReportCard({
                 </button>
               )}
             </div>
-            <div className="adm-reports-group" role="group" aria-label={`Remove the note and act on @${r.sender}`}>
-              {banned ? (
-                <span className="adm-reports-meta">Sender is already banned</span>
+            <div className="adm-reports-group" role="group" aria-label={`Remove the note and act on @${sender.username}`}>
+              {banned || sender.deleted ? (
+                <span className="adm-reports-meta">{banned ? "Sender is already banned" : "Sender deleted their account"}</span>
               ) : (
                 <>
                   <button type="button" className="adm-btn is-small" onClick={() => onDecide("warn")}>

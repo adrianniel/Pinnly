@@ -55,6 +55,9 @@ model User {
   role            UserRole   @default(USER)
   status          UserStatus @default(ACTIVE)
   suspendedUntil  DateTime?
+  // ADMIN only: the authenticator app's secret, and the last code used, so none works twice.
+  totpSecret      String?    @db.VarChar(64)
+  totpLastStep    Int?
   // The blue tick: a public figure or brand checked by the team.
   verifiedAt      DateTime?
   createdAt       DateTime   @default(now())
@@ -77,6 +80,9 @@ model User {
   friendsAskedBy Friendship[] @relation("FriendAddressee")
   reports        Report[]
   reportsDecided Report[]     @relation("ReportDecidedBy")
+  teamNotes      TeamNote[]
+  teamMessages   TeamMessage[]
+  adminLogs      AdminLog[]
 
   @@index([status])
 }
@@ -88,6 +94,9 @@ model Session {
   userId    String   @db.VarChar(30)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userAgent String?  @db.VarChar(255)
+  // ADMIN only: when the 6-digit code went in, and when the admin side shuts if nothing is done.
+  adminSince DateTime?
+  adminUntil DateTime?
   expiresAt DateTime
   createdAt DateTime @default(now())
 
@@ -177,10 +186,12 @@ model Note {
   topic       Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  // Taken down by the wall's owner: hidden, but kept (reports, the law).
+  // Taken down by the wall's owner, or the team: hidden, but kept (reports, the law).
   deletedAt   DateTime?
   deletedById String?   @db.VarChar(30)
   deletedBy   User?     @relation("NoteDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  // By the team, over a report: it can go back up if that was a mistake.
+  removedByTeam Boolean @default(false)
 
   reactions Reaction[]
   reveal    Reveal?
@@ -339,4 +350,52 @@ model Report {
   @@index([resolvedAt])
   @@index([status, createdAt])
   @@index([resolvedById])
+}
+
+// ─── The admin side ─────────────────────────────────────────────────────────
+
+/// Everything done on the admin side. Rows are only ever added: the one change
+/// is undoneAt, so nothing is undone twice.
+model AdminLog {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  adminId   String?   @db.VarChar(30)
+  admin     User?     @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  area      String    @db.VarChar(20)
+  action    String    @db.VarChar(80)
+  target    String    @db.VarChar(255)
+  detail    String?   @db.VarChar(1000)
+  // Whose account and which report it was about. No relation: the log outlives both.
+  userId    String?   @db.VarChar(30)
+  reportId  String?   @db.VarChar(30)
+  // How things were before, for Undo.
+  undo      Json?
+  undoneAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([reportId])
+  @@index([adminId])
+}
+
+/// What the team writes down about an account. Only the team sees it.
+model TeamNote {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String   @db.VarChar(240)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// What the team told someone, also sent by email.
+model TeamMessage {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String   @db.VarChar(700)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

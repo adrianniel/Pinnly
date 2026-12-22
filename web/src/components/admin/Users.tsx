@@ -2,31 +2,30 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { Avatar } from "../wall/Avatar";
-import { NOTES, PAYMENTS, REPORTS, USERS, agoHours, agoMs, peso, type AdminUser, type UserStatus } from "./data";
-import { act, logOnly, useAdminState, userOverride, withUser, type AdminState } from "./store";
-import { Badge, Card, Chips, Confirm, Drawer, Empty, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useLayer, useUsers } from "./ui";
+import { agoHours, agoMs, peso, type UserStatus } from "./data";
+import { ask, send, toDetail, toUsers, useLive, type LiveUser, type RawDetail, type UserDetail } from "./live";
+import { Badge, Card, Chips, Confirm, Drawer, Empty, Loading, PageHead, Person, SearchBox, Stat, StatusBadge, toast, useLayer } from "./ui";
 import "./users.css";
 
 /*
  * Users: every account in one list. Search and filter it, open one person
  * to see their payments, reports, notes and the team's history with them,
  * and act on the account: message, warn, suspend, ban, verify, export their
- * data, or delete it. Every action is logged with its reason.
+ * data, or delete it. The API does it and logs it with its reason.
  */
 
 type StatusFilter = "all" | UserStatus;
 type Plan = "all" | "free" | "plus";
-type Sort = "newest" | "seen" | "reported" | "spent" | "visits";
+type Sort = "newest" | "seen" | "reported" | "spent";
 
-const SORTS: Record<Sort, { label: string; by: (a: AdminUser, b: AdminUser) => number }> = {
+const SORTS: Record<Sort, { label: string; by: (a: LiveUser, b: LiveUser) => number }> = {
   newest: { label: "Newest", by: (a, b) => a.joined - b.joined },
-  seen: { label: "Last seen", by: (a, b) => a.lastSeen - b.lastSeen },
+  seen: { label: "Last seen", by: (a, b) => (a.lastSeen ?? 1e9) - (b.lastSeen ?? 1e9) },
   reported: { label: "Most reported", by: (a, b) => b.reportsAgainst - a.reportsAgainst },
   spent: { label: "Most spent", by: (a, b) => b.spent - a.spent },
-  visits: { label: "Most visits", by: (a, b) => b.visits - a.visits },
 };
 
 const STATUS_LABEL: Record<StatusFilter, string> = { all: "All", active: "Active", warned: "Warned", suspended: "Suspended", banned: "Banned" };
@@ -71,8 +70,8 @@ const csvCell = (v: string | number | boolean) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** Accounts the team deleted (the audit log is the record, for now). */
-const deletedSet = (s: AdminState) => new Set(s.audit.filter((a) => a.action === "Deleted account").map((a) => a.target.replace(/^@/, "")));
+/** When they were last on. The API knows it to the day. */
+const seen = (u: LiveUser) => (u.lastSeen === null ? "logged out" : u.lastSeen <= 24 ? "in the last day" : agoHours(u.lastSeen));
 
 /** The time now, read once per mount (render stays pure). */
 const useNow = () => useState(Date.now)[0];
@@ -83,12 +82,15 @@ const useMounted = () => useSyncExternalStore(noSubscribe, () => true, () => fal
 
 /* ------------------------------------------------------------ Page */
 
+type Raw = Parameters<typeof toUsers>[0];
+const NONE: LiveUser[] = [];
+
 export function Users() {
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
-  const users = useUsers();
-  const state = useAdminState();
+  const { data, setData, error, load } = useLive<Raw, ReturnType<typeof toUsers>>("/users", toUsers);
+  const users = data?.users ?? NONE;
   const now = useNow();
 
   // ?q= from the top bar fills the search; a new one replaces it. A link
@@ -118,17 +120,21 @@ export function Users() {
   );
   const close = useCallback(() => select(null), [select]);
 
-  const deleted = useMemo(() => deletedSet(state), [state]);
+  /** Someone changed: show them as they are now. Deleting renames them. */
+  const changed = (was: string, u: LiveUser) => {
+    setData((d) => d && { ...d, users: d.users.map((x) => (x.username === was ? u : x)) });
+    if (u.username !== was) select(u.username);
+  };
 
   // Search and plan first, so the status chips count what's left.
   const needle = query.trim().toLowerCase().replace(/^@/, "");
   const base = users.filter(
     (u) =>
-      (!needle || [u.name, u.username, u.email, u.city].some((f) => f.toLowerCase().includes(needle))) &&
+      (!needle || [u.name, u.username, u.email].some((f) => f.toLowerCase().includes(needle))) &&
       (plan === "all" || (plan === "plus" ? u.extensions > 0 : u.extensions === 0)),
   );
-  const count = (s: StatusFilter) => (s === "all" ? base.length : base.filter((u) => u.status === s).length);
-  const shown = base.filter((u) => status === "all" || u.status === status).sort(SORTS[sort].by);
+  const count = (s: StatusFilter) => (s === "all" ? base.length : base.filter((u) => !u.deleted && u.status === s).length);
+  const shown = base.filter((u) => status === "all" || (!u.deleted && u.status === status)).sort(SORTS[sort].by);
   const filtered = needle !== "" || status !== "all" || plan !== "all";
 
   const clear = () => {
@@ -145,10 +151,10 @@ export function Users() {
   };
 
   const exportList = () => {
-    const head = ["username", "name", "email", "city", "status", "verified", "plan", "extensions", "reveals", "notes_on_wall", "friends", "reports_against", "spent_php", "joined_days_ago", "last_seen_hours_ago"];
-    const rows = shown.map((u) => [u.username, u.name, u.email, u.city, deleted.has(u.username) ? "deleted" : u.status, u.verified, u.extensions > 0 ? "Wall+" : "Free", u.extensions, u.revealsBought, u.notesOnWall, u.friends, u.reportsAgainst, u.spent, u.joined, u.lastSeen]);
+    const head = ["username", "name", "email", "status", "verified", "plan", "extensions", "reveals", "notes_on_wall", "friends", "reports_against", "spent_php", "joined_days_ago", "last_seen_hours_ago"];
+    const rows = shown.map((u) => [u.username, u.name, u.email, u.deleted ? "deleted" : u.status, u.verified, u.extensions > 0 ? "Wall+" : "Free", u.extensions, u.revealsBought, u.notesOnWall, u.friends, u.reportsAgainst, u.spent, Math.floor(u.joined), u.lastSeen === null ? "" : Math.round(u.lastSeen)]);
     download(`pinnly-users-${new Date(now).toISOString().slice(0, 10)}.csv`, [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n"), "text/csv");
-    logOnly({ action: "Exported user list", target: "users", detail: `${plural(rows.length, "account")}${filtered ? " (filtered)" : ""}`, area: "users" });
+    void ask("/exported", { what: "users", detail: `${plural(rows.length, "account")}${filtered ? " (filtered)" : ""}` });
     toast(`Saved ${plural(rows.length, "account")} as CSV`);
   };
 
@@ -164,10 +170,11 @@ export function Users() {
   };
 
   // Numbers at a glance, across everyone.
-  const onToday = users.filter((u) => u.lastSeen < 24).length;
-  const newWeek = users.filter((u) => u.joined <= 7).length;
-  const plus = users.filter((u) => u.extensions > 0).length;
-  const toCheck = users.filter((u) => u.reportsAgainst >= HOT && u.status !== "banned").length;
+  const here = users.filter((u) => !u.deleted);
+  const onToday = here.filter((u) => u.lastSeen !== null && u.lastSeen <= 24).length;
+  const newWeek = here.filter((u) => u.joined <= 7).length;
+  const plus = here.filter((u) => u.extensions > 0).length;
+  const toCheck = here.filter((u) => u.reportsAgainst >= HOT && u.status !== "banned").length;
 
   const open = openName ? users.find((u) => u.username === openName) : undefined;
 
@@ -184,9 +191,13 @@ export function Users() {
         }
       />
 
+      {!data ? (
+        <Loading error={error} onRetry={load} />
+      ) : (
+        <>
       <div className="adm-grid is-stats">
-        <Stat label="Accounts" value={users.length.toLocaleString("en-US")} hint={`${plural(newWeek, "new account")} this week`} />
-        <Stat label="On in the last day" value={onToday} hint={`${Math.round((onToday / Math.max(1, users.length)) * 100)}% of everyone`} tone="ok" />
+        <Stat label="Accounts" value={here.length.toLocaleString("en-US")} hint={`${plural(newWeek, "new account")} this week`} />
+        <Stat label="On in the last day" value={onToday} hint={`${Math.round((onToday / Math.max(1, here.length)) * 100)}% of everyone`} tone="ok" />
         <Stat label="On Wall+" value={plus} hint="bought or earned an extension" tone="ember" />
         <Stat label="Worth a look" value={toCheck} hint={`reported ${HOT}+ times, not banned`} tone={toCheck ? "bad" : undefined} />
       </div>
@@ -199,7 +210,7 @@ export function Users() {
               setQuery(v);
               setLimit(PAGE);
             }}
-            placeholder="Name, @username, email or city"
+            placeholder="Name, @username or email"
             label="Search users"
           />
           <label className="adm-users-select">
@@ -241,6 +252,7 @@ export function Users() {
         <div className="adm-users-meta">
           <p aria-live="polite">
             {shown.length === users.length ? `All ${plural(users.length, "account")}` : `${shown.length} of ${plural(users.length, "account")}`}
+            {data.total > users.length && ` (the newest of ${data.total.toLocaleString("en-US")})`}
           </p>
           {filtered && (
             <button type="button" className="adm-btn is-quiet is-small" onClick={clear}>
@@ -279,14 +291,13 @@ export function Users() {
                 </thead>
                 <tbody>
                   {shown.slice(0, limit).map((u) => {
-                    const o = userOverride(state, u.username);
                     return (
                       <tr key={u.username} className={`is-link ${openName === u.username ? "adm-users-current" : ""}`} onClickCapture={onRowCapture} onClick={(e) => onRow(e, u.username)}>
                         <td>
-                          <Person username={u.username} />
+                          <Person person={u} />
                         </td>
                         <td>
-                          <StatusCell user={u} until={o.until} deleted={deleted.has(u.username)} now={now} />
+                          <StatusCell user={u} now={now} />
                         </td>
                         <td>
                           <PlanBadge user={u} />
@@ -296,7 +307,7 @@ export function Users() {
                         <td className={`is-num ${u.reportsAgainst >= HOT ? "adm-users-hot" : ""}`}>{u.reportsAgainst}</td>
                         <td className="is-num">{u.spent ? peso(u.spent) : "—"}</td>
                         <td className="adm-users-when">{agoHours(u.joined * 24)}</td>
-                        <td className="adm-users-when">{u.lastSeen < 0.25 ? "on now" : agoHours(u.lastSeen)}</td>
+                        <td className="adm-users-when">{seen(u)}</td>
                       </tr>
                     );
                   })}
@@ -307,7 +318,6 @@ export function Users() {
             {/* Phone: one card per person. */}
             <ul className="adm-users-cards">
               {shown.slice(0, limit).map((u) => {
-                const o = userOverride(state, u.username);
                 return (
                   <li key={u.username}>
                     <button type="button" className="adm-users-card" onClick={() => select(u.username)} aria-label={`Open ${u.name}, @${u.username}`}>
@@ -318,17 +328,17 @@ export function Users() {
                           <PlanBadge user={u} />
                         </span>
                         <span className="adm-users-card-sub">
-                          @{u.username} · {u.city}
+                          @{u.username}
                         </span>
                         <span className="adm-users-card-badges">
-                          <StatusCell user={u} until={o.until} deleted={deleted.has(u.username)} now={now} />
+                          <StatusCell user={u} now={now} />
                         </span>
                         <span className="adm-users-card-nums">
                           <span>{plural(u.notesOnWall, "note")}</span>
                           <span>{plural(u.friends, "friend")}</span>
                           <span className={u.reportsAgainst >= HOT ? "adm-users-hot" : ""}>{plural(u.reportsAgainst, "report")}</span>
                           {u.spent > 0 && <span>{peso(u.spent)}</span>}
-                          <span>{u.lastSeen < 0.25 ? "on now" : `seen ${agoHours(u.lastSeen)}`}</span>
+                          <span>{u.lastSeen === null ? "logged out" : `seen ${seen(u)}`}</span>
                         </span>
                       </span>
                       <svg className="adm-users-chev" viewBox="0 0 24 24" aria-hidden>
@@ -350,15 +360,18 @@ export function Users() {
           </>
         )}
       </Card>
+        </>
+      )}
 
-      {open && <UserDrawer key={open.username} user={open} onClose={close} />}
+      {open && <UserDrawer key={open.username} person={open} onClose={close} onChanged={(u) => changed(open.username, u)} />}
     </>
   );
 }
 
 /* ------------------------------------------------------------ Table bits */
 
-function StatusCell({ user, until, deleted, now }: { user: AdminUser; until?: number; deleted: boolean; now: number }) {
+function StatusCell({ user, now }: { user: LiveUser; now: number }) {
+  const { until, deleted } = user;
   return (
     <span className="adm-users-status">
       {deleted ? <Badge tone="muted">deleted</Badge> : <StatusBadge status={user.status} />}
@@ -372,13 +385,13 @@ function StatusCell({ user, until, deleted, now }: { user: AdminUser; until?: nu
   );
 }
 
-function PlanBadge({ user }: { user: AdminUser }) {
+function PlanBadge({ user }: { user: LiveUser }) {
   return user.extensions > 0 ? <Badge tone="ember">Wall+ ×{user.extensions}</Badge> : <span className="adm-users-free">Free</span>;
 }
 
 /* ------------------------------------------------------------ One user */
 
-type Dialog = null | "warn" | "suspend" | "ban" | "restore" | "unverify" | "reset" | "photo" | "delete" | { removeNote: number };
+type Dialog = null | "warn" | "suspend" | "ban" | "restore" | "unverify" | "reset" | "photo" | "delete" | { removeNote: UserDetail["teamNotes"][number] };
 
 const WARN_REASONS = ["Hurtful notes", "Spam", "Sharing private info", "Fake account"];
 const BAN_REASONS = ["Keeps bullying after a warning", "Spam account", "Threats", "Sharing private info again"];
@@ -391,12 +404,15 @@ const TEMPLATES = [
   { label: "All clear", text: "Your account is back to normal. Thanks for your patience!" },
 ];
 
-function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void }) {
-  const state = useAdminState();
+function UserDrawer({ person, onClose, onChanged }: { person: LiveUser; onClose: () => void; onChanged: (u: LiveUser) => void }) {
+  const url = `/users/${encodeURIComponent(person.username)}`;
+  const { data, setData, error, load } = useLive<RawDetail, UserDetail>(url, toDetail);
+  const user = data?.user ?? person;
+  const { deleted } = user;
   const now = useNow();
   const mounted = useMounted();
-  const o = userOverride(state, user.username);
   const at = `@${user.username}`;
+  const busy = useRef(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [days, setDays] = useState<(typeof SUSPEND_DAYS)[number]>(7);
   const [message, setMessage] = useState("");
@@ -405,17 +421,11 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
   const msgId = useId();
   const noteId = useId();
 
-  const history = state.audit.filter((a) => a.target === at);
-  const deleted = history.some((a) => a.action === "Deleted account");
-  const photoGone = history.some((a) => a.action === "Removed profile photo");
+  const { history = [], payments = [], reports = [], pinned = [], messages = [], teamNotes = [] } = data ?? {};
   const lastReset = history.find((a) => a.action === "Sent password reset");
-  const payments = PAYMENTS.filter((p) => p.username === user.username).sort((a, b) => a.at - b.at);
-  const reports = REPORTS.filter((r) => r.sender === user.username);
-  const pinned = NOTES.filter((n) => n.sender === user.username).sort((a, b) => a.at - b.at);
-  const invited = USERS.filter((u) => u.invitedBy === user.username);
-  const messages = o.messages ?? [];
-  const teamNotes = o.notes ?? [];
-  const suspendedFor = user.status === "suspended" && o.until ? o.until : undefined;
+  const suspendedFor = user.status === "suspended" && user.until ? user.until : undefined;
+  // A warning would lighten a suspension that's still on.
+  const canWarn = user.status === "active" || (suspendedFor !== undefined && suspendedFor <= now);
 
   // Escape in a confirm step closes only that step, not the drawer behind it.
   useEffect(() => {
@@ -429,52 +439,54 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
     return () => window.removeEventListener("keydown", key, true);
   }, [dialog]);
 
-  /** Change this user and log it, then say so. */
-  const change = (patch: (u: ReturnType<typeof userOverride>) => ReturnType<typeof userOverride>, action: string, detail: string | undefined, done: string) => {
-    act((s) => withUser(s, user.username, patch), { action, target: at, detail, area: "users" });
+  /** Do something to this account, then say so and show it as it is now. */
+  const change = async (action: string, body: object, done: string) => {
+    if (busy.current) return false;
+    busy.current = true;
+    const answer = await send<RawDetail>(`${url}/${action}`, body);
+    busy.current = false;
+    if (!answer) return false;
+    const next = toDetail(answer);
+    setData(next);
+    onChanged(next.user);
     toast(done);
+    return true;
   };
 
-  const send = (text: string) => {
-    const t = text.trim();
-    if (!t) return;
-    change((u) => ({ ...u, messages: [...(u.messages ?? []), { at: Date.now(), text: t }] }), "Sent message", t.length > 90 ? `${t.slice(0, 90)}…` : t, `Message sent to ${at}`);
-    setMessage("");
+  const sendMessage = async () => {
+    const text = message.trim();
+    if (text && (await change("message", { text }, `Message sent to ${at}`))) setMessage("");
   };
 
-  const addNote = () => {
-    const t = note.trim();
-    if (!t) return;
-    change((u) => ({ ...u, notes: [...(u.notes ?? []), t] }), "Added team note", t, "Team note saved");
-    setNote("");
+  const addNote = async () => {
+    const text = note.trim();
+    if (text && (await change("note", { text }, "Team note saved"))) setNote("");
   };
 
   const exportData = () => {
     const data = {
       exported: new Date().toISOString(),
-      about: "Everything Pinnly keeps about this account. Design preview: built from sample data.",
+      about: "What Pinnly keeps about this account.",
       account: {
         username: user.username,
         name: user.name,
         email: user.email,
-        city: user.city,
         joined: new Date(now - user.joined * DAY).toISOString().slice(0, 10),
         signUpWith: user.signup,
-        invitedBy: user.invitedBy ?? null,
         status: deleted ? "deleted" : user.status,
         verified: user.verified,
       },
-      wall: { private: user.private, closed: user.closed, notes: user.notesOnWall, extensions: user.extensions, visits: user.visits },
+      wall: { private: user.private, closed: user.closed, notes: user.notesOnWall, extensions: user.extensions },
       friends: user.friends,
-      purchases: payments.map((p) => ({ ref: p.ref, product: p.product, amount: p.amount, currency: "PHP", method: p.method, date: new Date(now - p.at * DAY).toISOString().slice(0, 10), status: state.refunds.includes(p.id) ? "refunded" : p.status })),
+      purchases: payments.map((p) => ({ ref: p.ref, product: p.product, amount: p.amount, currency: "PHP", method: p.provider, date: new Date(p.at).toISOString().slice(0, 10), status: p.status })),
       revealsBought: user.revealsBought,
       // Their own notes; who reported them stays private.
-      notesPinned: pinned.map((n) => ({ id: n.id, onWall: n.wall, anonymous: n.anonymous, message: n.message, hidden: n.hidden || state.hiddenNotes.includes(n.id) })),
-      reportsOnTheirNotes: reports.map((r) => ({ note: r.noteId, reason: r.reason, outcome: state.reports[r.id] ?? r.status })),
+      notesPinned: pinned.map((n) => ({ id: n.id, onWall: n.wall, anonymous: n.anonymous, message: n.message, date: new Date(n.at).toISOString(), hidden: n.hidden })),
+      reportsOnTheirNotes: reports.map((r) => ({ message: r.message, reason: r.reason, outcome: r.status })),
       messagesFromPinnly: messages.map((m) => ({ date: new Date(m.at).toISOString(), text: m.text })),
     };
     download(`pinnly-${user.username}-data.json`, JSON.stringify(data, null, 2), "application/json");
-    logOnly({ action: "Exported data", target: at, detail: "Privacy request: their data as a JSON file", area: "users" });
+    void ask("/exported", { what: "data", username: user.username, detail: "Privacy request: their data as a JSON file" }).then(load);
     toast(`Saved ${at}'s data`);
   };
 
@@ -483,7 +495,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
       <button
         type="button"
         className="adm-btn is-ember"
-        disabled={deleted}
+        disabled={deleted || !data}
         onClick={() => {
           const box = document.getElementById(msgId) as HTMLTextAreaElement | null;
           box?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -492,10 +504,10 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
       >
         Send message
       </button>
-      <Link href={`/w/${encodeURIComponent(user.username)}`} target="_blank" rel="noopener" className="adm-btn is-quiet">
+      {!deleted && user.status !== "banned" && <Link href={`/w/${encodeURIComponent(user.username)}`} target="_blank" rel="noopener" className="adm-btn is-quiet">
         View wall <OutIcon />
         <span className="sr-only">(opens in a new tab)</span>
-      </Link>
+      </Link>}
     </>
   );
 
@@ -528,7 +540,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
             <p className={`adm-users-callout ${suspendedFor > now ? "is-bad" : "is-warn"}`}>
               {suspendedFor > now ? (
                 <>
-                  Suspended until <b>{when(suspendedFor)}</b> ({inTime(suspendedFor, now)}). They can&rsquo;t pin or open their wall until then.
+                  Suspended until <b>{when(suspendedFor)}</b> ({inTime(suspendedFor, now)}). They can&rsquo;t pin notes or add friends until then.
                 </>
               ) : (
                 <>
@@ -541,11 +553,15 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
             </p>
           )}
           {!deleted && user.status === "suspended" && !suspendedFor && <p className="adm-users-callout is-bad">Suspended, with no end date set.</p>}
-          {!deleted && user.status === "banned" && <p className="adm-users-callout is-bad">Banned: they can&rsquo;t log in, and their wall is hidden.</p>}
+          {!deleted && user.status === "banned" && <p className="adm-users-callout is-bad">Banned: they can&rsquo;t log in, and their wall is hidden. Notes they pinned on other walls stay up.</p>}
           {!deleted && user.reportsAgainst >= HOT && user.status === "active" && (
             <p className="adm-users-callout is-warn">Notes they pinned were reported {user.reportsAgainst} times. Check them below before you decide.</p>
           )}
 
+          {!data ? (
+            <Loading error={error} onRetry={load} />
+          ) : (
+            <>
           {/* The numbers */}
           <Card title="Details">
             <dl className="adm-dl">
@@ -556,23 +572,15 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
                 {agoHours(user.joined * 24)}
               </dd>
               <dt>Last seen</dt>
-              <dd>{user.lastSeen < 0.25 ? "on now" : agoHours(user.lastSeen)}</dd>
-              <dt>City</dt>
-              <dd>{user.city}</dd>
+              <dd>{user.lastSeen === null ? "Logged out everywhere" : seen(user)}</dd>
               <dt>Signed up with</dt>
               <dd>{user.signup === "google" ? "Google" : "Email"}</dd>
-              <dt>Invited by</dt>
-              <dd className="adm-users-dd-person">{user.invitedBy ? <Person username={user.invitedBy} size={22} /> : "No one"}</dd>
-              <dt>Invited</dt>
-              <dd>{plural(invited.length, "person", "people")}</dd>
               <dt>Friends</dt>
               <dd>{user.friends}</dd>
               <dt>Notes on their wall</dt>
               <dd>{user.notesOnWall}</dd>
-              <dt>Notes pinned elsewhere</dt>
+              <dt>Notes they pinned</dt>
               <dd>{user.notesPinned}</dd>
-              <dt>Wall visits</dt>
-              <dd>{user.visits.toLocaleString("en-US")}</dd>
               <dt>Wall+ extensions</dt>
               <dd>{user.extensions}</dd>
               <dt>Reveals bought</dt>
@@ -594,7 +602,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
             <div className="adm-users-actions">
               <p className="adm-label">Standing</p>
               <div className="adm-users-btns">
-                {user.status !== "warned" && user.status !== "banned" && (
+                {canWarn && (
                   <button type="button" className="adm-btn is-small" disabled={deleted} onClick={() => setDialog("warn")}>
                     Warn
                   </button>
@@ -623,7 +631,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
                     type="button"
                     className="adm-btn is-small is-quiet"
                     disabled={deleted}
-                    onClick={() => change((u) => ({ ...u, verified: true }), "Verified", "Gave the verified tick", `${at} is verified`)}
+                    onClick={() => void change("verify", {}, `${at} is verified`)}
                   >
                     <TickIcon /> Verify
                   </button>
@@ -635,8 +643,8 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
                 <button type="button" className="adm-btn is-small is-quiet" disabled={deleted} onClick={() => setDialog("reset")}>
                   Send password reset
                 </button>
-                <button type="button" className="adm-btn is-small is-quiet" disabled={deleted || photoGone} onClick={() => setDialog("photo")}>
-                  {photoGone ? "Photo removed" : "Remove profile photo"}
+                <button type="button" className="adm-btn is-small is-quiet" disabled={deleted || !user.photo} onClick={() => setDialog("photo")}>
+                  {user.photo ? "Remove profile photo" : "No profile photo"}
                 </button>
                 <button type="button" className="adm-btn is-small is-quiet" onClick={exportData}>
                   <DownloadIcon /> Export their data
@@ -645,7 +653,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
                   Delete account
                 </button>
               </div>
-              {lastReset && <p className="adm-users-fine">Reset link last sent {agoMs(lastReset.at)}.</p>}
+              {lastReset && <p className="adm-users-fine">Reset email last sent {agoMs(lastReset.at)}.</p>}
             </div>
           </Card>
 
@@ -653,11 +661,8 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           <Card title="Messages from the team" aside={messages.length > 0 ? <Badge>{messages.length}</Badge> : undefined}>
             {messages.length > 0 ? (
               <ol className="adm-users-msgs">
-                {messages
-                  .slice()
-                  .reverse()
-                  .map((m, i) => (
-                    <li key={`${m.at}-${i}`}>
+                {messages.map((m) => (
+                    <li key={m.id}>
                       <p>{m.text}</p>
                       <small>{agoMs(m.at)} · from the Pinnly team</small>
                     </li>
@@ -670,7 +675,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
               className="adm-users-compose"
               onSubmit={(e) => {
                 e.preventDefault();
-                send(message);
+                void sendMessage();
               }}
             >
               <label htmlFor={msgId} className="adm-label">
@@ -683,7 +688,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
                   </button>
                 ))}
               </div>
-              <textarea id={msgId} className="adm-input" rows={3} maxLength={500} value={message} disabled={deleted} onChange={(e) => setMessage(e.target.value)} placeholder="They'll see it in their notifications, from the Pinnly team." />
+              <textarea id={msgId} className="adm-input" rows={3} maxLength={500} value={message} disabled={deleted} onChange={(e) => setMessage(e.target.value)} placeholder="They'll get it by email, from the Pinnly team." />
               <div className="adm-users-compose-foot">
                 <small>{message.length}/500</small>
                 <button type="submit" className="adm-btn is-ember is-small" disabled={deleted || !message.trim()}>
@@ -697,10 +702,10 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           <Card title="Team notes" aside={<span className="adm-users-fine">Only the team sees these</span>}>
             {teamNotes.length > 0 && (
               <ul className="adm-users-teamnotes">
-                {teamNotes.map((n, i) => (
-                  <li key={`${i}-${n}`}>
-                    <p>{n}</p>
-                    <button type="button" className="adm-icon-btn adm-users-x" aria-label={`Remove note: ${n}`} onClick={() => setDialog({ removeNote: i })}>
+                {teamNotes.map((n) => (
+                  <li key={n.id}>
+                    <p>{n.text}</p>
+                    <button type="button" className="adm-icon-btn adm-users-x" aria-label={`Remove note: ${n.text}`} onClick={() => setDialog({ removeNote: n })}>
                       ×
                     </button>
                   </li>
@@ -711,7 +716,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
               className="adm-users-addnote"
               onSubmit={(e) => {
                 e.preventDefault();
-                addNote();
+                void addNote();
               }}
             >
               <label htmlFor={noteId} className="sr-only">
@@ -731,18 +736,18 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
             ) : (
               <ul className="adm-users-rows">
                 {payments.map((p) => {
-                  const st = state.refunds.includes(p.id) ? "refunded" : p.status;
+                  const st = p.status;
                   return (
                     <li key={p.id}>
                       <span className="min-w-0">
                         <b>{p.product === "extension" ? "Wall+ extension" : "Reveal"}</b>
                         <small>
-                          {p.method} · {p.ref} · {agoHours(p.at * 24)}
+                          {[p.provider, p.ref, agoMs(p.at)].filter(Boolean).join(" · ")}
                         </small>
                       </span>
                       <span className="adm-users-row-end">
                         <b className={st === "paid" ? "" : "adm-users-strike"}>{peso(p.amount)}</b>
-                        <Badge tone={st === "paid" ? "ok" : st === "refunded" ? "warn" : "bad"}>{st}</Badge>
+                        <Badge tone={st === "paid" ? "ok" : st === "failed" ? "bad" : "warn"}>{st}</Badge>
                       </span>
                     </li>
                   );
@@ -758,13 +763,12 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
             ) : (
               <ul className="adm-users-notes">
                 {reports.map((r) => {
-                  const st = state.reports[r.id] ?? r.status;
+                  const st = r.status;
                   return (
                     <li key={r.id} className="adm-note is-paper">
                       &ldquo;{r.message}&rdquo;
                       <small>
-                        On @{r.wall}&rsquo;s wall{r.anonymous ? " · pinned anonymously" : ""} · {r.reason} · {agoHours(r.at)}
-                        {r.alsoReported > 0 ? ` · ${plural(r.alsoReported, "more report")}` : ""}
+                        On @{r.wall}&rsquo;s wall{r.anonymous ? " · pinned anonymously" : ""} · {r.reason} · {agoMs(r.at)}
                       </small>
                       <span className="adm-users-note-badge">
                         <Badge tone={st === "open" ? "info" : st === "removed" ? "bad" : st === "escalated" ? "warn" : "muted"}>{st}</Badge>
@@ -778,21 +782,21 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
 
           <Card title="Notes they pinned" aside={pinned.length > 0 ? <Badge>{pinned.length}</Badge> : undefined}>
             {pinned.length === 0 ? (
-              <p className="adm-users-fine">None in the sample yet.</p>
+              <p className="adm-users-fine">None yet.</p>
             ) : (
               <>
                 <ul className="adm-users-notes">
                   {(allNotes ? pinned : pinned.slice(0, 4)).map((n) => {
-                    const hidden = n.hidden || state.hiddenNotes.includes(n.id);
+                    const { hidden } = n;
                     return (
                       <li key={n.id} className={`adm-note ${hidden ? "adm-users-hidden" : ""}`}>
                         {n.message}
                         <small>
-                          On @{n.wall}&rsquo;s wall{n.anonymous ? " · pinned anonymously" : ""} · {agoHours(n.at)}
+                          On @{n.wall}&rsquo;s wall{n.anonymous ? " · pinned anonymously" : ""} · {agoMs(n.at)}
                         </small>
                         {(hidden || n.reports > 0) && (
                           <span className="adm-users-note-badge">
-                            {hidden && <Badge tone="muted">hidden</Badge>}
+                            {hidden && <Badge tone="muted">taken down</Badge>}
                             {n.reports > 0 && <Badge tone="bad">{plural(n.reports, "report")}</Badge>}
                           </span>
                         )}
@@ -825,20 +829,20 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
               </ol>
             )}
           </Card>
+            </>
+          )}
         </div>
       </Drawer>
 
       {dialog === "warn" && (
         <Confirm
           title={`Warn ${at}?`}
-          body="They'll get a message from the team with the reason. Their account keeps working."
+          body="We email them the reason. Their account keeps working."
           confirm="Send warning"
           reason="Why? (they'll see this)"
           reasons={WARN_REASONS}
           onClose={() => setDialog(null)}
-          onConfirm={(why) =>
-            change((u) => ({ ...u, status: "warned", messages: [...(u.messages ?? []), { at: Date.now(), text: `A warning from the Pinnly team: ${why}. Please keep Pinnly kind.` }] }), "Warned", why, `${at} was warned`)
-          }
+          onConfirm={(why) => void change("warn", { why }, `${at} was warned`)}
         />
       )}
 
@@ -848,7 +852,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           tone="bad"
           body={
             <>
-              <p>They can&rsquo;t log in or pin until it ends. Their wall shows as unavailable.</p>
+              <p>They can still log in and look around, but can&rsquo;t pin notes or add friends until it ends. We email them why.</p>
               <p className="adm-label mt-4 mb-2">For how long</p>
               <div className="adm-chips is-small" role="radiogroup" aria-label="How long">
                 {SUSPEND_DAYS.map((d) => (
@@ -864,10 +868,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           reason="Why?"
           reasons={WARN_REASONS}
           onClose={() => setDialog(null)}
-          onConfirm={(why) => {
-            const until = Date.now() + days * DAY;
-            change((u) => ({ ...u, status: "suspended", until }), "Suspended", `${plural(days, "day")}, until ${when(until)}: ${why}`, `${at} is suspended for ${plural(days, "day")}`);
-          }}
+          onConfirm={(why) => void change("suspend", { why, days }, `${at} is suspended for ${plural(days, "day")}`)}
         />
       )}
 
@@ -875,24 +876,24 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
         <Confirm
           title={`Ban ${at}?`}
           tone="bad"
-          body="They won't be able to log in, and their wall and the notes they pinned are hidden. You can restore them later."
+          body="They won't be able to log in, and their wall is hidden. Notes they pinned on other walls stay up. We email them why, and you can restore them later."
           confirm="Ban account"
           reason="Why?"
           reasons={BAN_REASONS}
           onClose={() => setDialog(null)}
-          onConfirm={(why) => change((u) => ({ ...u, status: "banned", until: undefined }), "Banned", why, `${at} is banned`)}
+          onConfirm={(why) => void change("ban", { why }, `${at} is banned`)}
         />
       )}
 
       {dialog === "restore" && (
         <Confirm
           title={`Restore ${at}?`}
-          body="Their account goes back to active, with nothing held against it."
+          body="Their account goes back to active, with nothing held against it. We email them that it is."
           confirm="Restore"
           reason="Why?"
           reasons={RESTORE_REASONS}
           onClose={() => setDialog(null)}
-          onConfirm={(why) => change((u) => ({ ...u, status: "active", until: undefined }), "Restored to active", why, `${at} is active again`)}
+          onConfirm={(why) => void change("restore", { why }, `${at} is active again`)}
         />
       )}
 
@@ -905,24 +906,21 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           reason="Why?"
           reasons={["Not who they say", "Asked to remove it", "Name changed"]}
           onClose={() => setDialog(null)}
-          onConfirm={(why) => change((u) => ({ ...u, verified: false }), "Removed verified tick", why, `Removed ${at}'s verified tick`)}
+          onConfirm={(why) => void change("unverify", { why }, `Removed ${at}'s verified tick`)}
         />
       )}
 
       {dialog === "reset" && (
         <Confirm
-          title="Send a password reset link?"
+          title="Send a password reset email?"
           body={
             <>
-              A link to set a new password goes to <b>{user.email}</b>. Their current password keeps working until they use it.
+              An email on how to set a new password goes to <b>{user.email}</b>. Their current password keeps working until they do.
             </>
           }
-          confirm="Send link"
+          confirm="Send email"
           onClose={() => setDialog(null)}
-          onConfirm={() => {
-            logOnly({ action: "Sent password reset", target: at, detail: `Link sent to ${user.email}`, area: "users" });
-            toast(`Reset link sent to ${user.email}`);
-          }}
+          onConfirm={() => void change("reset", {}, `Reset email sent to ${user.email}`)}
         />
       )}
 
@@ -935,9 +933,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
           reason="Why? (they'll see this)"
           reasons={["Not appropriate", "Someone else's photo", "Impersonation"]}
           onClose={() => setDialog(null)}
-          onConfirm={(why) =>
-            change((u) => ({ ...u, messages: [...(u.messages ?? []), { at: Date.now(), text: `We removed your profile photo: ${why}.` }] }), "Removed profile photo", why, `Removed ${at}'s photo`)
-          }
+          onConfirm={(why) => void change("photo", { why }, `Removed ${at}'s photo`)}
         />
       )}
 
@@ -945,13 +941,10 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
         <Confirm
           title="Remove this team note?"
           tone="bad"
-          body={<q>{teamNotes[dialog.removeNote]}</q>}
+          body={<q>{dialog.removeNote.text}</q>}
           confirm="Remove"
           onClose={() => setDialog(null)}
-          onConfirm={() => {
-            const gone = teamNotes[dialog.removeNote];
-            change((u) => ({ ...u, notes: (u.notes ?? []).filter((_, i) => i !== dialog.removeNote) }), "Removed team note", gone, "Team note removed");
-          }}
+          onConfirm={() => void change("unnote", { note: dialog.removeNote.id }, "Team note removed")}
         />
       )}
 
@@ -959,7 +952,7 @@ function UserDrawer({ user, onClose }: { user: AdminUser; onClose: () => void })
         <DeleteDialog
           username={user.username}
           onClose={() => setDialog(null)}
-          onConfirm={(why) => change((u) => ({ ...u, status: "banned", until: undefined }), "Deleted account", why, `${at} was deleted`)}
+          onConfirm={(why) => void change("delete", { why, confirm: user.username }, `${at} was deleted`)}
         />
       )}
     </>

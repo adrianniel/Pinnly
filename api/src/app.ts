@@ -1,5 +1,6 @@
 import cors from 'cors'
 import express, { type NextFunction, type Request, type Response } from 'express'
+import { admin } from './admin/routes.js'
 import { auth } from './auth/routes.js'
 import { db } from './db.js'
 import { friends } from './friends/routes.js'
@@ -37,6 +38,7 @@ app.get('/health/db', async (_req, res) => {
   }
 })
 
+app.use('/admin', admin)
 app.use('/auth', auth)
 app.use('/friends', friends)
 app.use('/photos', photos)

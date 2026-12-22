@@ -73,10 +73,11 @@ export function Badge({ tone = "muted", children }: { tone?: Tone; children: Rea
 const STATUS_TONE: Record<UserStatus, Tone> = { active: "ok", warned: "warn", suspended: "bad", banned: "bad" };
 export const StatusBadge = ({ status }: { status: UserStatus }) => <Badge tone={STATUS_TONE[status]}>{status}</Badge>;
 
-/** Avatar, name and @username; the name opens their profile in Users. */
-export function Person({ username, size = 28, sub }: { username: string; size?: number; sub?: ReactNode }) {
-  const u = USERS.find((x) => x.username === username);
-  const person = { name: u?.name ?? username, username, tint: u?.tint ?? "#e9e0cc" };
+/** Avatar, name and @username; the name opens their profile in Users. Give `person` for a real account; a username alone is looked up in the sample ones. */
+export function Person({ size = 28, sub, ...who }: { size?: number; sub?: ReactNode } & ({ username: string; person?: undefined } | { person: { username: string; name: string; photo?: string | null } })) {
+  const username = who.person?.username ?? (who as { username: string }).username;
+  const u = who.person ?? USERS.find((x) => x.username === username);
+  const person = { name: u?.name ?? username, username, photo: who.person?.photo };
   return (
     <span className="adm-person">
       <Avatar person={person} size={size} />
@@ -147,6 +148,26 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       <p className="font-display text-lg font-bold">{title}</p>
       {children && <p className="text-sm text-ink-soft">{children}</p>}
     </div>
+  );
+}
+
+/** While real data loads, or when it couldn't. */
+export function Loading({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <Card>
+      {error ? (
+        <div className="flex flex-col items-center gap-3">
+          <Empty title="This didn't load">{error}</Empty>
+          <button type="button" className="adm-btn is-quiet" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <p className="text-sm text-ink-soft" role="status">
+          Loading…
+        </p>
+      )}
+    </Card>
   );
 }
 
@@ -315,17 +336,17 @@ export function Confirm({
 
 const TOAST = "pinnly-admin-toast";
 
-/** A short "done" message at the bottom of the screen. */
-export const toast = (text: string) => window.dispatchEvent(new CustomEvent(TOAST, { detail: text }));
+/** A short "done" message at the bottom of the screen, or what went wrong. */
+export const toast = (text: string, bad = false) => window.dispatchEvent(new CustomEvent(TOAST, { detail: { text, bad } }));
 
 export function Toasts() {
-  const [list, setList] = useState<{ id: number; text: string }[]>([]);
+  const [list, setList] = useState<{ id: number; text: string; bad: boolean }[]>([]);
   useEffect(() => {
     let n = 0;
     const add = (e: Event) => {
       const id = ++n;
-      setList((l) => [...l.slice(-2), { id, text: (e as CustomEvent<string>).detail }]);
-      window.setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 3200);
+      setList((l) => [...l.slice(-2), { id, ...(e as CustomEvent<{ text: string; bad: boolean }>).detail }]);
+      window.setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), (e as CustomEvent<{ bad: boolean }>).detail.bad ? 6000 : 3200);
     };
     window.addEventListener(TOAST, add);
     return () => window.removeEventListener(TOAST, add);
@@ -335,7 +356,7 @@ export function Toasts() {
       {list.map((t) => (
         <p key={t.id} className="adm-toast">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mr-1.5 inline-block align-[-2px]">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
+            <path d={t.bad ? "M12 6v7M12 17.5v.01" : "M5 12.5l4.5 4.5L19 7.5"} />
           </svg>
           {t.text}
         </p>

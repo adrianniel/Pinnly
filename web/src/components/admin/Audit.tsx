@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { ADMIN_ACCOUNT, ADMIN_IDLE_MS, type AdminSession } from "./session";
-import { logOnly, useAdminState, type AuditEntry } from "./store";
-import { Badge, Card, Chips, Empty, PageHead, SearchBox, toast, type Tone } from "./ui";
+import { useGate } from "./gate";
+import { ask, useLive, type LogEntry as AuditEntry } from "./live";
+import { Badge, Card, Chips, Empty, Loading, PageHead, SearchBox, toast, type Tone } from "./ui";
 import "./audit.css";
-import { session } from "../storage";
 
 /*
  * The audit log: everything the admin did, newest first, grouped by day.
@@ -20,9 +19,6 @@ type Filter = "all" | Area;
 const AREAS: { value: Area; label: string; tone: Tone }[] = [
   { value: "users", label: "Users", tone: "info" },
   { value: "reports", label: "Reports", tone: "bad" },
-  { value: "content", label: "Content", tone: "warn" },
-  { value: "feedback", label: "Feedback", tone: "ok" },
-  { value: "income", label: "Income", tone: "ember" },
   { value: "site", label: "Site", tone: "muted" },
   { value: "session", label: "Session", tone: "muted" },
 ];
@@ -86,27 +82,6 @@ function span(ms: number) {
   return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
 }
 
-/* ------------------------------------------------------------ Session */
-
-// This tab's admin session, read as-is, kept in step with the store.
-const SESSION_KEY = "pinnly:admin-session";
-const noSubscribe = () => () => {};
-function useSessionSince(): number | null {
-  const raw = useSyncExternalStore(
-    noSubscribe,
-    () => session.get(SESSION_KEY),
-    () => null,
-  );
-  return useMemo(() => {
-    try {
-      const s = raw ? (JSON.parse(raw) as Partial<AdminSession>) : null;
-      return typeof s?.since === "number" ? s.since : null;
-    } catch {
-      return null;
-    }
-  }, [raw]);
-}
-
 /* ------------------------------------------------------------ CSV */
 
 function csvCell(v: string) {
@@ -116,8 +91,8 @@ function csvCell(v: string) {
 }
 
 function downloadCsv(rows: AuditEntry[], name: string) {
-  const head = ["When (local time)", "Area", "Action", "Target", "Detail"];
-  const lines = rows.map((e) => [stampOf(e.at), areaOf(e.area).label, e.action, e.target, e.detail ?? ""].map(csvCell).join(","));
+  const head = ["When (local time)", "By", "Area", "Action", "Target", "Detail"];
+  const lines = rows.map((e) => [stampOf(e.at), e.by, areaOf(e.area).label, e.action, e.target, e.detail ?? ""].map(csvCell).join(","));
   // The BOM lets spreadsheet apps read the ₱ and accents right.
   const blob = new Blob(["\uFEFF" + [head.join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -132,8 +107,13 @@ function downloadCsv(rows: AuditEntry[], name: string) {
 
 /* ------------------------------------------------------------ Page */
 
+type Log = { log: AuditEntry[]; total: number };
+const asIs = (l: Log) => l;
+const NONE: AuditEntry[] = [];
+
 export function Audit() {
-  const { audit } = useAdminState();
+  const { data, error, load } = useLive<Log, Log>("/log", asIs);
+  const audit = data?.log ?? NONE;
   const minute = useMinute();
   const [area, setArea] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -184,12 +164,7 @@ export function Audit() {
     const stamp = new Date();
     downloadCsv(rows, `pinnly-audit-${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}.csv`);
     const scope = [area !== "all" && `area ${areaOf(area).label}`, q.trim() && `search "${q.trim()}"`].filter(Boolean).join(", ");
-    logOnly({
-      action: "Exported audit log",
-      target: "audit log",
-      detail: `${rows.length} ${rows.length === 1 ? "entry" : "entries"} as CSV${scope ? ` (${scope})` : ""}`,
-      area: "site",
-    });
+    void ask("/exported", { what: "log", detail: `${rows.length} ${rows.length === 1 ? "entry" : "entries"} as CSV${scope ? ` (${scope})` : ""}` }).then(load);
     toast(`Exported ${rows.length} ${rows.length === 1 ? "entry" : "entries"}`);
   };
 
@@ -214,11 +189,14 @@ export function Audit() {
         }
       />
 
+      {!data ? (
+        <Loading error={error} onRetry={load} />
+      ) : (
       <div className="adm-audit-layout">
         <div className="adm-audit-main">
           <div className="adm-audit-tally" aria-label="Log totals">
             <span>
-              <b>{all.length}</b> logged
+              <b>{data.total}</b> logged
             </span>
             <span>
               <b>{todayCount}</b> today
@@ -249,7 +227,7 @@ export function Audit() {
 
             {!all.length ? (
               <Empty title="Nothing logged yet">
-                Every action you take here, like a ban, a refund, a reply or a price change, will be listed with what was done, to whom, why and when.
+                Every action you take here, like a ban or a removed note, will be listed with what was done, to whom, why and when.
               </Empty>
             ) : !rows.length ? (
               <Empty title="No matches">
@@ -310,10 +288,11 @@ export function Audit() {
               <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
               <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
             </svg>
-            <span>The log can&apos;t be edited or cleared from here, by design. This device keeps the last 500 actions.</span>
+            <span>The log can&apos;t be edited or cleared from here, by design. This page shows the last 1,000 actions.</span>
           </p>
         </aside>
       </div>
+      )}
     </>
   );
 }
@@ -327,7 +306,7 @@ function Row({ e }: { e: AuditEntry }) {
   const user = m?.[1];
   const rest = m?.[2] ?? "";
   // A report decision links back to that report.
-  const report = !user && e.area === "reports" ? /\breport (r\d+)\b/.exec(e.target)?.[1] : undefined;
+  const report = user ? undefined : e.reportId;
   return (
     <li className="adm-audit-row">
       <time className="adm-audit-time" dateTime={new Date(e.at).toISOString()} title={fullDate(e.at)}>
@@ -360,23 +339,23 @@ function Row({ e }: { e: AuditEntry }) {
 }
 
 function SessionCard({ all, now, today }: { all: AuditEntry[]; now: number; today: number }) {
-  const since = useSessionSince();
+  const { me, since, idleMinutes } = useGate();
   const signIns = useMemo(() => all.filter((e) => e.area === "session" && e.action === "Signed in").slice(0, 5), [all]);
   return (
     <Card title="Your admin session" aside={<Badge tone="ok">Signed in</Badge>}>
       <dl className="adm-dl">
         <dt>Account</dt>
-        <dd>@{ADMIN_ACCOUNT.username}</dd>
+        <dd>@{me.username}</dd>
         <dt>Signed in since</dt>
-        <dd>{since ? (since >= today ? `Today, ${hhmm(since)}` : fullDate(since)) : "—"}</dd>
-        {since && now > 0 && (
+        <dd>{since >= today ? `Today, ${hhmm(since)}` : fullDate(since)}</dd>
+        {now > 0 && (
           <>
             <dt>Open for</dt>
             <dd>{span(now - since)}</dd>
           </>
         )}
         <dt>Idle timeout</dt>
-        <dd>{Math.round(ADMIN_IDLE_MS / 60_000)} minutes</dd>
+        <dd>{idleMinutes} minutes</dd>
         <dt>Two-step code</dt>
         <dd>
           <Badge tone="ok">On</Badge>
@@ -389,12 +368,12 @@ function SessionCard({ all, now, today }: { all: AuditEntry[]; now: number; toda
           {signIns.map((e) => (
             <li key={e.id}>
               <time dateTime={new Date(e.at).toISOString()}>{fullDate(e.at)}</time>
-              {since && Math.abs(e.at - since) < 10_000 && <Badge tone="info">This one</Badge>}
+              {Math.abs(e.at - since) < 10_000 && <Badge tone="info">This one</Badge>}
             </li>
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-ink-soft">No sign-ins logged on this device yet.</p>
+        <p className="text-sm text-ink-soft">No sign-ins in the log shown here.</p>
       )}
     </Card>
   );

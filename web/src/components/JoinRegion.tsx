@@ -9,7 +9,7 @@ import { ARRIVE_BRAND, enter, PHOTO_LOST, savePhotoSource, WELCOME_BACK, type Ne
 import { putPhoto } from "./wall/account";
 import { cut, PhotoField, sourceOf, type Frame } from "./PhotoField";
 import { cleanInviter, INVITED_BY } from "./wall/invite";
-import { isAdminLogin, isReserved, startAdminLogin } from "./admin/session";
+import { isReserved } from "./admin/session";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import { session } from "./storage";
 
@@ -24,9 +24,12 @@ import { session } from "./storage";
  *   Log in: email/username + password; or reset a forgotten password with a
  *   code.
  *
- * Google isn't connected yet: its button says so. The admin's login is still
- * the design's sample one (see admin/session.ts).
+ * Google isn't connected yet: its button says so. The team account logs in here
+ * too, and goes on to the admin side's code step (see admin/session.ts).
  */
+
+/** The API's answer to logging in. */
+type Welcome = { user: ApiUser } | { admin: true };
 
 type Step = "start" | "verify" | "setup" | "terms" | "forgot" | "reset";
 
@@ -133,6 +136,16 @@ export function JoinRegion() {
     pakoSay(`Welcome back, ${account.name.split(" ")[0] || account.username}!`);
     // The wall carries the cover on, and lifts it.
     toWall(760);
+  };
+
+  /** In: to their wall, or for the team account, to the admin side's code step. */
+  const welcome = (answer: Welcome) => {
+    if (!("admin" in answer)) return enterWall(answer.user);
+    setLeaving(true);
+    pakoSay("Oh, it's the boss! One more step.");
+    router.prefetch("/admin");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    after(() => router.push("/admin"), still ? 0 : 820);
   };
 
   const go = (s: Step) => {
@@ -328,21 +341,9 @@ export function JoinRegion() {
               onSubmit={async (e) => {
                 stop(e);
                 const form = new FormData(e.currentTarget);
-                const login = String(form.get("login") ?? "");
-                // The team account: same form, but it goes on to the admin side's code step.
-                if (isAdminLogin(login)) {
-                  if (leaving) return;
-                  startAdminLogin();
-                  setLeaving(true);
-                  pakoSay("Oh, it's the boss! One more step.");
-                  router.prefetch("/admin");
-                  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                  after(() => router.push("/admin"), still ? 0 : 820);
-                  return;
-                }
                 if (leaving) return;
-                const answer = await ask<{ user: ApiUser }>("/auth/login", { login, password: String(form.get("password") ?? "") });
-                if (answer) enterWall(answer.user);
+                const answer = await ask<Welcome>("/auth/login", { login: String(form.get("login") ?? ""), password: String(form.get("password") ?? "") });
+                if (answer) welcome(answer);
               }}
             >
               <GoogleButton onClick={() => setDone(true)} />
@@ -393,12 +394,12 @@ export function JoinRegion() {
                 stop(e);
                 if (leaving) return;
                 const form = new FormData(e.currentTarget);
-                const answer = await ask<{ user: ApiUser }>("/auth/password/reset", {
+                const answer = await ask<Welcome>("/auth/password/reset", {
                   email,
                   code: String(form.get("code") ?? ""),
                   password: String(form.get("new-password") ?? ""),
                 });
-                if (answer) enterWall(answer.user);
+                if (answer) welcome(answer);
               }}
             >
               <StepHead title="Set a new password">
