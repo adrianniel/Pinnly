@@ -507,8 +507,22 @@ export function HeroWall() {
       const f = (frameRef.current ?? canvas).getBoundingClientRect();
       const o = (bubble.offsetParent ?? document.body).getBoundingClientRect();
       const cam = camRef.current;
-      const left = bubble.classList.contains("is-left");
-      const x = f.left + f.width / 2 + (pos.x + (left ? -PAKO * 0.3 : PAKO * 0.3) - cam.x) * z - o.left;
+      let left = bubble.classList.contains("is-left");
+      const at = (l: boolean) => f.left + f.width / 2 + (pos.x + (l ? -PAKO * 0.3 : PAKO * 0.3) - cam.x) * z;
+      if (narrow) {
+        // Its side may have been picked while the wall was still moving: once it
+        // would run off the screen, it goes to his other side, if it fits there.
+        // (It overlaps him by 14px, as in the CSS.)
+        const w = bubble.offsetWidth;
+        const fits = (l: boolean) => (l ? at(l) + 14 - w >= 4 && at(l) + 14 <= window.innerWidth : at(l) - 14 >= 0 && at(l) - 14 + w <= window.innerWidth - 4);
+        if (!fits(left) && fits(!left)) {
+          left = !left;
+          bubble.classList.toggle("is-left", left);
+          facing = left ? -1 : 1;
+          bird.style.setProperty("--facing", String(facing));
+        }
+      }
+      const x = at(left) - o.left;
       const y = f.top + f.height / 2 + (pos.y - PAKO * 0.62 - cam.y) * z - o.top;
       bubble.style.transform = `translate(${x}px, ${y}px)`;
     };
