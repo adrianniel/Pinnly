@@ -46,6 +46,9 @@ model User {
   name            String     @db.VarChar(60)
   // The wall's address: pinnly.app/@username. Lowercase a-z, 0-9, . and _, 3 to 20.
   username        String     @unique @db.VarChar(20)
+  // Changed: the one before, kept for them for a while from then (auth/username.ts).
+  oldUsername     String?    @db.VarChar(20)
+  renamedAt       DateTime?
   // Where the profile photo is stored (the full-quality crop from sign-up).
   photoKey        String?    @db.VarChar(255)
   // Which terms they agreed to, and when; and that they said they're 13 or older.
@@ -86,6 +89,7 @@ model User {
   feedback       Feedback[]
 
   @@index([status])
+  @@index([oldUsername])
 }
 
 /// A signed-in browser. The cookie holds the token; only its hash is kept.
@@ -147,6 +151,10 @@ model Wall {
   // Where the photo is pinned, in wall px from the wall's middle.
   photoX       Int      @default(0)
   photoY       Int      @default(0)
+  // Visits by other people, in all and on visitDay (Philippine time). Only how many, never who (walls/here.ts).
+  visits       Int      @default(0)
+  visitsToday  Int      @default(0)
+  visitDay     String?  @db.Char(10)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

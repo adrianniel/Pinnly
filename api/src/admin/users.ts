@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { erase } from '../auth/erase.js'
 import { db, transact } from '../db.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
@@ -167,19 +168,11 @@ const ACTIONS: Record<string, (h: Held) => Promise<Done>> = {
     await h.tx.teamNote.delete({ where: { id: n.id } })
     return { action: 'Removed team note', detail: n.text }
   },
-  /** For good. The row, their notes and their payments stay, without who they were (see User.deletedAt). */
+  /** For good: see erase. */
   async delete(h) {
     const { u, tx } = h
     if (String(h.body.confirm).toLowerCase() !== u.username) throw bad('confirm', 'Type their username to confirm.')
-    const gone = `deleted.${u.id.slice(-12)}`
-    await tx.emailCode.deleteMany({ where: { email: u.email } })
-    await tx.session.deleteMany({ where: { userId: u.id } })
-    await tx.friendship.deleteMany({ where: { OR: [{ requesterId: u.id }, { addresseeId: u.id }] } })
-    await tx.teamMessage.deleteMany({ where: { userId: u.id } })
-    await tx.teamNote.deleteMany({ where: { userId: u.id } })
-    await tx.wall.updateMany({ where: { ownerId: u.id }, data: { bio: '', closed: true, friendsOnly: true } })
-    await change(h, { name: 'Deleted account', username: gone, email: `${gone}@deleted.invalid`, emailVerifiedAt: null, passwordHash: null, googleId: null, photoKey: null, verifiedAt: null, deletedAt: now() })
-    return { action: 'Deleted account', detail: h.why, photo: u.photoKey }
+    return { action: 'Deleted account', detail: h.why, photo: await erase(tx, u) }
   },
 }
 /** These say why: it's logged, and often what the person is told. */

@@ -1,13 +1,15 @@
 import { Router } from 'express'
 import { mustActive, mustUser, userOf } from '../auth/session.js'
+import { keptFor } from '../auth/username.js'
 import { db, transact } from '../db.js'
 import { areFriends, HERE } from '../friends/pair.js'
-import type { ReportReason, User } from '../generated/prisma/client.js'
+import type { Prisma, ReportReason, User } from '../generated/prisma/client.js'
 import { bad, HttpError, text } from '../http.js'
 import { limit } from '../limit.js'
 import { itsSides, sidesFrom, sidesOf } from '../pay/deliver.js'
 import { blockedWord, getSite } from '../site/settings.js'
 import { isClosed } from './closed.js'
+import { arrive, countOn, leave } from './here.js'
 import { photoPath } from './photos.js'
 import { heightFrom, NOTE_WIDTH, problem, px } from './space.js'
 import { inOrder } from './topics.js'
@@ -20,18 +22,18 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const REASONS = new Map<string, ReportReason>([['hurtful', 'HURTFUL'], ['private', 'PRIVATE_INFO'], ['spam', 'SPAM'], ['other', 'OTHER']])
 
-async function wallOf(username: string) {
-  const wall = await db.wall.findFirst({
-    where: { owner: { ...HERE, username: username.toLowerCase() } },
-    include: { owner: true, topics: true, purchases: itsSides },
-  })
+async function wallOf(name: string) {
+  const username = name.toLowerCase()
+  const find = (owner: Prisma.UserWhereInput) => db.wall.findFirst({ where: { owner: { ...HERE, ...owner } }, include: { owner: true, topics: true, purchases: itsSides } })
+  // A link from before they changed their username still leads to them for a while.
+  const wall = (await find({ username })) ?? (await find(keptFor(username)))
   if (!wall) throw new HttpError(404, 'wall', 'There is no wall by that name.')
   return wall
 }
 type Found = Awaited<ReturnType<typeof wallOf>>
 
 /** A friends-only wall shows only to its owner and their friends. */
-async function maySee(wall: Found, viewer: User | null) {
+async function maySee(wall: Pick<Found, 'friendsOnly' | 'ownerId'>, viewer: User | null) {
   if (!wall.friendsOnly || viewer?.id === wall.ownerId) return true
   if (!viewer) return false
   return areFriends(viewer.id, wall.ownerId)
@@ -95,6 +97,34 @@ visits.get('/:username', async (req, res) => {
   limit(`visit:${req.ip}`, 240, MINUTE)
   const viewer = await userOf(req, res)
   res.set('cache-control', 'no-store').json(await shown(await wallOf(req.params.username), viewer))
+})
+
+/**
+ * "I'm on this wall": sent every little while by the page that shows it, and
+ * once more, with `gone`, on the way out. Answers with how many are here and
+ * how many visits it has had; the owner also hears today's.
+ */
+visits.post('/:username/here', async (req, res) => {
+  limit(`here:${req.ip}`, 600, MINUTE)
+  const viewer = await userOf(req, res)
+  // Signed out, it's a random id the browser made up.
+  const id = text(req, 'id')
+  if (!viewer && !/^[\w-]{16,40}$/.test(id)) throw bad('id', 'That visit has no id.')
+  const key = viewer ? `user:${viewer.id}` : `seen:${id}`
+  const wall = await db.wall.findFirst({
+    where: { owner: { ...HERE, username: req.params.username.toLowerCase() } },
+    select: { id: true, ownerId: true, friendsOnly: true, visits: true, visitsToday: true, visitDay: true },
+  })
+  if (!wall) throw new HttpError(404, 'wall', 'There is no wall by that name.')
+  // Outside a friends-only wall you aren't on it, and it says nothing.
+  if (!(await maySee(wall, viewer))) return void res.json({ ok: true, here: 1, visits: null, today: null })
+  if (req.body?.gone === true) {
+    leave(wall.id, key)
+    return void res.json({ ok: true })
+  }
+  const mine = viewer?.id === wall.ownerId
+  const { here, counted } = await arrive(wall.id, key, mine, req.ip)
+  res.json({ ok: true, here, visits: wall.visits + counted, today: mine ? countOn(wall) : null })
 })
 
 visits.post('/:username/notes', async (req, res) => {

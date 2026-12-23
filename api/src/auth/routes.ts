@@ -5,11 +5,13 @@ import { bad, HttpError, text } from '../http.js'
 import { limit, unlimit } from '../limit.js'
 import { sendMail } from '../mail.js'
 import { backSoon, getSite } from '../site/settings.js'
-import { photoPath } from '../walls/photos.js'
+import { dropPhoto, photoPath } from '../walls/photos.js'
 import { startTopics } from '../walls/topics.js'
 import { checkCode, findCode, newCode, spend } from './codes.js'
+import { erase } from './erase.js'
 import { checkPassword, hashPassword } from './password.js'
-import { closeSession, openSession, userOf } from './session.js'
+import { closeSession, mustActive, mustUser, openSession, userOf } from './session.js'
+import { HELD_DAYS, keptFor } from './username.js'
 
 /*
  * Signing up, in, and out.
@@ -49,7 +51,9 @@ const me = (u: User) => ({ name: u.name, username: u.username, email: u.email, p
 /** After signing in: who they are; the team account goes on to its 6-digit code instead. */
 const welcome = (u: User) => (u.role === 'ADMIN' ? { ok: true, admin: true } : { ok: true, user: me(u) })
 
-const isFree = async (username: string) => !RESERVED.has(username) && !(await db.user.findUnique({ where: { username }, select: { id: true } }))
+/** Free to take: by anyone, or by the one with this id, who may go back to the name they had. */
+const isFree = async (username: string, id = '') => !RESERVED.has(username) && !(await db.user.findFirst({ where: { OR: [{ username }, { ...keptFor(username), id: { not: id } }] }, select: { id: true } }))
+const isTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002'
 
 /** Emails asked for: a few per address, and per visitor. */
 const limitMail = (ip: string | undefined, email: string) => {
@@ -129,7 +133,7 @@ auth.post('/signup/complete', async (req, res) => {
     })
   } catch (err) {
     // Two people at once: the database lets only one have it, and the code is still good.
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw taken()
+    if (isTaken(err)) throw taken()
     throw err
   }
   await openSession(req, res, user.id)
@@ -184,4 +188,58 @@ auth.post('/password/reset', async (req, res) => {
   if (user.deletedAt || user.status === 'BANNED') throw new HttpError(403, 'banned', 'This account is closed.')
   await openSession(req, res, user.id)
   res.json(welcome(user))
+})
+
+/**
+ * A new username. The old one stays theirs for a while, so links people have
+ * still lead to them and not to someone else; until then they can go back to
+ * it, but not on to another.
+ */
+auth.patch('/username', async (req, res) => {
+  const user = await mustUser(req, res)
+  mustActive(user, 'change your username')
+  limit(`rename:${user.id}`, 20, HOUR)
+  const username = usernameFrom(text(req, 'username'))
+  if (username === user.username) return void res.json({ ok: true, user: me(user) })
+  if (!(await isFree(username, user.id))) throw taken()
+  try {
+    const now = await transact(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM User WHERE id = ${user.id} FOR UPDATE`
+      const u = await tx.user.findUniqueOrThrow({ where: { id: user.id } })
+      const again = u.renamedAt ? u.renamedAt.getTime() + HELD_DAYS * 24 * HOUR : 0
+      const back = username === u.oldUsername
+      if (again > Date.now() && !back) {
+        const days = Math.ceil((again - Date.now()) / (24 * HOUR))
+        throw new HttpError(409, 'renamed', `You changed it not long ago. You can pick another in ${days} day${days === 1 ? '' : 's'}, or go back to @${u.oldUsername}.`)
+      }
+      return tx.user.update({ where: { id: u.id }, data: { username, ...(back ? { oldUsername: null, renamedAt: null } : { oldUsername: u.username, renamedAt: new Date() }) } })
+    }, 'ReadCommitted')
+    res.json({ ok: true, user: me(now) })
+  } catch (err) {
+    if (isTaken(err)) throw taken()
+    throw err
+  }
+})
+
+/** Delete your own account, for good: with the password, so a browser left open isn't enough. */
+auth.post('/delete', async (req, res) => {
+  const user = await mustUser(req, res)
+  limit(`delete:${user.id}`, 10, 15 * MINUTE)
+  const password = text(req, 'password', false)
+  if (user.passwordHash && (password.length > 200 || !(await checkPassword(password, user.passwordHash)))) throw new HttpError(403, 'password', "That's not your password.")
+  if (text(req, 'confirm').toLowerCase().replace(/^@/, '') !== user.username) throw bad('confirm', 'Type your username to confirm.')
+  const photo = await transact(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM User WHERE id = ${user.id} FOR UPDATE`
+    return erase(tx, await tx.user.findUniqueOrThrow({ where: { id: user.id } }))
+  })
+  await dropPhoto(photo).catch((err) => console.error('photo not removed:', err))
+  await closeSession(req, res)
+  post(
+    sendMail({
+      to: user.email,
+      subject: 'Your Pinnly account is deleted',
+      body: "Your wall is taken down, and your name, email and photo are removed. Notes you pinned on other walls stay, without your name.\n\nThank you for being here.\n\nThe Pinnly team",
+    }),
+  )
+  res.json({ ok: true })
 })
