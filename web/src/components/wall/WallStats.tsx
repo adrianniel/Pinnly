@@ -6,41 +6,69 @@ import { useFriends } from "./friends";
 import { sizeText } from "./model";
 import { usePinned, type Account } from "./account";
 import type { NewWall } from "../newWall";
+import { api } from "../api";
 import { local } from "../storage";
 
 /*
  * A wall's live numbers: how many people are on it right now (you included)
- * and how many visits it has had in all. No server yet: sample numbers, the
- * same for a wall each time (from its username), and "here now" drifts a
- * little now and then, as it will live. The backend will count real visits
- * and who's viewing.
+ * and how many visits it has had in all. While the page shows, it tells the
+ * API it's here every little while, and gets the numbers back; hidden or
+ * closed, it says it's gone.
  */
+const EVERY = 25_000;
 
-/** A small steady number from a username, for the sample counts. */
-const seed = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-
-export function useWallStats(username: string) {
-  const h = seed(username);
-  /** People on the wall now, you included. */
-  const [here, setHere] = useState(1 + (h % 4));
-  const [visits, setVisits] = useState(120 + (h % 2400));
-  const [today, setToday] = useState(1 + (h % 18));
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const step = Math.random() < 0.5 ? -1 : 1;
-      setHere((n) => Math.min(9, Math.max(1, n + step)));
-      // Someone new came by.
-      if (step > 0) {
-        setVisits((v) => v + 1);
-        setToday((v) => v + 1);
-      }
-    }, 9000);
-    return () => clearInterval(id);
-  }, []);
-
-  return { here, visits, today };
+/** A random id for this browser, so a visit is counted once without an account. */
+const BROWSER = "pinnly:visitor";
+let browserId = "";
+function visitor() {
+  browserId ||= local.get(BROWSER) ?? "";
+  if (!/^[\w-]{16,40}$/.test(browserId)) {
+    browserId = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    local.set(BROWSER, browserId);
+  }
+  return browserId;
 }
+
+type Stats = {
+  /** People on the wall now, you included. */
+  here: number;
+  /** Null until they're known, and on a wall that's shut to you. */
+  visits: number | null;
+  /** Only told to the wall's owner. */
+  today: number | null;
+};
+
+export function useWallStats(username: string): Stats {
+  const [stats, setStats] = useState<Stats>({ here: 1, visits: null, today: null });
+  useEffect(() => {
+    let live = true;
+    const path = `/walls/${encodeURIComponent(username)}/here`;
+    const say = async () => {
+      if (document.hidden) return;
+      const answer = await api<Stats>(path, { id: visitor() });
+      // One that didn't get through leaves the numbers as they were.
+      if (live && answer.ok) setStats({ here: answer.here, visits: answer.visits, today: answer.today });
+    };
+    // A beacon still goes out while the page closes.
+    const leave = () => void navigator.sendBeacon?.(`/api${path}`, new Blob([JSON.stringify({ id: visitor(), gone: true })], { type: "application/json" }));
+    const turn = () => (document.hidden ? leave() : void say());
+    void say();
+    const timer = window.setInterval(say, EVERY);
+    document.addEventListener("visibilitychange", turn);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", turn);
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [username]);
+  return stats;
+}
+
+/** "–" until it's known. */
+export const visitsText = (visits: number | null) => visits?.toLocaleString("en-US") ?? "–";
 
 export const hereText = (here: number) => (here === 1 ? "Just you here now" : `${here} people here now, you included`);
 
@@ -122,8 +150,8 @@ export function MyWallInfo({
         <div>
           <dt>Visits</dt>
           <dd>
-            {visits.toLocaleString("en-US")}
-            <small> · {today} today</small>
+            {visitsText(visits)}
+            {today !== null && <small> · {today.toLocaleString("en-US")} today</small>}
           </dd>
         </div>
         <div>

@@ -8,7 +8,7 @@ import { ARRIVE_BRAND, checkWall, PHOTO_LOST, tabWall, WELCOME_BACK, type NewWal
 import { BrandLoader } from "./BrandLoader";
 import { Pako } from "./Pako";
 import { PakoWings } from "./PakoWings";
-import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, reloadMine, useMine } from "./wall/account";
+import { changeAccount as setAccount, changePhoto, deleteNote, fileUnder, loadMine, moveOnWall, reactTo, reloadMine, sameAccount, useMine } from "./wall/account";
 import { NoteCard } from "./wall/NoteCard";
 import { DeleteSheet, ReportSheet, RevealSheet, ShareSheet, UpgradeSheet } from "./wall/NoteSheets";
 import { Notice, tell } from "./wall/Notice";
@@ -83,8 +83,8 @@ type Point = { x: number; y: number };
 export function MyWall() {
   const [kept, setWall] = useState<NewWall | null | undefined>(undefined);
   const { me, account, notes } = useMine();
-  /** Whose wall this is: a new name or photo shows as soon as it's changed. */
-  const ready = !!kept && me?.username === kept.username;
+  /** Whose wall this is: a new name, username or photo shows as soon as it's changed. */
+  const ready = !!kept && sameAccount(me?.username, kept.username);
   const wall = ready ? me : kept;
   const [phase, setPhase] = useState<Phase>("preparing");
   /** Logged in just now: "Welcome back" for a moment, with their first name. */

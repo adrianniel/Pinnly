@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { api, photoUrl, type Answer } from "../api";
-import { checkWall, savePhotoSource, signIn, tabWall, type NewWall, type PhotoSource } from "../newWall";
+import { api, photoUrl, type Answer, type ApiUser } from "../api";
+import { checkWall, enter, movePhotoSource, savePhotoSource, signIn, tabWall, type NewWall, type PhotoSource } from "../newWall";
 import { tell } from "./Notice";
 import { DEFAULT_TOPICS, type PinnedByMe, type Plan, type Side, type WallNote } from "./model";
 
@@ -168,6 +168,24 @@ export async function changePhoto(photo: Blob, source: PhotoSource | null): Prom
 }
 export const putPhoto = (photo: Blob): Promise<Answer<{ photo: string }>> => api<{ photo: string }>("/wall/photo", photo, "PUT");
 
+/** Usernames this account has had on this page: a page may still hold an older one. */
+const names = new Set<string>();
+/** Whether both are the same account, renamed or not. */
+export const sameAccount = (a: string | undefined, b: string | undefined) => a === b || (!!a && !!b && names.has(a) && names.has(b));
+
+/** Take another username. Everything that shows it changes at once. */
+export async function changeUsername(username: string): Promise<Answer<{ user: ApiUser }>> {
+  const before = mine.me ?? tabWall();
+  const answer = await api<{ user: ApiUser }>("/auth/username", { username }, "PATCH");
+  if (!answer.ok) return answer;
+  if (before) await movePhotoSource(before.username, answer.user.username).catch(() => undefined);
+  names.add(before?.username ?? "").add(answer.user.username);
+  const me = enter(answer.user);
+  if (mine.me) set({ ...mine, me });
+  else void loadMine();
+  return answer;
+}
+
 /** What the menu may change. */
 export type AccountChange = Partial<Pick<Account, "bio" | "private" | "closed" | "topics">> & { name?: string };
 
@@ -222,8 +240,8 @@ export function useMe(): NewWall | null | undefined {
       live = false;
     };
   }, []);
-  // A new name or photo shows as soon as it's changed.
-  return me && now?.username === me.username ? now : me;
+  // A new name, username or photo shows as soon as it's changed.
+  return me && now && sameAccount(now.username, me.username) ? now : me;
 }
 
 /** The notes you pinned on other walls; null while they load. */
