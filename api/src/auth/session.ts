@@ -56,7 +56,8 @@ export async function userOf(req: Request, res: Response): Promise<User | null> 
   const s = await sessionOf(req)
   if (s?.user.role === 'ADMIN') return null
   if (!s || s.expiresAt <= new Date() || s.user.deletedAt || s.user.status === 'BANNED') {
-    await closeSession(req, res)
+    // The cookie stays: this may be a late request from before someone logged in here, and clearing it would sign them out.
+    if (s) await db.session.deleteMany({ where: { id: s.id } })
     return null
   }
   // Used at least now and then: it goes on for another 30 days (written once a day at most).

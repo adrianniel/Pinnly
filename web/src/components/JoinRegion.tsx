@@ -786,7 +786,8 @@ function Terms({ boxRef, onScroll }: { boxRef: React.RefObject<HTMLDivElement | 
           of payments, to handle reports and when the law requires it.
         </li>
         <li>
-          <b>Cookies.</b> Only to keep you signed in.
+          <b>Cookies.</b> Only to keep you signed in. We count how many visits a wall gets, but keep no record of whose they
+          were; for that your browser holds a random number that says nothing about you.
         </li>
       </ul>
     </div>

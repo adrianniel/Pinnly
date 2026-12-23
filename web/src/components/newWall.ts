@@ -48,6 +48,16 @@ export const PHOTO_LOST = "pinnly:photo-lost";
 /** Set by Log in for the wall to greet you back (and skip its first-time tour). */
 export const WELCOME_BACK = "pinnly:welcome-back";
 
+/** Delete your account, for good. This device forgets it too. */
+export async function deleteAccount(username: string, password: string) {
+  const answer = await api("/auth/delete", { confirm: username, password });
+  if (answer.ok) {
+    forget();
+    await savePhotoSource(username, null).catch(() => undefined);
+  }
+  return answer;
+}
+
 /** This tab forgets the wall. */
 function forget() {
   session.remove(NEW_WALL);
@@ -104,6 +114,14 @@ const read = async <T>(key: string): Promise<T | null> => {
   db.close();
   return value;
 };
+
+/** Your username changed: what your photo was cut from goes with you. */
+export async function movePhotoSource(from: string, to: string) {
+  const source = await read<PhotoSource>(sourceKey(from));
+  if (!source) return;
+  await savePhotoSource(to, source);
+  await savePhotoSource(from, null);
+}
 
 /** What this photo (its API path) was cut from, if this device has it: another may have changed the photo since. */
 export async function loadPhotoSource(username: string, photo: string): Promise<PhotoSource | null> {

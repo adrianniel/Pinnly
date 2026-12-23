@@ -20,7 +20,7 @@ import { settled, useFriendship } from "./friends";
 import { snapshotWall } from "./snapshot";
 import { Border, gather, gatherZoom, OutsideDim, TopicLabel, WallButtons } from "./WallTools";
 import { ZoomControls } from "./ZoomControls";
-import { hereText, useWallStats } from "./WallStats";
+import { hereText, useWallStats, visitsText } from "./WallStats";
 import { local } from "../storage";
 import { useSite } from "../site";
 
@@ -87,8 +87,13 @@ export function VisitWall({ username }: { username: string }) {
   useEffect(() => {
     if (me && me.username === username) router.replace("/wall");
   }, [me, username, router]);
+  // An old link, from before they changed their username: on to the wall's address now.
+  const now = wall && typeof wall !== "string" ? wall.username : username;
+  useEffect(() => {
+    if (now !== username) router.replace(`/w/${now}${window.location.search}`);
+  }, [now, username, router]);
 
-  if (me === undefined || wall === undefined) return <div className="mywall" />;
+  if (me === undefined || wall === undefined || now !== username) return <div className="mywall" />;
   if (typeof wall === "string")
     return (
       <Lost title="This wall didn't load" text={wall}>
@@ -482,9 +487,11 @@ function WallInfo({
         onClick={() => tuck(false)}
       >
         <Avatar person={wall} size={30} />
-        <span className="wall-info-live" aria-hidden>
-          {here}
-        </span>
+        {!wall.locked && (
+          <span className="wall-info-live" aria-hidden>
+            {here}
+          </span>
+        )}
       </button>
       <button type="button" className="wall-info-hide" aria-expanded aria-hidden={out} tabIndex={out ? -1 : 0} onClick={() => tuck(true)}>
         Hide ‹
@@ -502,15 +509,19 @@ function WallInfo({
           <FriendButton person={wall} on="wall" />
         </div>
       )}
-      <p className="wall-info-here" aria-live="polite">
-        <i aria-hidden />
-        {hereText(here)}
-      </p>
+      {!wall.locked && (
+        <p className="wall-info-here" aria-live="polite">
+          <i aria-hidden />
+          {hereText(here)}
+        </p>
+      )}
       <dl className="wall-info-list">
-        <div>
-          <dt>Visits</dt>
-          <dd>{visits.toLocaleString("en-US")}</dd>
-        </div>
+        {!wall.locked && (
+          <div>
+            <dt>Visits</dt>
+            <dd>{visitsText(visits)}</dd>
+          </div>
+        )}
         <div>
           <dt>Made</dt>
           <dd>{dateOf(wall.madeAt)}</dd>

@@ -71,6 +71,13 @@ test('a new password signs out everywhere else', async () => {
   assert.equal((await call('/login', { login: emailOf('g'), password: PASSWORD })).status, 401)
 })
 
+test("a late request with an old cookie doesn't clear the new one", async () => {
+  const old = await finish('i', await start('i'))
+  await call('/login', { login: emailOf('i'), password: PASSWORD }, old.cookie)
+  const late = await call('/me', undefined, old.cookie)
+  assert.deepEqual([late.body.user, late.raw], [null, ''])
+})
+
 test('refuses what it should', async () => {
   const code = await start('h')
   assert.equal((await finish('h', code, { username: 'admin' })).status, 409)

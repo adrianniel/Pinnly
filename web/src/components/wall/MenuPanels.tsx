@@ -1,10 +1,13 @@
 "use client";
 
-import { api } from "../api";
+import { api, type ApiUser } from "../api";
 import { peso, Price } from "../site";
 import { isReserved } from "../admin/session";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadPhotoSource, type PhotoSource } from "../newWall";
+import { deleteAccount, loadPhotoSource, type PhotoSource } from "../newWall";
+import { changeUsername } from "./account";
+import { tell } from "./Notice";
 import { cut, PhotoField, sourceOf, type Frame } from "../PhotoField";
 import type { MenuProps } from "./Menu";
 import { Avatar } from "./Avatar";
@@ -15,10 +18,7 @@ import type { ReactNode } from "react";
 import type { Payment } from "./pay";
 import { TravelLink } from "./TravelLink";
 
-/*
- * The menu's pages. All of it is real but the username, password and delete
- * cards in Settings, which still only show how they will work.
- */
+/* The menu's pages. */
 
 type PanelProps = Omit<MenuProps, "onClose">;
 
@@ -423,80 +423,10 @@ function Meter({ label, used, of }: { label: string; used: number; of: number })
 }
 
 export function SettingsPanel({ me, account, setAccount }: PanelProps) {
-  const [username, setUsername] = useState(me.username);
-  const [userSaved, setUserSaved] = useState(false);
-  const [pw, setPw] = useState<"idle" | "code" | "done">("idle");
-  const [code, setCode] = useState("");
-  const [next, setNext] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [confirm, setConfirm] = useState("");
-  const [gone, setGone] = useState(false);
-
-  const clean = username.trim().replace(/^@/, "").toLowerCase();
-  const taken = clean !== me.username && isReserved(clean);
-  const bad = !/^[a-z0-9._]{3,20}$/.test(clean);
-
   return (
     <div className="menu-body">
-      <form
-        className="menu-card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!taken && !bad) setUserSaved(true);
-        }}
-      >
-        <p className="join-label">Username</p>
-        <span className="join-input mt-1">
-          <span>@</span>
-          <input
-            value={username}
-            maxLength={20}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              setUserSaved(false);
-            }}
-          />
-        </span>
-        <p className={`join-hint mt-1 ${taken || bad ? "is-bad" : ""}`}>
-          {taken ? "Someone has that one." : bad ? "3 to 20 letters, numbers, dots or underscores." : `Your link becomes pinnly.app/w/${clean}`}
-        </p>
-        <button type="submit" className="pill mt-2" disabled={taken || bad || clean === me.username}>
-          {userSaved ? "Saved!" : "Change username"}
-        </button>
-      </form>
-
-      <div className="menu-card">
-        <p className="join-label">Password</p>
-        {pw === "idle" && (
-          <>
-            <p className="mt-1 text-sm text-ink-soft">To change it, we&apos;ll email a 6-digit code to the address you signed up with.</p>
-            <button type="button" className="pill mt-2" onClick={() => setPw("code")}>
-              Send me a code
-            </button>
-          </>
-        )}
-        {pw === "code" && (
-          <form
-            className="mt-1 flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (code.length === 6 && next.length >= 8) setPw("done");
-            }}
-          >
-            <p className="text-sm text-ink-soft">Code sent. Check your email.</p>
-            <span className="join-input">
-              <input className="join-code" inputMode="numeric" maxLength={6} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
-            </span>
-            <span className="join-input">
-              <input type="password" placeholder="New password, 8 or more" value={next} onChange={(e) => setNext(e.target.value)} aria-label="New password" autoComplete="new-password" />
-            </span>
-            <button type="submit" className="pill self-start" disabled={code.length !== 6 || next.length < 8}>
-              Change password
-            </button>
-          </form>
-        )}
-        {pw === "done" && <p className="join-note mt-2">Password changed.</p>}
-      </div>
+      <UsernameCard key={me.username} username={me.username} />
+      <PasswordCard />
 
       <label className="menu-toggle">
         <input type="checkbox" checked={account.closed} onChange={(e) => setAccount({ closed: e.target.checked })} />
@@ -506,42 +436,192 @@ export function SettingsPanel({ me, account, setAccount }: PanelProps) {
         </span>
       </label>
 
-      <div className="menu-card is-danger">
-        <p className="join-label">Delete account</p>
-        {gone ? (
-          <p className="join-note mt-2">This is where your account would be deleted. (Design only.)</p>
-        ) : !deleting ? (
-          <>
-            <p className="mt-1 text-sm text-ink-soft">Your wall is taken down for good, and your name, email and photo are removed. Notes you pinned on other walls stay, without your name. We keep a record of the notes and payments, for reports and the law.</p>
-            <button type="button" className="pill is-danger mt-2" onClick={() => setDeleting(true)}>
-              Delete my account
+      <DeleteCard username={me.username} />
+    </div>
+  );
+}
+
+function UsernameCard({ username: now }: { username: string }) {
+  const [username, setUsername] = useState(now);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const clean = username.trim().replace(/^@/, "").toLowerCase();
+  const wrong = isReserved(clean) ? "Someone has that one." : !/^[a-z0-9._]{3,20}$/.test(clean) ? "3 to 20 letters, numbers, dots or underscores." : problem;
+  return (
+    <form
+      className="menu-card"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy || wrong || clean === now) return;
+        setBusy(true);
+        const answer = await changeUsername(clean);
+        // Changed: this card starts over with the new one.
+        if (answer.ok) return tell(`You're @${answer.user.username} now.`, true);
+        setBusy(false);
+        setProblem(answer.message);
+      }}
+    >
+      <p className="join-label">Username</p>
+      <span className="join-input mt-1">
+        <span>@</span>
+        <input
+          value={username}
+          maxLength={20}
+          aria-label="Username"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            setProblem("");
+          }}
+        />
+      </span>
+      <p className={`join-hint mt-1 ${wrong ? "is-bad" : ""}`} role={wrong ? "alert" : undefined}>
+        {wrong || (clean === now ? `Your link is pinnly.app/w/${now}` : `Your link becomes pinnly.app/w/${clean}. The old one still leads to you for 14 days, and until then you can't pick another.`)}
+      </p>
+      <button type="submit" className="pill mt-2" disabled={busy || !!wrong || clean === now}>
+        {busy ? "Changing…" : "Change username"}
+      </button>
+    </form>
+  );
+}
+
+function PasswordCard() {
+  const [step, setStep] = useState<"idle" | "code" | "done">("idle");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [next, setNext] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const send = async () => {
+    setBusy(true);
+    setProblem("");
+    const who = await api<{ user: ApiUser | null }>("/auth/me");
+    const to = who.ok ? who.user?.email : undefined;
+    const sent = to ? await api("/auth/password/forgot", { email: to }) : null;
+    setBusy(false);
+    if (!who.ok || !to || !sent?.ok) return setProblem(!who.ok ? who.message : sent && !sent.ok ? sent.message : "Log in first.");
+    setEmail(to);
+    setCode("");
+    setStep("code");
+  };
+
+  return (
+    <div className="menu-card">
+      <p className="join-label">Password</p>
+      {step === "code" ? (
+        <form
+          className="mt-1 flex flex-col gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy || code.length !== 6 || next.length < 8) return;
+            setBusy(true);
+            setProblem("");
+            const answer = await api("/auth/password/reset", { email, code, password: next });
+            setBusy(false);
+            if (!answer.ok) return setProblem(answer.message);
+            setNext("");
+            setStep("done");
+          }}
+        >
+          <p className="text-sm text-ink-soft">
+            We sent a code to <b className="break-all">{email}</b>. It works for 10 minutes.
+          </p>
+          <span className="join-input">
+            <input className="join-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
+          </span>
+          <span className="join-input">
+            <input type="password" placeholder="New password, 8 or more" maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} aria-label="New password" autoComplete="new-password" />
+          </span>
+          <div className="flex items-center gap-3">
+            <button type="submit" className="pill" disabled={busy || code.length !== 6 || next.length < 8}>
+              Change password
             </button>
-          </>
-        ) : (
-          <form
-            className="mt-1 flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (confirm === me.username) setGone(true);
-            }}
-          >
-            <p className="text-sm">
-              Type <b>{me.username}</b> to confirm. This can&apos;t be undone.
+            <button type="button" className="join-link" disabled={busy} onClick={send}>
+              Send another code
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {step === "done" ? (
+            <p className="join-note mt-2">Password changed. Your other devices are logged out.</p>
+          ) : (
+            <p className="mt-1 text-sm text-ink-soft">To change it, we&apos;ll email a 6-digit code to the address you signed up with.</p>
+          )}
+          {step === "idle" && (
+            <button type="button" className="pill mt-2" disabled={busy} onClick={send}>
+              {busy ? "Sending…" : "Send me a code"}
+            </button>
+          )}
+        </>
+      )}
+      {problem && (
+        <p className="join-hint is-bad mt-2" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DeleteCard({ username }: { username: string }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const right = confirm.replace(/^@/, "").toLowerCase() === username;
+  return (
+    <div className="menu-card is-danger">
+      <p className="join-label">Delete account</p>
+      {!sure ? (
+        <>
+          <p className="mt-1 text-sm text-ink-soft">Your wall is taken down for good, and your name, email and photo are removed. Notes you pinned on other walls stay, without your name. We keep a record of the notes and payments, for reports and the law.</p>
+          <button type="button" className="pill is-danger mt-2" onClick={() => setSure(true)}>
+            Delete my account
+          </button>
+        </>
+      ) : (
+        <form
+          className="mt-1 flex flex-col gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy || !right || !password) return;
+            setBusy(true);
+            setProblem("");
+            const answer = await deleteAccount(username, password);
+            if (answer.ok) return router.push("/");
+            setBusy(false);
+            setProblem(answer.message);
+          }}
+        >
+          <p className="text-sm">
+            Type <b>{username}</b> and your password to confirm. This can&apos;t be undone, and Wall+ and Reveals you paid for go with it.
+          </p>
+          <span className="join-input">
+            <input value={confirm} onChange={(e) => setConfirm(e.target.value.trim())} aria-label="Your username" placeholder={username} autoCapitalize="none" autoComplete="off" spellCheck={false} />
+          </span>
+          <span className="join-input">
+            <input type="password" value={password} maxLength={200} onChange={(e) => setPassword(e.target.value)} aria-label="Your password" placeholder="Your password" autoComplete="current-password" />
+          </span>
+          {problem && (
+            <p className="join-hint is-bad" role="alert">
+              {problem}
             </p>
-            <span className="join-input">
-              <input value={confirm} onChange={(e) => setConfirm(e.target.value.trim())} aria-label="Your username" />
-            </span>
-            <div className="flex items-center gap-3">
-              <button type="submit" className="pill is-danger" disabled={confirm !== me.username}>
-                Delete forever
-              </button>
-              <button type="button" className="join-link" onClick={() => setDeleting(false)}>
-                Keep my account
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+          )}
+          <div className="flex items-center gap-3">
+            <button type="submit" className="pill is-danger" disabled={busy || !right || !password}>
+              {busy ? "Deleting…" : "Delete forever"}
+            </button>
+            <button type="button" className="join-link" disabled={busy} onClick={() => setSure(false)}>
+              Keep my account
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
